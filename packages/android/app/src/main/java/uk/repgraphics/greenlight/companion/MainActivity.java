@@ -30,6 +30,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
+import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebViewDatabase;
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private XboxTransport xboxTransport;
     private FileExport fileExport;
+    private ValueCallback<Uri[]> settingsImport;
     private LinearLayout clientControls;
     private final PlaybackDisplay display = new PlaybackDisplay();
     private final ConnectionHealth health = new ConnectionHealth();
@@ -71,6 +73,7 @@ public final class MainActivity extends Activity {
     private boolean systemMicrophonePrompt;
     private AlertDialog microphoneDialog;
     private static final int MICROPHONE_PERMISSION = 410;
+    private static final int IMPORT_SETTINGS = 412;
     private String lastEndpoint = "";
     private boolean rememberEndpoint;
     private SharedPreferences connectionPreferences;
@@ -478,6 +481,28 @@ public final class MainActivity extends Activity {
                 if (web == browser) closeFullscreenView();
             }
 
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (packaged == null || view != browser || !resumed || !selectedOrigin.allows(view.getUrl())) return false;
+                if (settingsImport != null || params.getMode() != FileChooserParams.MODE_OPEN || params.isCaptureEnabled()) return false;
+                boolean acceptsJson = false;
+                for (String type : params.getAcceptTypes()) {
+                    if (type.isEmpty()) continue;
+                    if (!(type.equals("application/json") || type.equals(".json"))) return false;
+                    acceptsJson = true;
+                }
+                if (!acceptsJson) return false;
+
+                Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json");
+                settingsImport = callback;
+                try { startActivityForResult(open, IMPORT_SETTINGS); }
+                catch (ActivityNotFoundException error) {
+                    settingsImport = null;
+                    callback.onReceiveValue(null);
+                }
+                return true;
+            }
+
             @Override public void onPermissionRequest(PermissionRequest request) { requestMicrophone(web, selectedOrigin, selectedMode, request); }
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (pendingMicrophone == request) {
@@ -627,6 +652,10 @@ public final class MainActivity extends Activity {
 
     private void clearClient(boolean rendererGone) {
         denyPendingMicrophone();
+        if (settingsImport != null) {
+            settingsImport.onReceiveValue(null);
+            settingsImport = null;
+        }
         WebView web = browser;
         if (xboxTransport != null) {
             xboxTransport.close();
@@ -677,9 +706,17 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != FileExport.CREATE_DOCUMENT) return;
-        if (fileExport != null) fileExport.documentSelected(result, data);
-        else if (result == RESULT_OK && data != null) FileExport.discardDocument(this, data.getData());
+        if (request == IMPORT_SETTINGS) {
+            ValueCallback<Uri[]> callback = settingsImport;
+            settingsImport = null;
+            if (callback != null) {
+                Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+                callback.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
+            }
+        } else if (request == FileExport.CREATE_DOCUMENT) {
+            if (fileExport != null) fileExport.documentSelected(result, data);
+            else if (result == RESULT_OK && data != null) FileExport.discardDocument(this, data.getData());
+        }
     }
 
     @Override public void onBackPressed() {

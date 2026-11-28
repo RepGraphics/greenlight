@@ -104,3 +104,4 @@ jobs:
             cat "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'File export through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Settings import through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"

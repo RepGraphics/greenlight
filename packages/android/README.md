@@ -15,7 +15,7 @@ Use **Profile** to see your Gamertag and Gamerscore, open Xbox Achievements or s
 
 In a connected stream, tap **Fullscreen** in the playback bar to hide the Android system bars and enlarge the player and its touch controls. Use Android **Back** or **Exit fullscreen** to return to the normal player layout. Volume, touch input, and other playback settings are under **Stream settings**.
 
-Sign-in credentials stay in memory for the current app session. Streaming and controller preferences stay on this device. Touch and physical controllers use the shared V3 player. Use **Save capture**, **Save trimmed copy**, **Export diagnostics JSON**, or **Export settings** to choose a destination in Android’s file picker. Android saves PNG, WebM and these two JSON exports from the standalone client.
+Sign-in credentials stay in memory for the current app session. Streaming and controller preferences stay on this device. Touch and physical controllers use the shared V3 player. Use **Save capture**, **Save trimmed copy**, **Export diagnostics JSON**, or **Export settings** to choose a destination in Android’s file picker. Android saves PNG, WebM and these two JSON exports from the standalone client. To restore preferences, use **Settings → Backup → Import settings** and choose your Greenlight backup.
 
 ## Build
 

@@ -37,6 +37,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("stream", "Fullscreen playback surface passed");
             verifyFileSave(web);
             output.putString("export", "File export through Android picker passed");
+            verifySettingsImport(web);
+            output.putString("import", "Settings import through Android picker passed");
             finish(Activity.RESULT_OK, output);
         } catch (AssertionError | RuntimeException error) {
             output.putString("failure", error.getMessage());
@@ -134,6 +136,44 @@ public final class StandaloneInstrumentation extends Instrumentation {
             throw new AssertionError("the file picker could not be dismissed", error);
         }
         await(() -> "\"cancelled\"".equals(evaluate(web, "window.exportResult")), "cancelled save was not acknowledged");
+    }
+
+    private void verifySettingsImport(WebView web) {
+        require("true".equals(evaluate(web, """
+            (() => {
+                const input = document.createElement('input')
+                input.type = 'file'
+                input.accept = '.json,application/json'
+                Object.assign(input.style, {position:'absolute', inset:0, width:'100%', height:'100%'})
+                input.onchange = async () => {
+                    window.importResult = await input.files[0].text()
+                }
+                document.getElementById('fullscreen-fixture').replaceChildren(input)
+                return true
+            })()
+            """)), "JSON import fixture could not be installed");
+        int[] point = new int[2];
+        runOnMainSync(() -> {
+            web.getLocationOnScreen(point);
+            point[0] += web.getWidth() / 2;
+            point[1] += web.getHeight() / 2;
+        });
+        tap(point[0], point[1]);
+        UiAutomation automation = getUiAutomation();
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            if (window == null || window.getPackageName() == null
+                || !window.getPackageName().toString().endsWith("documentsui")) return false;
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("greenlight-v3-settings.json")) {
+                if (candidate.getText() == null || !"greenlight-v3-settings.json".contentEquals(candidate.getText())) continue;
+                for (AccessibilityNodeInfo row = candidate; row != null; row = row.getParent()) {
+                    if (row.isClickable() && row.isEnabled()) return row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+            }
+            return false;
+        }, "the Android file picker did not show the saved JSON file");
+        await(() -> "true".equals(evaluate(web, "window.importResult === '{\"fixture\":true}'")),
+            "the renderer could not read the selected JSON bytes");
     }
 
     private void sendExport(WebView web, String id) {
