@@ -25,16 +25,32 @@ import sys
 import xml.etree.ElementTree as ET
 
 label = sys.argv[1]
-for node in ET.parse(sys.stdin).iter("node"):
-    labels = (node.get("text", ""), node.get("content-desc", ""))
-    if not any(value == label or value.startswith(label + " ") for value in labels):
-        continue
+root = ET.parse(sys.stdin)
+parents = {child: node for node in root.iter() for child in node}
+
+def bounds(node):
     match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
-    if match and node.get("clickable") == "true":
+    if match:
         left, top, right, bottom = map(int, match.groups())
         if right > left and bottom > top:
-            print((left + right) // 2, (top + bottom) // 2)
-            sys.exit(0)
+            return ((left + right) // 2, (top + bottom) // 2)
+    return None
+
+for node in root.iter("node"):
+    labels = (node.get("text", ""), node.get("content-desc", ""))
+    if not any(value.startswith(label) for value in labels):
+        continue
+    # WebView may expose the link name on a text node inside the tap target.
+    position = bounds(node)
+    if not position:
+        parent = parents.get(node)
+        while parent is not None and not position:
+            if parent.get("clickable") == "true":
+                position = bounds(parent)
+            parent = parents.get(parent)
+    if position:
+        print(*position)
+        sys.exit(0)
 sys.exit(1)
 ' "$1"
 }
