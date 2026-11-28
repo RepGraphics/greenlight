@@ -27,6 +27,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /** A process-local message transport. No socket is opened for inbound requests. */
 final class XboxTransport implements AutoCloseable {
@@ -36,6 +37,7 @@ final class XboxTransport implements AutoCloseable {
     private static final int MAX_RESPONSE = 16 * 1024 * 1024;
     private static final int MAX_PENDING = 12;
     private final WebView web;
+    private final Consumer<String> openMicrosoftSignIn;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
         new ArrayBlockingQueue<>(MAX_PENDING));
@@ -46,8 +48,9 @@ final class XboxTransport implements AutoCloseable {
         return WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
     }
 
-    XboxTransport(WebView web) {
+    XboxTransport(WebView web, Consumer<String> openMicrosoftSignIn) {
         this.web = web;
+        this.openMicrosoftSignIn = openMicrosoftSignIn;
         WebViewCompat.addWebMessageListener(web, NAME, Collections.singleton(ORIGIN),
             (view, message, source, mainFrame, reply) -> {
                 if (view == web && mainFrame && trustedOrigin(source) && message.getType() == WebMessageCompat.TYPE_STRING) {
@@ -64,6 +67,10 @@ final class XboxTransport implements AutoCloseable {
         if (closed || raw == null || raw.length() > MAX_REQUEST) return;
         try {
             JSONObject data = new JSONObject(raw);
+            if (data.has("microsoftSignIn")) {
+                openMicrosoftSignIn.accept(data.getString("microsoftSignIn"));
+                return;
+            }
             if (data.has("cancel")) {
                 FutureTask<Void> task = pending.remove(data.getLong("cancel"));
                 if (task != null) {

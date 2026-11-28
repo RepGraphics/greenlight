@@ -98,7 +98,8 @@ verify_browser_handoff() {
         fi
         sleep 2
     done
-    echo 'Greenlight did not hand off Microsoft sign-in to the system browser.' >&2
+    echo "Greenlight did not hand off Microsoft sign-in to the system browser (expected package: $browser)." >&2
+    printf '%s\n' "$foreground" | sed -nE 's@.* ([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+) t[0-9]+.*@Foreground activity: \1@p' >&2
     return 1
 }
 

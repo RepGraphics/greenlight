@@ -362,17 +362,15 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         WebView.setWebContentsDebuggingEnabled(false);
         final PackagedClient packaged = BuildConfig.STANDALONE ? new PackagedClient(getAssets()) : null;
-        if (packaged != null) xboxTransport = new XboxTransport(web);
+        if (packaged != null) xboxTransport = new XboxTransport(web, url -> {
+            if (browser == web && resumed && !isFinishing() && !isDestroyed()
+                && (ConnectionMode.MICROSOFT_DEVICE_LOGIN.equals(url) || "https://www.microsoft.com/link".equals(url))) {
+                openMicrosoftSignIn(url);
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (view != browser) return true;
-                String url = request.getUrl().toString();
-                if (packaged != null && request.isForMainFrame() && request.hasGesture()
-                    && (ConnectionMode.MICROSOFT_DEVICE_LOGIN.equals(url) || "https://www.microsoft.com/link".equals(url))) {
-                    openMicrosoftSignIn(url);
-                    return true;
-                }
-                return !selectedOrigin.allows(url);
+                return view != browser || !selectedOrigin.allows(request.getUrl().toString());
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
