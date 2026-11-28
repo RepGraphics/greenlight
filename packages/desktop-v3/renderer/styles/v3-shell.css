@@ -375,7 +375,7 @@ a.v3-achievement-tile { align-items: center; }
   .auth-layout { grid-template-columns: minmax(0, 1fr); width: min(100%, 445px); gap: 25px; padding: 21px; }
   .auth-intro h1 { max-width: 13ch; margin-block: 21px 8px; font-size: clamp(2.35rem, 9vw, 3.1rem); }
   .auth-intro > p { font-size: .95rem; }
-  .auth-intro .v3-brand-version { display: none; }
+  .auth-intro .v3-brand-version, .auth-screen-compact .auth-intro h1, .auth-screen-compact .auth-intro > p { display: none; }
   .auth-panel { padding: 21px; border-radius: 19px; }
   .auth-primary { min-height: 48px; }
 

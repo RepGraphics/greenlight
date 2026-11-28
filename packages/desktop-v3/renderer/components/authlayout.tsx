@@ -2,10 +2,10 @@ import Head from 'next/head'
 import type {ReactNode} from 'react'
 import Brand from './brand'
 
-export default function AuthLayout({children}: {children: ReactNode}) {
+export default function AuthLayout({children, compact = false}: {children: ReactNode; compact?: boolean}) {
     return <>
         <Head><title>Greenlight V3 — Sign in</title></Head>
-        <main className="auth-screen">
+        <main className={compact ? "auth-screen auth-screen-compact" : "auth-screen"}>
             <div className="auth-layout">
                 <header className="auth-intro">
                     <Brand/>

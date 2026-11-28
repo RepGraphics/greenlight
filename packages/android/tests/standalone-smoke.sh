@@ -79,7 +79,24 @@ verify_browser_handoff() {
         echo 'The Android emulator has no system browser for Microsoft sign-in.' >&2
         return 1
     fi
-    tap_button 'Open Microsoft sign-in' || return 1
+    # On a short display the WebView may need scrolling to expose the link.
+    local size width height
+    size=$(adb shell wm size | sed -nE 's/.*: ([0-9]+x[0-9]+).*/\1/p' | tail -n 1)
+    IFS=x read -r width height <<< "$size"
+    local tapped=false
+    for scroll in {1..4}; do
+        if tap_button 'Open Microsoft sign-in'; then
+            tapped=true
+            break
+        fi
+        if [[ "$width" =~ ^[0-9]+$ && "$height" =~ ^[0-9]+$ ]]; then
+            adb shell input swipe "$((width / 2))" "$((height * 4 / 5))" "$((width / 2))" "$((height * 2 / 5))" 350
+        fi
+        window=$(dump_window) || continue
+    done
+    if [[ "$tapped" != 'true' ]]; then
+        return 1
+    fi
 
     for attempt in {1..12}; do
         foreground=$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true)
