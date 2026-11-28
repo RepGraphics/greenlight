@@ -2,8 +2,10 @@ package uk.repgraphics.greenlight.companion;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.UiAutomation;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -11,13 +13,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.WebView;
+import android.view.accessibility.AccessibilityNodeInfo;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
-public final class FullscreenInstrumentation extends Instrumentation {
+public final class StandaloneInstrumentation extends Instrumentation {
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         start();
@@ -26,16 +33,18 @@ public final class FullscreenInstrumentation extends Instrumentation {
     @Override public void onStart() {
         Bundle output = new Bundle();
         try {
-            verifyFullscreen();
+            WebView web = verifyFullscreen();
             output.putString("stream", "Fullscreen playback surface passed");
+            verifyFileSave(web);
+            output.putString("export", "File export through Android picker passed");
             finish(Activity.RESULT_OK, output);
         } catch (AssertionError | RuntimeException error) {
-            output.putString("stream", "Fullscreen playback surface failed: " + error.getMessage());
+            output.putString("failure", error.getMessage());
             finish(Activity.RESULT_CANCELED, output);
         }
     }
 
-    private void verifyFullscreen() {
+    private WebView verifyFullscreen() {
         Intent intent = new Intent(getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Activity activity = startActivitySync(intent);
         waitForIdleSync();
@@ -81,6 +90,77 @@ public final class FullscreenInstrumentation extends Instrumentation {
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         await(() -> "true".equals(evaluate(web, "document.fullscreenElement === null"))
             && restored(window, activity), "Android Back did not restore the same player view");
+        return web;
+    }
+
+    private void verifyFileSave(WebView web) {
+        sendExport(web, "abcde000-0000-4000-8000-000000000001");
+        UiAutomation automation = getUiAutomation();
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            if (window == null || window.getPackageName() == null
+                || !window.getPackageName().toString().endsWith("documentsui")) return false;
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("Save")) {
+                if (candidate.getText() != null && "Save".equalsIgnoreCase(candidate.getText().toString())
+                    && candidate.isClickable() && candidate.isEnabled()) {
+                    return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+            }
+            return false;
+        }, "the Android file picker did not offer a Save action");
+        await(() -> "\"saved\"".equals(evaluate(web, "window.exportResult")), "file save was not acknowledged");
+
+        ParcelFileDescriptor file = automation.executeShellCommand("cat /sdcard/Download/greenlight-v3-settings.json");
+        try (InputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(file)) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[256];
+            int count;
+            while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            require("{\"fixture\":true}".equals(bytes.toString(StandardCharsets.UTF_8.name())),
+                "the exported file differed from the renderer bytes");
+        } catch (IOException error) {
+            throw new AssertionError("the exported file could not be read", error);
+        }
+
+        sendExport(web, "abcde000-0000-4000-8000-000000000002");
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            return window != null && window.getPackageName() != null
+                && window.getPackageName().toString().endsWith("documentsui");
+        }, "the Android file picker did not reopen");
+        try (ParcelFileDescriptor ignored = automation.executeShellCommand("input keyevent 4")) {
+            // Android Back dismisses the system picker.
+        } catch (IOException error) {
+            throw new AssertionError("the file picker could not be dismissed", error);
+        }
+        await(() -> "\"cancelled\"".equals(evaluate(web, "window.exportResult")), "cancelled save was not acknowledged");
+    }
+
+    private void sendExport(WebView web, String id) {
+        require("true".equals(evaluate(web, """
+            (() => {
+                const bridge = window.greenlightExport
+                if (!bridge) return false
+                const id = '%s'
+                const bytes = '{"fixture":true}'
+                const post = (action, data) => bridge.postMessage(JSON.stringify({id, action, ...data}))
+                let step = 0
+                window.exportResult = 'pending'
+                bridge.onmessage = event => {
+                    const reply = JSON.parse(event.data)
+                    if (reply.id !== id) return
+                    if (reply.state !== 'ready') {
+                        window.exportResult = reply.state
+                    } else if (step++ === 0) {
+                        post('chunk', {offset: 0, base64: btoa(bytes)})
+                    } else {
+                        post('save', {})
+                    }
+                }
+                post('begin', {name:'greenlight-v3-settings.json', mime:'application/json', size:bytes.length})
+                return true
+            })()
+            """.formatted(id))), "the packaged renderer could not start a file export");
     }
 
     @android.annotation.TargetApi(30)
@@ -99,7 +179,7 @@ public final class FullscreenInstrumentation extends Instrumentation {
 
     private boolean restored(ViewGroup window, Activity activity) {
         AtomicReference<Boolean> ready = new AtomicReference<>(false);
-        runOnMainSync(() -> ready.set(window.getChildCount() == 1 && !activity.isFinishing()));
+        runOnMainSync(() -> ready.set(window.getChildCount() == 1 && !activity.isFinishing() && activity.hasWindowFocus()));
         return ready.get();
     }
 

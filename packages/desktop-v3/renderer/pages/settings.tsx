@@ -1,5 +1,6 @@
 import {useState, type ReactNode} from 'react'
 import Head from 'next/head'
+import {saveWebFile} from '../utils/savefile'
 import DeviceCompatibility from '../components/devicecompatibility'
 import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, Video, Monitor} from 'lucide-react'
 import ControllerBindings from '../components/controllerbindings'
@@ -59,17 +60,24 @@ export default function SettingsPage() {
     const [category, setCategory] = useState<(typeof categories)[number]['id']>('streaming')
     const [backupStatus, setBackupStatus] = useState('')
     const [backupError, setBackupError] = useState(false)
+    const [exportingBackup, setExportingBackup] = useState(false)
     const profile = preferredControllerProfile(preferences)
     const update = (changes: Partial<StreamPreferences>) => savePreferences({...preferences, ...changes})
 
-    const exportBackup = () => {
-        const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences}, null, 2)], {type: 'application/json'})
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = 'greenlight-v3-settings.json'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const exportBackup = async () => {
+        setExportingBackup(true)
+        setBackupError(false)
+        setBackupStatus('')
+        try {
+            const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences}, null, 2)], {type: 'application/json'})
+            const result = await saveWebFile(blob, 'greenlight-v3-settings.json')
+            setBackupStatus(result==='saved'?'Settings backup saved.':result==='cancelled'?'Save cancelled.':'Download started.')
+        } catch {
+            setBackupError(true)
+            setBackupStatus('Couldn’t save the settings backup.')
+        } finally {
+            setExportingBackup(false)
+        }
     }
 
     async function importBackup(file: File) {
@@ -228,8 +236,8 @@ export default function SettingsPage() {
         </Section>}
         {category === 'device' && <DeviceCompatibility/>}
         {category === 'backup' && <Section title="Local preferences">
-            <Row title="Export settings" description="Download a JSON file containing your preferences.">
-                <button type="button" className="v3-button v3-button-secondary" onClick={exportBackup}>Export settings</button>
+            <Row title="Export settings" description="Save a JSON file containing your preferences.">
+                <button type="button" className="v3-button v3-button-secondary" disabled={exportingBackup} onClick={()=>void exportBackup()}>{exportingBackup?'Saving…':'Export settings'}</button>
             </Row>
             <Row id="preferences-import" title="Import settings" description="Load a Greenlight V3 preferences backup from this device.">
                 <input id="preferences-import" className="v3-input-file" type="file" accept=".json,application/json" onChange={event => {

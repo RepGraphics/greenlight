@@ -53,6 +53,7 @@ public final class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private WebView browser;
     private XboxTransport xboxTransport;
+    private FileExport fileExport;
     private LinearLayout clientControls;
     private final PlaybackDisplay display = new PlaybackDisplay();
     private final ConnectionHealth health = new ConnectionHealth();
@@ -369,7 +370,10 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         WebView.setWebContentsDebuggingEnabled(false);
         final PackagedClient packaged = BuildConfig.STANDALONE ? new PackagedClient(getAssets()) : null;
-        if (packaged != null) xboxTransport = new XboxTransport(web);
+        if (packaged != null) {
+            xboxTransport = new XboxTransport(web);
+            fileExport = new FileExport(this, web, selectedOrigin);
+        }
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (view != browser) return true;
@@ -628,6 +632,10 @@ public final class MainActivity extends Activity {
             xboxTransport.close();
             xboxTransport = null;
         }
+        if (fileExport != null) {
+            fileExport.close();
+            fileExport = null;
+        }
         closeFullscreenView();
         if (display.disconnected()) applyDisplay();
         clientControls = null;
@@ -665,6 +673,13 @@ public final class MainActivity extends Activity {
         health.disconnected();
         clearClient(false);
         showConnect(message);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != FileExport.CREATE_DOCUMENT) return;
+        if (fileExport != null) fileExport.documentSelected(result, data);
+        else if (result == RESULT_OK && data != null) FileExport.discardDocument(this, data.getData());
     }
 
     @Override public void onBackPressed() {

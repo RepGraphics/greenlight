@@ -3,7 +3,7 @@ import {graphData,type GraphMetric} from '../../../desktop/renderer/lib/networkg
 import {summarizeDiagnostics,streamFailureReasons,type DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {webDiagnosticReport} from '../utils/webdiagnostics'
-import {downloadWebCapture} from '../utils/webcapture'
+import {saveWebFile} from '../utils/savefile'
 
 function Graph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];metric:GraphMetric;label:string;unit:string;seconds:number}){
     const {max,segments,last}=graphData(samples,metric,seconds)
@@ -21,13 +21,19 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
     const [open,setOpen]=useState(false)
     const [seconds,setSeconds]=useState(60)
     const [error,setError]=useState(false)
+    const [saving,setSaving]=useState(false)
+    const [saveStatus,setSaveStatus]=useState('')
     const summary=summarizeDiagnostics(samples)
-    const exportReport=()=>{
+    const exportReport=async()=>{
+        setSaving(true)
+        setError(false)
+        setSaveStatus('')
         try{
-            setError(false)
             const report=webDiagnosticReport(samples,type,status,reason)
-            downloadWebCapture(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
+            const result=await saveWebFile(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
+            setSaveStatus(result==='saved'?'Diagnostics saved.':result==='cancelled'?'Save cancelled.':'Download started.')
         }catch{setError(true)}
+        finally{setSaving(false)}
     }
     return <details className="my-3 rounded border border-white/10 p-3" onToggle={event=>setOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer font-semibold">Connection history and diagnostics</summary>
@@ -53,8 +59,9 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
                 <Graph samples={samples} metric="fps" label="Frame rate" unit="fps" seconds={seconds}/>
                 <Graph samples={samples} metric="bitrate" label="Bitrate" unit="Mbps" seconds={seconds}/>
             </div>
-            <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={!samples.length&&!streamFailureReasons.includes(reason)} onClick={exportReport}>Export diagnostics JSON</button>
-            {error&&<p role="alert">Unable to download diagnostics in this browser.</p>}
+            <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={saving||(!samples.length&&!streamFailureReasons.includes(reason))} onClick={()=>void exportReport()}>{saving?'Saving…':'Export diagnostics JSON'}</button>
+            {saveStatus&&<p role="status">{saveStatus}</p>}
+            {error&&<p role="alert">Couldn’t save the diagnostics file.</p>}
         </div>}
     </details>
 }

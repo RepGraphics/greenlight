@@ -100,6 +100,7 @@ jobs:
           script: |
             bash packages/android/tests/standalone-smoke.sh packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
             adb install -r packages/android/app/build/outputs/apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk
-            adb shell am instrument -w uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.FullscreenInstrumentation > "$RUNNER_TEMP/android-fullscreen.txt"
-            cat "$RUNNER_TEMP/android-fullscreen.txt"
-            grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-fullscreen.txt"
+            adb shell am instrument -w uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation > "$RUNNER_TEMP/android-instrumentation.txt"
+            cat "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'File export through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
