@@ -55,3 +55,18 @@ test('server disconnect remains acknowledged and unknown targets do nothing',()=
     new MessageHandler(f.channel,transaction(dialog,'/unknown'),()=>assert.fail('unexpected prompt'))
     assert.equal(f.sent.length,1)
 })
+
+test('text and binary envelopes enforce identical UTF-8 byte budgets',()=>{
+    const prefix='{"type":"HandshakeAck","padding":"',suffix='"}'
+    const room=messageLimit-prefix.length-suffix.length
+    const exact=prefix+'é'.repeat(Math.floor(room/2))+'a'.repeat(room%2)+suffix
+    const oversized=prefix+'é'.repeat(Math.floor(room/2)+1)+suffix
+    for(const value of [exact,new TextEncoder().encode(exact)])assert.deepEqual(decodeStreamMessage(value),{type:'HandshakeAck'})
+    for(const value of [oversized,new TextEncoder().encode(oversized)])assert.equal(decodeStreamMessage(value),undefined)
+})
+test('dialog byte budget includes multibyte unknown fields',()=>{
+    const value=JSON.stringify({TitleText:'Confirm',ContentText:'Continue?',padding:'😀'.repeat(messageLimit/4)})
+    assert.ok(value.length<messageLimit)
+    assert.equal(decodeMessageDialog(value),undefined)
+    assert.deepEqual(decodeMessageDialog(JSON.stringify({TitleText:'確認',ContentText:'続行？'})),{title:'確認',body:'続行？'})
+})
