@@ -14,6 +14,10 @@ public final class XboxRequestPolicyTest {
         check(XboxRequestPolicy.allows("https://eastus.core.gssv-play-prod.xboxlive.com/v5/sessions/cloud/id-1/ice", "GET"));
         check(XboxRequestPolicy.allows("https://uks.gssv-play-prodxhome.xboxlive.com/v5/sessions/home/id-1", "DELETE"));
         check(XboxRequestPolicy.allows("https://catalog.gamepass.com/v3/products?market=GB", "POST"));
+        check(XboxRequestPolicy.allows("https://achievements.xboxlive.com/users/xuid(1234)/history/titles?maxItems=50", "GET"));
+        check(XboxRequestPolicy.allows("https://achievements.xboxlive.com/users/xuid(1234)/achievements?titleid=123", "GET"));
+        check(!XboxRequestPolicy.allows("https://achievements.xboxlive.com/users/xuid(1234)/achievements", "POST"));
+        check(!XboxRequestPolicy.allows("https://achievements.xboxlive.com/users/xuid(invalid)/history/titles", "GET"));
         check(!XboxRequestPolicy.allows("https://xsts.auth.xboxlive.com.evil.test/xsts/authorize", "POST"));
         check(!XboxRequestPolicy.allows("https://user@xsts.auth.xboxlive.com/xsts/authorize", "POST"));
         check(!XboxRequestPolicy.allows("https://xsts.auth.xboxlive.com:444/xsts/authorize", "POST"));

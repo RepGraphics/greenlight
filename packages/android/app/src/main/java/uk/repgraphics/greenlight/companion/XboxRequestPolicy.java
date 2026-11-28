@@ -12,6 +12,8 @@ final class XboxRequestPolicy {
     private static final Set<String> OFFERINGS = entries("xhome", "xgpuweb", "xgpuwebf2p");
     private static final Pattern STREAM_HOST = Pattern.compile(
         "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.core)?\\.gssv-play-prod(?:xhome|z)?\\.xboxlive\\.com");
+    private static final Pattern ACHIEVEMENTS = Pattern.compile(
+        "/users/xuid\\([0-9]{1,20}\\)/(?:history/titles|achievements)");
     private static final Pattern SESSION = Pattern.compile(
         "/v5/sessions/(home|cloud)/([A-Za-z0-9][A-Za-z0-9_-]{0,159})(?:/(state|sdp|ice|connect|keepalive))?");
     private static final Set<String> HEADERS = entries(
@@ -49,8 +51,10 @@ final class XboxRequestPolicy {
     }
 
     static boolean allows(String url, String method) {
+        // A pagination cursor can expand when encoded into the query string.
+        if (url == null || url.length() > 16384) return false;
         URI uri = https(url);
-        if (uri == null || url.length() > 4096) return false;
+        if (uri == null) return false;
         String host = uri.getHost();
         String path = uri.getRawPath();
         boolean get = "GET".equals(method);
@@ -72,6 +76,8 @@ final class XboxRequestPolicy {
                 return get && query == null && path.equals("/users/me/people/social/decoration/preferredcolor,detail,multiplayersummary,presencedetail");
             case "xccs.xboxlive.com":
                 return get && path.equals("/lists/devices");
+            case "achievements.xboxlive.com":
+                return get && ACHIEVEMENTS.matcher(path).matches();
             case "catalog.gamepass.com":
                 return (get && path.equals("/sigls/v2")) || (post && path.equals("/v3/products"));
             default:

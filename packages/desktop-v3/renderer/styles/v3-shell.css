@@ -157,6 +157,7 @@
 .v3-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
 .v3-sidebar a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 10px; border: 1px solid transparent; border-radius: 7px; color: var(--v3-muted); font-size: .875rem; font-weight: 600; }
 .v3-sidebar a svg { flex: none; }
+.v3-nav-short-label { display: none; }
 .v3-sidebar a:hover { background: var(--v3-control); color: var(--v3-text); }
 .v3-sidebar a[aria-current='page'] { border-color: #34424a; background: #28343a; color: var(--v3-text); }
 .v3-sidebar a[aria-current='page'] svg { color: var(--v3-accent); }
@@ -320,17 +321,84 @@
 .v3-people .v3-avatar { width: 39px; height: 39px; }
 .v3-people .v3-console-ready { font-size: .8rem; }
 
+/* Account identity and achievement history */
+.v3-profile-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: clamp(20px, 4vw, 35px);
+  border: 1px solid #39574d;
+  border-radius: 21px;
+  background: radial-gradient(ellipse at 90% 0, #31584a, transparent 72%), #1b2b27;
+}
+.v3-profile-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.v3-profile-identity .v3-avatar { width: clamp(52px, 10vw, 76px); height: clamp(52px, 10vw, 76px); flex: none; }
+.v3-profile-identity h2 { font-size: clamp(1.45rem, 4vw, 2.35rem); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; letter-spacing: -.035em; }
+.v3-profile-score {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 1px 7px;
+  padding: 9px 13px;
+  border-radius: 11px;
+  background: #111e1cc7;
+  color: var(--v3-accent);
+}
+.v3-profile-score strong { font-size: 1.35rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.v3-profile-score span { grid-column: 1 / -1; color: var(--v3-muted); font-size: .8rem; }
+.v3-profile-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 10px; margin-block: 15px 22px; }
+.v3-profile-links a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 12px 15px; font-weight: 650; }
+.v3-profile-links svg:first-child { width: 21px; color: var(--v3-accent); }
+.v3-profile-links svg:last-child { width: 17px; color: var(--v3-muted); }
+.v3-profile-links a:hover, a.v3-achievement-tile:hover { border-color: #5b897a; background: var(--v3-control); }
+
+.v3-achievement-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 11px; }
+.v3-achievement-tile { display: flex; align-items: flex-start; gap: 12px; min-width: 0; height: 100%; padding: 14px; }
+a.v3-achievement-tile { align-items: center; }
+.v3-achievement-tile > svg { flex: none; color: var(--v3-muted); }
+.v3-achievement-icon { display: grid; position: relative; place-items: center; width: 49px; height: 49px; flex: none; overflow: hidden; border-radius: 10px; background: #273c37; color: var(--v3-accent); }
+.v3-achievement-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v3-achievement-icon img[hidden] { display: none; }
+.v3-achievement-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.v3-achievement-copy h2 { font-weight: 670; line-height: 1.25; }
+.v3-achievement-copy p { margin-top: 5px; color: var(--v3-muted); font-size: .85rem; line-height: 1.45; }
+.v3-achievement-copy .v3-achievement-unlocked { color: var(--v3-accent); }
+.v3-achievement-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 7px; color: var(--v3-muted); font-size: .8rem; }
+.v3-achievement-progress progress { flex: 1 1 64px; min-width: 0; max-width: 145px; height: 7px; accent-color: var(--v3-accent); }
+.v3-achievement-more { margin-top: 14px; }
+.v3-achievement-back { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-bottom: 10px; color: var(--v3-accent); font-weight: 640; }
+
 @media (max-width: 730px) {
-  .auth-layout { grid-template-columns: minmax(0, 1fr); width: min(100%, 480px); gap: 23px; }
-  .auth-intro h1 { max-width: none; margin-block: 15px 7px; font-size: clamp(1.8rem, 7vw, 2.5rem); }
-  .auth-intro > p { font-size: .93rem; }
+  .auth-screen { background: radial-gradient(ellipse at 70% 9%, #2c4938, transparent 54%), var(--v3-background); }
+  .auth-layout { grid-template-columns: minmax(0, 1fr); width: min(100%, 445px); gap: 25px; padding: 21px; }
+  .auth-intro h1 { max-width: 13ch; margin-block: 21px 8px; font-size: clamp(2.35rem, 9vw, 3.1rem); }
+  .auth-intro > p { font-size: .95rem; }
+  .auth-intro .v3-brand-version { display: none; }
+  .auth-panel { padding: 21px; border-radius: 19px; }
+  .auth-primary { min-height: 48px; }
+
   .v3-dashboard { flex-direction: column; }
-  .v3-sidebar { flex: 0 0 auto; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 7px 12px; padding: 9px 13px; border-right: 0; border-bottom: 1px solid var(--v3-border); }
-  .v3-sidebar nav { order: 1; display: grid; flex: 1 0 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); }
-  .v3-sidebar a { min-height: 37px; padding-block: 6px; }
-  .v3-sidebar-account { max-width: 53%; margin-top: 0; padding: 0; border: 0; }
-  .v3-sidebar-account .v3-button { justify-self: end; }
-  .v3-sidebar-account p { max-width: 100%; }
+  .v3-dashboard-content { padding: 16px clamp(12px, 4vw, 24px) 23px; overscroll-behavior-y: contain; }
+  .v3-page-header { margin-bottom: 16px; }
+  .v3-page-header h1 { font-size: clamp(1.7rem, 7vw, 2.2rem); }
+  .v3-dashboard .v3-button { min-height: 44px; }
+  .v3-sidebar { display: contents; }
+  .v3-sidebar > .v3-brand, .v3-sidebar-account, .v3-sidebar nav .v3-desktop-nav-link, .v3-nav-full-label { display: none; }
+  .v3-sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    flex: 0 0 auto;
+    order: 1;
+    gap: 1px;
+    padding: 5px 5px max(5px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--v3-border);
+    background: #151a20;
+  }
+  .v3-sidebar nav a { flex-direction: column; justify-content: center; gap: 3px; min-height: 47px; padding: 4px 2px; border-radius: 9px; font-size: clamp(.65rem, 2.75vw, .75rem); }
+  .v3-sidebar nav a[aria-current='page'], .v3-sidebar nav a[data-mobile-current='true'] { color: var(--v3-accent); background: #263530; border-color: transparent; }
+  .v3-nav-short-label { display: inline; }
   .v3-preference-row { grid-template-columns: minmax(0, 1fr) minmax(0, 172px); gap: 10px 15px; padding-inline: 12px; }
 }
 

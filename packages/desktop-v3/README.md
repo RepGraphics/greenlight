@@ -6,7 +6,8 @@ This separate V3 frontend supports Xbox Remote Play and Cloud Gaming through the
 
 - Microsoft device-code sign-in. The Windows Electron preview can save and switch between Xbox accounts.
 - Console discovery, cloud game artwork and details, entitlement filtering and session launch.
-- Xbox friends and presence, controller dashboard navigation and local streaming defaults.
+- Xbox profile and Gamerscore, achievement history and per-game progress, friends and presence.
+- Controller dashboard navigation and local streaming defaults.
 - 720p/1080p resolution preferences and requested bitrate caps.
 - Physical and on-screen controllers, keyboard controller emulation, experimental direct touchscreen input and multiple-controller support, plus Remote Play console-paired mode.
 - Physical controller presets, stick deadzone, Y-axis inversion, stick swapping and optional vibration.

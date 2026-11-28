@@ -5,6 +5,7 @@ import pkg from '../package.json';
 
 import type { IUserToken } from 'xal-node/dist/lib/tokens/usertoken.js';
 import type { WebToken } from './types/webtoken.js';
+import AchievementsController from './controller/achievements.js';
 import GamepassController from './controller/gamepass.js';
 import { createStreamingClient } from '@greenlight/player/server';
 
@@ -34,6 +35,12 @@ const zodWebToken = z.object({
   uhs: z.string(),
   token: z.string(),
 })
+
+const achievementAccount = z.object({
+    token: zodWebToken,
+    xuid: z.string().regex(/^\d{1,20}$/),
+    continuationToken: z.string().max(4096).optional(),
+});
 
 const zodXhomeToken = z.object({
   token: z.string(),
@@ -75,6 +82,7 @@ function provisionError(cause: unknown) {
 export function createPlatformRouter<DeviceCode, UserToken, RefreshedToken, StreamingTokens, XboxToken, Profile, Friends, Consoles>({
     auth, profile, smartglass, request = (input, init) => fetch(input, init),
 }: PlatformServices<DeviceCode, UserToken, RefreshedToken, StreamingTokens, XboxToken, Profile, Friends, Consoles>) {
+    const achievements = new AchievementsController(request);
     const gamepass = new GamepassController(request);
     const { startStream, getStreamStatus, sendSDPOffer, sendChatSDP, sendICECandidates,
         sendMsalToken, sendKeepalive, stopStream } = createStreamingClient(request);
@@ -92,6 +100,10 @@ export function createPlatformRouter<DeviceCode, UserToken, RefreshedToken, Stre
 
         profile_get_current: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getCurrentProfile(input)),
         profile_get_friends: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getFriendsList(input)),
+
+        achievements_get_games: publicProcedure.input(achievementAccount).query(({input, signal}) => achievements.games(input, signal)),
+        achievements_get_title: publicProcedure.input(achievementAccount.extend({titleId: z.string().regex(/^\d{1,10}$/)}))
+            .query(({input, signal}) => achievements.details(input, signal)),
 
         smartglass_consoles_list: publicProcedure.input(zodWebToken).query(async ({ input }) => await smartglass.getConsolesList(input)),
 

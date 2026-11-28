@@ -107,3 +107,41 @@ describe('On-device Xbox RPC', () => {
         await assert.rejects(router.createCaller({}).auth_msal_verify(code.device_code))
     })
 })
+
+describe('Xbox achievement history', () => {
+    it('uses Xbox pagination and omits locked secret details', async () => {
+        const requests: Request[] = []
+        const caller = createOnDeviceRouter(async (input, init) => {
+            const request = new Request(input, init)
+            requests.push(request)
+            const url = new URL(request.url)
+            assert.equal(url.hostname, 'achievements.xboxlive.com')
+            assert.equal(request.headers.get('authorization'), 'XBL3.0 x=42;fixture-token')
+            assert.equal(url.searchParams.get('maxItems'), '50')
+            if (url.pathname.endsWith('/history/titles')) {
+                assert.equal(url.searchParams.get('continuationToken'), 'cursor+&/')
+                return Response.json({
+                    titles: [{titleId: 1234, name: 'Fixture game', earnedAchievements: 2}],
+                    pagingInfo: {continuationToken: 'next'},
+                })
+            }
+            assert.equal(url.searchParams.get('titleid'), '1234')
+            return Response.json({achievements: [
+                {id: 'locked', name: 'Secret title', isSecret: true, progressState: 'NotStarted', lockedDescription: 'Spoiler', rewards: [{type: 'Gamerscore', value: '10'}]},
+                {id: 'earned', name: 'Unlocked title', isSecret: true, progressState: 'Achieved', description: 'Earned detail', rewards: [{type: 'Gamerscore', value: '20'}]},
+            ]})
+        }).createCaller({})
+        const account = {xuid: '1234567890123456', token: {uhs: '42', token: 'fixture-token'}}
+        const games = await caller.achievements_get_games({...account, continuationToken: 'cursor+&/'})
+        assert.equal(games.next, 'next')
+        assert.equal(games.items[0].titleId, '1234')
+        const details = await caller.achievements_get_title({...account, titleId: '1234'})
+        assert.deepEqual(details.items.map(item => [item.name, item.unlocked, item.gamerscore]), [
+            ['Secret achievement', false, undefined], ['Unlocked title', true, 20],
+        ])
+        assert.ok(!JSON.stringify(details).includes('Spoiler'))
+        await assert.rejects(caller.achievements_get_games({...account, xuid: '../'}))
+        await assert.rejects(caller.achievements_get_title({...account, titleId: '1&maxItems=1000'}))
+        assert.equal(requests.length, 2)
+    })
+})

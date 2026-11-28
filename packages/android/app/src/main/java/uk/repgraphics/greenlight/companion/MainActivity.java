@@ -15,6 +15,7 @@ import android.os.Build;
 import android.graphics.Color;
 import android.net.http.SslError;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -39,6 +40,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.HorizontalScrollView;
 import android.view.inputmethod.EditorInfo;
+import android.widget.PopupMenu;
 import android.widget.RadioGroup;
 import android.widget.RadioButton;
 import android.widget.TextView;
@@ -260,11 +262,50 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void openClient() {
-        layout();
-        clientControls = new LinearLayout(this);
-        clientControls.setOrientation(LinearLayout.VERTICAL);
-        root.addView(clientControls);
+    private void enterFullscreen() {
+        if (browser != null && display.enter()) {
+            previousSystemUi = getWindow().getDecorView().getSystemUiVisibility();
+            applyDisplay();
+        }
+    }
+
+    private void standaloneToolbar() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), 0, dp(8), 0);
+        row.setBackgroundColor(Color.rgb(21, 26, 32));
+        clientControls.addView(row);
+        TextView label = text("Greenlight", 17);
+        label.setTypeface(label.getTypeface(), android.graphics.Typeface.BOLD);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        Button options = new Button(this);
+        options.setText("⋯");
+        options.setTextSize(23);
+        options.setContentDescription("App options");
+        options.setPadding(0, 0, 0, 0);
+        android.util.TypedValue background = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true);
+        options.setBackgroundResource(background.resourceId);
+        row.addView(options, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        options.setOnClickListener(anchor -> {
+            PopupMenu menu = new PopupMenu(this, anchor);
+            menu.getMenu().add("Fullscreen (Back to exit)").setOnMenuItemClickListener(item -> {
+                enterFullscreen();
+                return true;
+            });
+            menu.getMenu().add("Share diagnostics").setOnMenuItemClickListener(item -> {
+                shareDiagnostics();
+                return true;
+            });
+            menu.getMenu().add("Exit client").setOnMenuItemClickListener(item -> {
+                confirmDisconnect();
+                return true;
+            });
+            menu.show();
+        });
+    }
+
+    private void companionToolbar(ConnectionMode selectedMode) {
         HorizontalScrollView toolbarScroll = new HorizontalScrollView(this);
         toolbarScroll.setFillViewport(true);
         LinearLayout toolbar = new LinearLayout(this);
@@ -272,30 +313,34 @@ public final class MainActivity extends Activity {
         toolbarScroll.addView(toolbar, new HorizontalScrollView.LayoutParams(-2, -2));
         clientControls.addView(toolbarScroll);
         Button leave = new Button(this);
-        leave.setText(BuildConfig.STANDALONE ? "Exit client" : "Disconnect");
+        leave.setText("Disconnect");
         leave.setOnClickListener(view -> confirmDisconnect());
         toolbar.addView(leave);
         Button fullscreen = new Button(this);
         fullscreen.setText("Fullscreen (Back to exit)");
-        fullscreen.setOnClickListener(view -> {
-            if (browser != null && display.enter()) {
-                previousSystemUi = getWindow().getDecorView().getSystemUiVisibility();
-                applyDisplay();
-            }
-        });
+        fullscreen.setOnClickListener(view -> enterFullscreen());
         toolbar.addView(fullscreen);
         Button diagnostics = new Button(this);
         diagnostics.setText("Share diagnostics");
         diagnostics.setOnClickListener(view -> shareDiagnostics());
         toolbar.addView(diagnostics);
-        final OriginPolicy selectedOrigin = origin;
-        final ConnectionMode selectedMode = mode;
         if (selectedMode == ConnectionMode.PRIVATE_V3) {
             Button signIn = new Button(this);
             signIn.setText("Open Microsoft device sign-in");
             signIn.setOnClickListener(view -> openMicrosoftSignIn(ConnectionMode.MICROSOFT_DEVICE_LOGIN));
             toolbar.addView(signIn);
         }
+    }
+
+    private void openClient() {
+        layout();
+        clientControls = new LinearLayout(this);
+        clientControls.setOrientation(LinearLayout.VERTICAL);
+        root.addView(clientControls);
+        final OriginPolicy selectedOrigin = origin;
+        final ConnectionMode selectedMode = mode;
+        if (BuildConfig.STANDALONE) standaloneToolbar();
+        else companionToolbar(selectedMode);
         status = text(BuildConfig.STANDALONE ? "Opening Greenlight…" : "Connecting to " + selectedOrigin.home(), 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         clientControls.addView(status);
