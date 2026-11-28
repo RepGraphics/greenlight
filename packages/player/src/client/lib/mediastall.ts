@@ -5,11 +5,11 @@ export class MediaStallMonitor {
     private lastSample:number|null=null
     private started=false
     sample(now:number, reports:ReadonlyArray<{id:string;bytes:number}>, active:boolean) {
-        if(!active || (this.lastSample!==null && now-this.lastSample>5000)){
+        if(!active || !Number.isFinite(now) || now<0 || (this.lastSample!==null && (now<this.lastSample || now-this.lastSample>5000))){
             this.previous.clear();this.lastProgress=null;this.started=false
         }
-        this.lastSample=now
-        if(!active)return false
+        this.lastSample=Number.isFinite(now)&&now>=0?now:null
+        if(!active||this.lastSample===null)return false
         let progress=false
         for(const report of reports){
             if(!Number.isFinite(report.bytes)||report.bytes<0)continue
