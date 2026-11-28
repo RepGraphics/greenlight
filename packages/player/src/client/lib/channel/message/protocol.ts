@@ -1,4 +1,6 @@
 export const messageLimit=64*1024
+// Apply the same UTF-8 wire budget to text and binary data channel messages.
+const withinMessageBudget=(text:string)=>text.length<=messageLimit&&new TextEncoder().encode(text).byteLength<=messageLimit
 export type StreamMessage={type:'HandshakeAck'}|{type:'Message'|'TransactionStart';target:string;id:string;content:unknown}
 const record=(value:unknown):Record<string,unknown>|undefined=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:undefined
 const validId=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=256&&!/[\x00-\x1f\x7f]/.test(value)
@@ -6,7 +8,7 @@ export function decodeStreamMessage(input:unknown):StreamMessage|undefined{
     try{
         let text:string
         if(typeof input==='string'){
-            if(input.length>messageLimit)return
+            if(!withinMessageBudget(input))return
             text=input
         }else if(input instanceof ArrayBuffer||ArrayBuffer.isView(input)){
             if(input.byteLength>messageLimit)return
@@ -21,7 +23,7 @@ export function decodeStreamMessage(input:unknown):StreamMessage|undefined{
     }catch{return}
 }
 export function decodeMessageDialog(content:unknown):{title:string;body:string}|undefined{
-    if(typeof content!=='string'||content.length>messageLimit)return
+    if(typeof content!=='string'||!withinMessageBudget(content))return
     try{
         const value=record(JSON.parse(content))
         if(!value||typeof value.TitleText!=='string'||typeof value.ContentText!=='string'||value.TitleText.length>512||value.ContentText.length>8192)return
