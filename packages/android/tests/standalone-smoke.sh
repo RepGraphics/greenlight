@@ -38,7 +38,7 @@ def bounds(node):
 
 for node in root.iter("node"):
     labels = (node.get("text", ""), node.get("content-desc", ""))
-    if not any(value.startswith(label) for value in labels):
+    if not any(value.strip().rstrip("↗").strip() == label for value in labels):
         continue
     # WebView may expose the link name on a text node inside the tap target.
     position = bounds(node)
