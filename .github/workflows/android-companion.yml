@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_microsoft:
-        description: Request a live Microsoft device code without signing in
+        description: Request a live device code and open Microsoft sign-in in the emulator browser
         type: boolean
         default: false
 permissions:

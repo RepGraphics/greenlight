@@ -4,6 +4,7 @@ set -euo pipefail
 apk="${1:?Path to the standalone APK is required}"
 package=uk.repgraphics.greenlight.android
 hierarchy=/sdcard/greenlight-window.xml
+activity="$package/uk.repgraphics.greenlight.companion.MainActivity"
 
 enable_network() {
     adb shell cmd connectivity airplane-mode disable
@@ -17,14 +18,16 @@ dump_window() {
         adb shell cat "$hierarchy"
 }
 
-sign_in_position() {
+button_position() {
     python3 -c '
 import re
 import sys
 import xml.etree.ElementTree as ET
 
+label = sys.argv[1]
 for node in ET.parse(sys.stdin).iter("node"):
-    if "Sign in with Microsoft" not in (node.get("text"), node.get("content-desc")):
+    labels = (node.get("text", ""), node.get("content-desc", ""))
+    if not any(value == label or value.startswith(label + " ") for value in labels):
         continue
     match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
     if match and node.get("clickable") == "true":
@@ -33,7 +36,54 @@ for node in ET.parse(sys.stdin).iter("node"):
             print((left + right) // 2, (top + bottom) // 2)
             sys.exit(0)
 sys.exit(1)
-'
+' "$1"
+}
+
+tap_button() {
+    local position x y
+    position=$(printf '%s' "$window" | button_position "$1") || {
+        echo "Could not locate the accessible control: $1" >&2
+        return 1
+    }
+    read -r x y <<< "$position"
+    adb shell input tap "$x" "$y"
+}
+
+open_greenlight() {
+    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+        -f 0x10200000 -n "$activity"
+}
+
+verify_browser_handoff() {
+    local browser foreground
+    browser=$(adb shell cmd package resolve-activity --brief \
+        -a android.intent.action.VIEW -c android.intent.category.BROWSABLE \
+        -d https://microsoft.com/devicelogin | sed -nE 's@^([^/[:space:]]+)/[^[:space:]]+$@\1@p' | tail -n 1)
+    if [[ -z "$browser" ]]; then
+        echo 'The Android emulator has no system browser for Microsoft sign-in.' >&2
+        return 1
+    fi
+    tap_button 'Open Microsoft sign-in' || return 1
+
+    for attempt in {1..12}; do
+        foreground=$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true)
+        if [[ "$foreground" == *"$browser/"* ]]; then
+            echo 'Greenlight opened Microsoft sign-in in the system browser.'
+            open_greenlight || return 1
+            for return_attempt in {1..8}; do
+                if window=$(dump_window) && [[ "$window" == *'Enter your sign-in code'* ]]; then
+                    echo 'The sign-in prompt remained active after returning to Greenlight.'
+                    return 0
+                fi
+                sleep 2
+            done
+            echo 'The sign-in prompt was lost when returning to Greenlight.' >&2
+            return 1
+        fi
+        sleep 2
+    done
+    echo 'Greenlight did not hand off Microsoft sign-in to the system browser.' >&2
+    return 1
 }
 
 adb install -r "$apk"
@@ -41,7 +91,7 @@ trap 'enable_network; adb shell am force-stop "$package"; adb shell rm -f "$hier
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-adb shell am start -W -n "$package/uk.repgraphics.greenlight.companion.MainActivity"
+open_greenlight
 
 window=''
 for attempt in {1..12}; do
@@ -75,14 +125,13 @@ if [[ "$connected" != 'true' ]]; then
     exit 1
 fi
 
-position=$(printf '%s' "$window" | sign_in_position)
-read -r x y <<< "$position"
-adb shell input tap "$x" "$y"
+tap_button 'Sign in with Microsoft'
 
 for attempt in {1..14}; do
     if window=$(dump_window); then
         if [[ "$window" == *'Enter your sign-in code'* && "$window" == *'Open Microsoft sign-in'* ]]; then
             echo 'Standalone Android received a live Microsoft device code.'
+            verify_browser_handoff
             exit 0
         fi
         if [[ "$window" == *'Sign-in couldn'* && "$window" == *'Try again'* ]]; then
