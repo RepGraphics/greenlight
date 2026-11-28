@@ -2,7 +2,7 @@ package uk.repgraphics.greenlight.companion;
 
 /** Never send desktop credentials in the independent V3 web mode. */
 public enum ConnectionMode {
-    DESKTOP_COMPANION, PRIVATE_V3;
+    DESKTOP_COMPANION, PRIVATE_V3, STANDALONE;
 
     public static final String MICROSOFT_DEVICE_LOGIN = "https://microsoft.com/devicelogin";
 
@@ -17,6 +17,6 @@ public enum ConnectionMode {
     }
 
     public String landingPage(OriginPolicy origin) {
-        return origin.home() + (this == PRIVATE_V3 ? "home/" : "");
+        return origin.home() + (this == DESKTOP_COMPANION ? "" : "home/");
     }
 }

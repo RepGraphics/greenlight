@@ -5,15 +5,51 @@ android {
     namespace 'uk.repgraphics.greenlight.companion'
     compileSdk 35
     defaultConfig {
-        applicationId 'uk.repgraphics.greenlight.companion'
         minSdk 26
         targetSdk 35
-        // Experimental companion build; separate from the desktop release.
         versionCode 1
         versionName '0.1.0-experimental'
+    }
+    buildFeatures { buildConfig true }
+    // AAPT normally drops directories beginning with an underscore.
+    androidResources { ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~' }
+    flavorDimensions += 'client'
+    productFlavors {
+        standalone {
+            dimension 'client'
+            applicationId 'uk.repgraphics.greenlight.android'
+            buildConfigField 'boolean', 'STANDALONE', 'true'
+            manifestPlaceholders = [appLabel: 'Greenlight Android']
+        }
+        companion {
+            dimension 'client'
+            applicationId 'uk.repgraphics.greenlight.companion'
+            buildConfigField 'boolean', 'STANDALONE', 'false'
+            manifestPlaceholders = [appLabel: 'Greenlight Android (experimental)']
+        }
+    }
+    sourceSets {
+        standalone.assets.srcDir '../../desktop-v3/android-out'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+def androidExport = layout.projectDirectory.dir('../../desktop-v3/android-out')
+def verifyStandaloneAssets = tasks.register('verifyStandaloneAssets') {
+    doLast {
+        if (!androidExport.file('home/index.html').asFile.isFile() || !androidExport.dir('_next/static').asFile.isDirectory()) {
+            throw new GradleException('Build the V3 Android export first with yarn build:depsv3 and yarn desktopv3 build:android.')
+        }
+    }
+}
+tasks.configureEach {
+    if (name == 'mergeStandaloneDebugAssets' || name == 'mergeStandaloneReleaseAssets') {
+        dependsOn verifyStandaloneAssets
     }
 }

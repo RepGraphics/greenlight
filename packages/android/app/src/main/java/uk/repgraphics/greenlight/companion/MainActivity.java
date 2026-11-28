@@ -42,12 +42,11 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.RadioGroup;
 import android.widget.RadioButton;
 import android.widget.TextView;
-import java.io.ByteArrayInputStream;
-import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private LinearLayout root;
     private WebView browser;
+    private XboxTransport xboxTransport;
     private LinearLayout clientControls;
     private final PlaybackDisplay display = new PlaybackDisplay();
     private final ConnectionHealth health = new ConnectionHealth();
@@ -57,7 +56,7 @@ public final class MainActivity extends Activity {
     private TextView status;
     private EditText endpoint, password;
     private OriginPolicy origin;
-    private ConnectionMode mode = ConnectionMode.DESKTOP_COMPANION;
+    private ConnectionMode mode = BuildConfig.STANDALONE ? ConnectionMode.STANDALONE : ConnectionMode.DESKTOP_COMPANION;
     private String token;
     private boolean challenged;
     private boolean resumed;
@@ -72,6 +71,11 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (BuildConfig.STANDALONE) {
+            clearSessionStorage();
+            showStandalone();
+            return;
+        }
         connectionPreferences = getSharedPreferences("connection", MODE_PRIVATE);
         try {
             SavedConnection saved = SavedConnection.parse(
@@ -88,6 +92,28 @@ public final class MainActivity extends Activity {
         // Clear session residue before opening a new WebView, including after process death.
         clearSessionStorage();
         showConnect("Choose a connection mode and your trusted private HTTPS endpoint.");
+    }
+
+    private void showStandalone() {
+        if (!XboxTransport.supported()) {
+            layout();
+            root.addView(text("Update Android System WebView, then reopen Greenlight.", 16));
+            return;
+        }
+        origin = OriginPolicy.parse(XboxTransport.ORIGIN);
+        health.start(mode);
+        openClient();
+    }
+
+    private void openMicrosoftSignIn(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (ActivityNotFoundException error) {
+            status.setVisibility(View.VISIBLE);
+            status.setText("No browser available. Visit microsoft.com/devicelogin on another device.");
+        }
     }
 
     private void layout() {
@@ -246,7 +272,7 @@ public final class MainActivity extends Activity {
         toolbarScroll.addView(toolbar, new HorizontalScrollView.LayoutParams(-2, -2));
         clientControls.addView(toolbarScroll);
         Button leave = new Button(this);
-        leave.setText("Disconnect");
+        leave.setText(BuildConfig.STANDALONE ? "Exit client" : "Disconnect");
         leave.setOnClickListener(view -> confirmDisconnect());
         toolbar.addView(leave);
         Button fullscreen = new Button(this);
@@ -267,18 +293,10 @@ public final class MainActivity extends Activity {
         if (selectedMode == ConnectionMode.PRIVATE_V3) {
             Button signIn = new Button(this);
             signIn.setText("Open Microsoft device sign-in");
-            signIn.setOnClickListener(view -> {
-                try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(ConnectionMode.MICROSOFT_DEVICE_LOGIN));
-                    intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                    startActivity(intent);
-                } catch (ActivityNotFoundException error) {
-                    status.setText("No browser available. Visit microsoft.com/devicelogin on another device.");
-                }
-            });
+            signIn.setOnClickListener(view -> openMicrosoftSignIn(ConnectionMode.MICROSOFT_DEVICE_LOGIN));
             toolbar.addView(signIn);
         }
-        status = text("Connecting to " + selectedOrigin.home(), 13);
+        status = text(BuildConfig.STANDALONE ? "Opening Greenlight…" : "Connecting to " + selectedOrigin.home(), 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         clientControls.addView(status);
         WebView web = new WebView(this);
@@ -292,24 +310,40 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSafeBrowsingEnabled(true);
-        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setMediaPlaybackRequiresUserGesture(!BuildConfig.STANDALONE);
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         WebView.setWebContentsDebuggingEnabled(false);
+        final PackagedClient packaged = BuildConfig.STANDALONE ? new PackagedClient(getAssets()) : null;
+        if (packaged != null) xboxTransport = new XboxTransport(web);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return view != browser || !selectedOrigin.allows(request.getUrl().toString());
+                if (view != browser) return true;
+                String url = request.getUrl().toString();
+                if (packaged != null && request.isForMainFrame() && request.hasGesture()
+                    && (ConnectionMode.MICROSOFT_DEVICE_LOGIN.equals(url) || "https://www.microsoft.com/link".equals(url))) {
+                    openMicrosoftSignIn(url);
+                    return true;
+                }
+                return !selectedOrigin.allows(url);
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                // Capture the policy of this WebView. A late callback from a
-                // disconnected view must not acquire a new endpoint's policy.
-                if (selectedOrigin.allows(request.getUrl().toString())) return null;
-                return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
-                    Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+                String url = request.getUrl().toString();
+                if (packaged != null) {
+                    if (!"GET".equals(request.getMethod())) return PackagedClient.blocked();
+                    if (selectedOrigin.allows(url)) return packaged.load(request.getUrl().getEncodedPath());
+                    if (!request.isForMainFrame() && XboxRequestPolicy.allowsArtwork(url)) return null;
+                    return PackagedClient.blocked();
+                }
+                return selectedOrigin.allows(url) ? null : PackagedClient.blocked();
             }
             @Override public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
+                if (packaged != null) {
+                    handler.cancel();
+                    return;
+                }
                 if (view != browser || token == null || challenged || !selectedMode.allowsChallenge(selectedOrigin, host, realm)) {
                     handler.cancel();
                     if (view == browser) {
@@ -327,7 +361,7 @@ public final class MainActivity extends Activity {
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
-                if (view == browser) reportFailure(ConnectionHealth.State.TLS);
+                if (view == browser && packaged == null) reportFailure(ConnectionHealth.State.TLS);
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 if (view != browser) return;
@@ -339,6 +373,10 @@ public final class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 if (view == browser && selectedOrigin.allows(url) && health.state() == ConnectionHealth.State.LOADING) {
                     health.pageLoaded();
+                    if (packaged != null) {
+                        status.setVisibility(View.GONE);
+                        return;
+                    }
                     status.setText(selectedMode == ConnectionMode.PRIVATE_V3
                         ? "Start sign-in in the web client, then use the Microsoft device sign-in button."
                         : "Private companion · End the stream before disconnecting");
@@ -354,7 +392,14 @@ public final class MainActivity extends Activity {
                 if (view == browser) {
                     health.fail(ConnectionHealth.State.RENDERER_STOPPED);
                     clearClient(true);
-                    showConnect(health.guidance());
+                    if (packaged != null) {
+                        layout();
+                        root.addView(text(health.guidance(), 16));
+                        Button restart = new Button(MainActivity.this);
+                        restart.setText("Reopen Greenlight");
+                        restart.setOnClickListener(button -> showStandalone());
+                        root.addView(restart);
+                    } else showConnect(health.guidance());
                 }
                 return true;
             }
@@ -370,7 +415,10 @@ public final class MainActivity extends Activity {
             }
         });
         web.setDownloadListener((url, userAgent, disposition, mime, length) ->
-            { if (web == browser) status.setText("File downloads are not supported in this companion build."); });
+            { if (web == browser) {
+                status.setVisibility(View.VISIBLE);
+                status.setText("File downloads are unavailable in this Android build.");
+            } });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         web.loadUrl(selectedMode.landingPage(selectedOrigin));
     }
@@ -397,7 +445,7 @@ public final class MainActivity extends Activity {
         pendingMicrophone = request;
         microphoneDialog = new AlertDialog.Builder(this)
             .setTitle("Allow voice chat?")
-            .setMessage("Allow this private V3 client to use your microphone for voice chat? The selected backend is trusted. Disable the microphone in the stream controls or disconnect to end access.")
+            .setMessage("Allow Greenlight to use your microphone for voice chat? Disable the microphone in the stream controls or exit the client to end access.")
             .setNegativeButton("Deny", (dialog, which) -> denyPendingMicrophone())
             .setPositiveButton("Allow", (dialog, which) -> {
                 microphoneDialog = null;
@@ -453,17 +501,25 @@ public final class MainActivity extends Activity {
 
     private void confirmDisconnect() {
         final WebView selected = browser;
-        new AlertDialog.Builder(this).setTitle("Disconnect?")
+        new AlertDialog.Builder(this).setTitle(BuildConfig.STANDALONE ? "Exit Greenlight?" : "Disconnect?")
             .setMessage("End your Xbox stream in the client first. Closing this app cannot confirm remote session termination.")
             .setNegativeButton("Stay", null)
-            .setPositiveButton("Disconnect", (dialog, which) -> { if (selected != null && selected == browser) disconnect("Disconnected."); })
+            .setPositiveButton(BuildConfig.STANDALONE ? "Exit" : "Disconnect", (dialog, which) -> {
+                if (selected != null && selected == browser) {
+                    if (BuildConfig.STANDALONE) finish();
+                    else disconnect("Disconnected.");
+                }
+            })
             .show();
     }
 
     private void reportFailure(ConnectionHealth.State failure) {
         health.fail(failure);
         if (display.exit()) applyDisplay();
-        status.setText(health.guidance());
+        status.setVisibility(View.VISIBLE);
+        status.setText(BuildConfig.STANDALONE && failure != ConnectionHealth.State.NAVIGATION_BLOCKED
+            ? "The bundled Greenlight page could not open. Reopen the app or install a fresh APK."
+            : health.guidance());
     }
 
     private void shareDiagnostics() {
@@ -485,6 +541,10 @@ public final class MainActivity extends Activity {
     private void clearClient(boolean rendererGone) {
         denyPendingMicrophone();
         WebView web = browser;
+        if (xboxTransport != null) {
+            xboxTransport.close();
+            xboxTransport = null;
+        }
         if (display.disconnected()) applyDisplay();
         clientControls = null;
         browser = null;
@@ -507,7 +567,9 @@ public final class MainActivity extends Activity {
         clearingCookies = true;
         if (connectButton != null) connectButton.setEnabled(false);
         WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword();
-        WebStorage.getInstance().deleteAllData();
+        // Standalone signs in with in-memory tokens. Its separate app ID
+        // isolates its saved streaming preferences from companion WebViews.
+        if (!BuildConfig.STANDALONE) WebStorage.getInstance().deleteAllData();
         CookieManager.getInstance().removeAllCookies(removed -> {
             CookieManager.getInstance().flush();
             clearingCookies = false;

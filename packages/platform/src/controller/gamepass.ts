@@ -3,7 +3,11 @@ import { TRPCError } from '@trpc/server'
 import Http from '../lib/http.js'
 
 export default class gamepassController {
-    private _httpClient = new Http()
+    private readonly _httpClient: Http
+
+    constructor(request?: typeof fetch) {
+        this._httpClient = new Http(request)
+    }
 
     private _sigls = {
         new: 'f13cf6b4-57e6-4459-89df-6aec18cf0538'

@@ -91,7 +91,7 @@ export default function AuthHome({onBack}: {onBack?: () => void}) {
             </div>
             <p>Code expires in {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>
             {copyStatus && <p className="auth-copy-status" role="status">{copyStatus}</p>}
-            <a className="v3-button v3-button-primary auth-primary" href={state.url} target="_blank" rel="noopener noreferrer">Open Microsoft sign-in <span aria-hidden="true">↗</span></a>
+            <a className="v3-button v3-button-primary auth-primary" href={state.url} target={process.env.NEXT_PUBLIC_BUILD_TARGET === 'android' ? '_self' : '_blank'} rel="noopener noreferrer">Open Microsoft sign-in <span aria-hidden="true">↗</span></a>
             <details className="auth-phone">
                 <summary>Use a phone instead</summary>
                 <div className="auth-phone-content">

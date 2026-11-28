@@ -9,4 +9,5 @@ next-env.d.ts
 /app
 /dist
 /web-out
+/android-out
 .wrangler/

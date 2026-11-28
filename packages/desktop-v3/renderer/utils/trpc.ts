@@ -1,6 +1,6 @@
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import { type inferRouterOutputs } from "@trpc/server";
-import { appRouter } from "@greenlight/platform";
+import type { appRouter } from "@greenlight/platform";
 
 export const { TRPCProvider, useTRPC, useTRPCClient } =
   createTRPCContext<typeof appRouter>();

@@ -7,6 +7,10 @@ Play your Xbox games on Windows, macOS and Linux, including handheld PCs. Greenl
 
 [**Download**](https://github.com/RepGraphics/greenlight/releases) · [Development builds](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml) · [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/greenlight/issues)
 
+## Android
+
+The experimental standalone Android APK bundles the V3 client and connects directly to Xbox for Remote Play and Cloud Gaming. You can install it without a Greenlight server or desktop app. [Android downloads and build instructions](packages/android/README.md)
+
 ## Screenshots
 
 <p align="center">
