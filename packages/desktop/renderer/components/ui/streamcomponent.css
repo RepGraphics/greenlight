@@ -74,7 +74,7 @@ div#component_streamcomponent_gamebar {
     top: 0;
     left: 0;
     right: 0;
-    height: 70px;
+    min-height: 50px;
 
     -webkit-transition: all 0.3s ease-in-out;
     -moz-transition: all 0.3s ease-in-out;
@@ -88,10 +88,12 @@ div#component_streamcomponent_gamebar.hidden {
 }
 
 div#component_streamcomponent_gamebar div#component_streamcomponent_gamebar_menu {
-    padding-top: 13px;
-    padding-left: 20px;
+    padding: 7px 10px;
     display: flex;
-    gap: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
 }
 
 div#component_streamcomponent_loader {

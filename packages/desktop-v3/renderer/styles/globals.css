@@ -225,19 +225,31 @@ body {
 /* Presentation only: leave touch coordinates, overlays and captured media unchanged. */
 .web-remote-player #playerContainer video { filter:var(--gl-web-video-filter,none); }
 
-/* Fullscreen retains the shared player, its input overlay and a reachable exit. */
-.web-fullscreen-surface:fullscreen {
-  display:flex; flex-direction:column; align-items:center; justify-content:center;
-  width:100%; height:100%; overflow:auto; background:#000; color:white;
+/* The stage sets both the video and touch-overlay bounds. */
+.web-fullscreen-surface { position: relative; max-width: 1280px; margin: 0 auto 16px; }
+.web-player-stage { display: grid; place-items: center; background: #000; border-radius: 14px 14px 0 0; }
+.web-player-stage .web-remote-player { margin: 0; }
+.web-playback-controls {
+  position: relative; z-index: 2;
+  border: 1px solid var(--v3-border); border-radius: 0 0 14px 14px;
+  background: var(--v3-surface); color: var(--v3-text);
 }
-.web-fullscreen-surface:fullscreen .web-remote-player {
-  width:min(100%,calc(max(0px,100vh - 112px) * 16 / 9));
-  max-width:none; margin:0; flex-shrink:0;
+.web-fullscreen-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 5px 7px; }
+.web-fullscreen-toolbar .v3-playback-icon { width: 44px; height: 44px; padding: 0; border-radius: 8px; }
+.v3-playback-icon:hover, .v3-playback-icon[aria-pressed=true] { background: var(--v3-hover); color: var(--v3-accent); }
+.v3-playback-end, .v3-live-microphone { color: #ffc0bf; }
+.v3-live-microphone { display: inline-grid; place-items: center; width: 27px; }
+.v3-playback-feedback { padding: 0 12px 10px; font-size: .875rem; }
+.web-stream-settings { display: grid; gap: 13px; padding: 13px; border-top: 1px solid var(--v3-border); }
+.web-stream-settings[hidden] { display: none; }
+.v3-playback-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,155px),1fr)); align-items: end; gap: 10px; }
+.web-fullscreen-surface:fullscreen { width: 100%; height: 100%; max-width: none; margin: 0; overflow: hidden; background: #000; }
+.web-fullscreen-surface:fullscreen .web-player-stage { position: absolute; inset: 0; border-radius: 0; }
+.web-fullscreen-surface:fullscreen .web-remote-player { width: min(100%,calc(100dvh * 16 / 9)); max-width: none; }
+.web-fullscreen-surface:fullscreen .web-playback-controls {
+  position: absolute; top: max(6px,env(safe-area-inset-top)); right: max(6px,env(safe-area-inset-right));
+  max-width: calc(100% - 12px); width: max-content; border-radius: 12px; background: #171d25e8;
 }
-.web-fullscreen-toolbar {
-  display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
-  gap:8px; padding:8px;
-}
-.web-fullscreen-surface:fullscreen .web-fullscreen-toolbar {
-  flex-shrink:0; max-width:100%; padding-bottom:max(8px,env(safe-area-inset-bottom));
+.web-fullscreen-surface:fullscreen .web-stream-settings {
+  width: min(460px,calc(100vw - 16px)); max-height: calc(100dvh - 70px); overflow: auto; overscroll-behavior: contain;
 }

@@ -18,6 +18,7 @@ android {
         standalone {
             dimension 'client'
             applicationId 'uk.repgraphics.greenlight.android'
+            testInstrumentationRunner 'uk.repgraphics.greenlight.companion.FullscreenInstrumentation'
             buildConfigField 'boolean', 'STANDALONE', 'true'
             manifestPlaceholders = [appLabel: 'Greenlight Android']
         }

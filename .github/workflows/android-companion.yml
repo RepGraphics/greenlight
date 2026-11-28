@@ -70,7 +70,7 @@ jobs:
           yarn desktopv3 build:android
       - name: Compile and lint APKs
         working-directory: packages/android
-        run: gradle --no-daemon :app:assembleDebug :app:lintStandaloneDebug :app:lintCompanionDebug
+        run: gradle --no-daemon :app:assembleDebug :app:assembleStandaloneDebugAndroidTest :app:lintStandaloneDebug :app:lintCompanionDebug
       - name: Upload experimental debug APK
         uses: actions/upload-artifact@v7
         with:
@@ -97,4 +97,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: bash packages/android/tests/standalone-smoke.sh packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
+          script: |
+            bash packages/android/tests/standalone-smoke.sh packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
+            adb install -r packages/android/app/build/outputs/apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk
+            adb shell am instrument -w uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.FullscreenInstrumentation > "$RUNNER_TEMP/android-fullscreen.txt"
+            cat "$RUNNER_TEMP/android-fullscreen.txt"
+            grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-fullscreen.txt"

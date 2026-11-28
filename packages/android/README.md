@@ -11,7 +11,9 @@ Install the **greenlight-android-standalone-debug** APK from a successful [Andro
 3. Choose a game under **Cloud Gaming** or a console under **My Consoles**. Choose your input and quality settings and start the stream.
 4. Use the player’s End stream action before exiting. This lets the Xbox service acknowledge termination.
 
-Use **Profile** to see your Gamertag and Gamerscore, open Xbox Achievements or sign out. The **App options** menu contains fullscreen, diagnostics and exit.
+Use **Profile** to see your Gamertag and Gamerscore, open Xbox Achievements or sign out. The **App options** menu contains diagnostics and exit.
+
+In a connected stream, tap **Fullscreen** in the playback bar to hide the Android system bars and enlarge the player and its touch controls. Use Android **Back** or **Exit fullscreen** to return to the normal player layout. Volume, touch input, and other playback settings are under **Stream settings**.
 
 Sign-in credentials stay in memory for the current app session. Streaming and controller preferences stay on this device. Touch and physical controllers use the shared V3 player. Saving WebView downloads is currently unavailable.
 

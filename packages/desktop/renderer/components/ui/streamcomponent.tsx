@@ -569,45 +569,19 @@ function StreamComponent({
                 {!controlsVisible&&<button id='classic-stream-reveal' type='button' className='gl-stream-reveal btn' aria-controls='component_streamcomponent_gamebar' onClick={revealAndPin}>{t('dashboard.showStreamControls')}</button>}
                 <div id="component_streamcomponent_gamebar" ref={toolbar} className={controlsVisible?'':'hidden'} onPointerEnter={event=>{if(event.pointerType!=='touch'){hovered.current=true;revealControls()}}} onPointerLeave={()=>{hovered.current=false;lastMovement.current=performance.now()}} onFocusCapture={revealControls}>
                     <div id="component_streamcomponent_gamebar_menu">
-                        <div style={{
-                            width: '25%',
-                        }}>
-                            <Button label={<span><i className="fa-solid fa-xmark"></i> {t("streamWindow.endStreamBtn")}</span>} title={t("streamWindow.endStreamBtn")} className='btn-cancel' onClick={() => {
-                                endStream()
-                            }}></Button> &nbsp;
-                            <Button label={<span><i className="fa-solid fa-xmark"></i></span>} title={t("streamWindow.disconnectBtn")} className='btn' onClick={() => {
-                                streamDisconnect()
-                            }}></Button>
-                        </div>
-
-                        <div style={{
-                            marginLeft: 'auto',
-                            marginRight: 'auto',
-                        }}>
-                            <Button disabled={!onMenu} label={<span><i className="fa-brands fa-xbox"></i> {t("streamWindow.menuBtn")}</span>} title={t("streamWindow.menuTitle")} onClick={(e) => {
-                                e.target.blur(); onMenu?.()
-                            }}></Button> &nbsp;
-                            <Button disabled={!connected||micBusy} label={(micStatus === false) ? <span><i className="fa-solid fa-microphone-slash"></i> {t("streamWindow.micMuted")}</span> : <span><i className="fa-solid fa-microphone"></i> {t("streamWindow.micActive")}</span>} title={(micStatus === false) ? t("streamWindow.enableMic") : t("streamWindow.disableMic")} className={(micStatus === false) ? 'btn-cancel' : 'btn-primary'} onClick={(e) => {
-                                e.target.blur(); void toggleMic()
-                            }}></Button>
-                        </div>
-
-                        <Slider
-                            id="volume-slider"
-                            min={0}
-                            max={1}
-                            step={0.01}
-                            value={volume}
-                            onChange={handleVolumeChange}
-                            label="Volume"
-                            svg={volumeIcon}
-                        />
-
-                        <div className='gl-stream-extra' style={{
-                            marginRight: 20,
-                            width: '25%',
-                            textAlign: 'right',
-                        }}>
+                        <Button disabled={!onMenu} label={<span><i className="fa-brands fa-xbox" aria-hidden="true"/> {t('streamWindow.menuBtn')}</span>}
+                            title={t('streamWindow.menuTitle')} onClick={event => {event.target.blur(); onMenu?.()}}/>
+                            <button type='button' className='btn' aria-pressed={muted} title={t('dashboard.shortcut_mute')} aria-label={t('dashboard.shortcut_mute')} onClick={toggleMute}><i className={'fa-solid '+(muted?'fa-volume-xmark':'fa-volume-high')} aria-hidden='true'/></button>
+                            <button type='button' className='btn' aria-label={t(fullscreen?'dashboard.exitFullscreen':'dashboard.fullscreen')} title={t(fullscreen?'dashboard.exitFullscreen':'dashboard.fullscreen')} aria-pressed={fullscreen} onClick={() => { void toggleFullscreen() }}><i className={'fa-solid ' + (fullscreen ? 'fa-compress' : 'fa-expand')} aria-hidden='true' /></button>
+                        <details className="gl-stream-options">
+                            <summary className="btn">{t('dashboard.moreStreamControls', {defaultValue: 'More controls'})}</summary>
+                            <div className="gl-stream-options-panel gl-stream-extra">
+                                <Button disabled={!connected||micBusy}
+                                    label={<span><i className={micStatus?'fa-solid fa-microphone':'fa-solid fa-microphone-slash'} aria-hidden="true"/> {t(micStatus?'streamWindow.micActive':'streamWindow.micMuted')}</span>}
+                                    title={t(micStatus?'streamWindow.disableMic':'streamWindow.enableMic')}
+                                    onClick={event=>{event.target.blur();void toggleMic()}}/>
+                                <Slider id="volume-slider" min={0} max={1} step={0.01} value={volume} onChange={handleVolumeChange}
+                                    label={t('dashboard.volume')} svg={volumeIcon}/>
                             <button type='button' className='btn' aria-label={t('dashboard.networkGraphs')} title={t('dashboard.networkGraphs')} aria-pressed={showGraphs} onClick={()=>setShowGraphs(value=>!value)}><i className='fa-solid fa-chart-area' aria-hidden='true'/></button>
                             <button type='button' className='btn' aria-label={t('dashboard.connectionQuality')} title={t('dashboard.connectionQuality')} aria-pressed={showQuality} onClick={()=>setShowQuality(value=>!value)}><i className='fa-solid fa-signal' aria-hidden='true'/></button>
                             <button type='button' className='btn' aria-label={t('dashboard.videoFilters')} title={t('dashboard.videoFilters')} aria-pressed={showFilters} onClick={()=>setShowFilters(value=>!value)}><i className='fa-solid fa-sliders' aria-hidden='true'/></button>
@@ -618,13 +592,14 @@ function StreamComponent({
                             <button type='button' className='btn' disabled={!recordingActive&&(!connected||!captureReady||replayActive||Boolean(clip)||clipBusy)} aria-pressed={recordingActive} title={t(recordingActive?'dashboard.stopRecording':'dashboard.startRecording')} aria-label={t(recordingActive?'dashboard.stopRecording':'dashboard.startRecording')} onClick={toggleRecording}><i className={'fa-solid '+(recordingActive?'fa-stop':'fa-circle')} aria-hidden='true'/></button>
                             <button type='button' className='btn' disabled={clipBusy||(!replayActive&&(!connected||!captureReady||recordingActive||Boolean(clip)))} aria-pressed={replayActive} title={t('dashboard.instantReplay')} aria-label={t('dashboard.instantReplay')} onClick={toggleReplay}><i className='fa-solid fa-clock-rotate-left' aria-hidden='true'/></button>
                             {replayActive&&<button type='button' className='btn' disabled={clipBusy||Boolean(clip)} title={t('dashboard.saveReplay')} aria-label={t('dashboard.saveReplay')} onClick={()=>void saveReplay()}><i className='fa-solid fa-film' aria-hidden='true'/></button>}
-                            <button type='button' className='btn' aria-pressed={muted} title={t('dashboard.shortcut_mute')} aria-label={t('dashboard.shortcut_mute')} onClick={toggleMute}><i className={'fa-solid '+(muted?'fa-volume-xmark':'fa-volume-high')} aria-hidden='true'/></button>
                             <button ref={pinButton} type='button' className='btn' aria-pressed={controlsPinned} aria-label={t('dashboard.pinControls')} title={t('dashboard.pinControls')} onClick={togglePin}><i className='fa-solid fa-thumbtack' aria-hidden='true' /></button>
-                            <button type='button' className='btn' aria-label={t('dashboard.fullscreen')} aria-pressed={fullscreen} onClick={() => { void toggleFullscreen() }}><i className={'fa-solid ' + (fullscreen ? 'fa-compress' : 'fa-expand')} aria-hidden='true' /></button>
                             <Button label={<i className="fa-solid fa-bug"></i>} title={t("streamWindow.debugTitle")} onClick={(e) => {
                                 e.target.blur(); toggleDebug()
                             }}></Button>
-                        </div>
+                                <Button label={t('streamWindow.disconnectBtn')} title={t('streamWindow.disconnectBtn')} onClick={streamDisconnect}/>
+                            </div>
+                        </details>
+                        <Button label={t('streamWindow.endStreamBtn')} title={t('streamWindow.endStreamBtn')} className="btn-cancel" onClick={endStream}/>
                     </div>
                 </div>
 

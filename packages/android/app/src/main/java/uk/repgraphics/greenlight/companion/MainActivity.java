@@ -37,6 +37,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.HorizontalScrollView;
 import android.view.inputmethod.EditorInfo;
@@ -46,7 +47,10 @@ import android.widget.RadioButton;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
+    private FrameLayout windowContent;
     private LinearLayout root;
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
     private WebView browser;
     private XboxTransport xboxTransport;
     private LinearLayout clientControls;
@@ -134,7 +138,10 @@ public final class MainActivity extends Activity {
             }
             return insets;
         });
-        setContentView(root);
+        windowContent = new FrameLayout(this);
+        windowContent.setBackgroundColor(Color.BLACK);
+        windowContent.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(windowContent);
         root.requestApplyInsets();
     }
 
@@ -450,6 +457,23 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (web != browser || !resumed || fullscreenView != null || !selectedOrigin.allows(web.getUrl())) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                if (!display.isImmersive()) previousSystemUi = getWindow().getDecorView().getSystemUiVisibility();
+                fullscreenView = view;
+                fullscreenCallback = callback;
+                root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                windowContent.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                applyDisplay();
+            }
+
+            @Override public void onHideCustomView() {
+                if (web == browser) closeFullscreenView();
+            }
+
             @Override public void onPermissionRequest(PermissionRequest request) { requestMicrophone(web, selectedOrigin, selectedMode, request); }
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (pendingMicrophone == request) {
@@ -525,8 +549,21 @@ public final class MainActivity extends Activity {
         } else request.deny();
     }
 
+    private boolean closeFullscreenView() {
+        if (fullscreenView == null) return false;
+        View view = fullscreenView;
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+        fullscreenView = null;
+        fullscreenCallback = null;
+        windowContent.removeView(view);
+        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        applyDisplay();
+        callback.onCustomViewHidden();
+        return true;
+    }
+
     private void applyDisplay() {
-        boolean immersive = display.isImmersive();
+        boolean immersive = fullscreenView != null || display.isImmersive();
         if (clientControls != null) clientControls.setVisibility(immersive ? View.GONE : View.VISIBLE);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -560,6 +597,7 @@ public final class MainActivity extends Activity {
 
     private void reportFailure(ConnectionHealth.State failure) {
         health.fail(failure);
+        closeFullscreenView();
         if (display.exit()) applyDisplay();
         status.setVisibility(View.VISIBLE);
         status.setText(BuildConfig.STANDALONE && failure != ConnectionHealth.State.NAVIGATION_BLOCKED
@@ -572,7 +610,7 @@ public final class MainActivity extends Activity {
         try { appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
         catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
         PackageInfo webView = WebView.getCurrentWebViewPackage();
-        String report = health.report(Build.VERSION.SDK_INT, appVersion, webView == null ? null : webView.versionName, display.isImmersive());
+        String report = health.report(Build.VERSION.SDK_INT, appVersion, webView == null ? null : webView.versionName, fullscreenView != null || display.isImmersive());
         new AlertDialog.Builder(this).setTitle("Share connection diagnostics?")
             .setMessage(report + "No endpoint, token, account or game identifiers are included.")
             .setNegativeButton("Cancel", null)
@@ -590,6 +628,7 @@ public final class MainActivity extends Activity {
             xboxTransport.close();
             xboxTransport = null;
         }
+        closeFullscreenView();
         if (display.disconnected()) applyDisplay();
         clientControls = null;
         browser = null;
@@ -629,6 +668,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (closeFullscreenView()) return;
         if (display.exit()) applyDisplay();
         else if (browser != null) confirmDisconnect();
         else super.onBackPressed();
@@ -644,7 +684,7 @@ public final class MainActivity extends Activity {
         resumed = true;
         if (browser != null) {
             browser.onResume();
-            if (display.isImmersive()) applyDisplay();
+            if (fullscreenView != null || display.isImmersive()) applyDisplay();
         }
     }
     @Override protected void onDestroy() {
