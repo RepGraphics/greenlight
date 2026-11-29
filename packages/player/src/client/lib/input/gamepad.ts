@@ -312,7 +312,7 @@ export default class Gamepad {
             return undefined
         }
 
-        const frame = this.getDefaultFamepadFrame()
+        const frame: ReturnType<Gamepad['getDefaultFamepadFrame']> & Record<string, number> = this.getDefaultFamepadFrame()
         frame.GamepadIndex = this._index
 
         // Set buttons
