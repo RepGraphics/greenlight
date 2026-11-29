@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react'
 import dynamic from 'next/dynamic'
 import Head from 'next/head'
-import {ArrowLeft, Play} from 'lucide-react'
+import {ArrowLeft, LoaderCircle, Play} from 'lucide-react'
 import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinput'
 import CaptureControls from './capturecontrols'
-import FullscreenSurface from './fullscreensurface'
+import StreamWorkspace from './streamworkspace'
+import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
 import {webQualityAdvice} from '../utils/webqualityadvice'
 import {appendWebDiagnostic} from '../utils/webdiagnostics'
@@ -23,7 +24,7 @@ import {SessionLifecycle} from '../../../desktop/renderer/lib/sessionlifecycle'
 import {parseSessionBitrate,sessionBitrates,sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {webSessionInputOptions,type WebTouchMode} from '../utils/sessionoptions'
 import ControllerBindings from './controllerbindings'
-import {webControllerPresets,selectWebControllerPreset,parseWebDeadzone,parseWebVolume,webControllerOptions} from '../utils/controlleroptions'
+import {webControllerPresets,selectWebControllerPreset,parseWebDeadzone,webControllerOptions} from '../utils/controlleroptions'
 import {webMicrophoneSupported,microphoneRequested,toggleWebMicrophone,webMicrophoneResult,type WebMicrophoneState} from '../utils/microphoneoptions'
 import type {communicationHandler} from '@greenlight/player/client'
 
@@ -65,6 +66,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [multipleControllers,setMultipleControllers]=useState(initial.multipleControllers)
     const [keyframe,setKeyframe]=useState(0)
     const [muted,setMuted]=useState(preferences.muted)
+    const [captureStatus,setCaptureStatus]=useState('')
     const [micAvailable,setMicAvailable]=useState(false)
     const [mic,setMic]=useState<WebMicrophoneState>('off')
     const [volume,setVolume]=useState(initial.volume)
@@ -111,7 +113,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     },[])
     const start=()=>{
         if(phaseRef.current!=='idle')return
-        diagnosticStart.current=performance.now();setSamples([]);setFailureReason('')
+        diagnosticStart.current=performance.now();setSamples([]);setFailureReason('');setCaptureStatus('')
         try{
             const {token,host}=selectStreamCredentials(target,getxHomeToken(),getxCloudToken(),{
                 home:authState?.streamingTokens?.xHomeToken?.data.offeringSettings?.regions,
@@ -184,6 +186,81 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         setMuted(preferences.muted);setAdvancedOpen(false);setDefaultsUpdated(false);forgetSetup(target.type);setSetupMessage('Device defaults restored for this mode.')
     }
     const button='v3-button v3-button-secondary'
+    const diagnostics={samples,type:target.type,status,reason:failureReason,recommendedCap:advice,onApplyRecommendation:applyAdvice}
+    if(phase==='playing'&&adapter&&status!=='Error'){
+        const connected=status==='Connected'
+        return <main className="v3-stream-page">
+            <Head><title>{target.name} · Greenlight V3</title></Head>
+            <StreamWorkspace name={target.name} mode={mode} status={status} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
+                onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
+                    Playback:<>
+                        <VideoAppearance value={filters} onChange={setFilters}/>
+                        <PictureInPictureControl surface={()=>playerSurface.current}/>
+                        <ScreenWakeControl/>
+                        <button type="button" className={button} onClick={rememberCurrentSetup}>Remember current setup for this sign-in</button>
+                        {setupMessage&&<p role="status">{setupMessage}</p>}
+                    </>,
+                    Input:<>
+                        {inputOptions.consoleController?<p>Use the controller connected to your Xbox.</p>:<>
+                            <label className="v3-setting">Touch input <select className="v3-field" value={touch} onChange={event=>{const value=event.target.value;setTouch(value==='direct'||value==='controller'?value:'off');setGuideMissing(false)}}><option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch (experimental)</option></select></label>
+                            <div className="v3-actions">
+                                <button type="button" className={button} aria-pressed={keyboard} onClick={()=>{setKeyboard(value=>!value);setGuideMissing(false)}}>Keyboard controller</button>
+                                <button type="button" className={button} disabled={!connected} onClick={()=>{setGuideMissing(false);setGuide(value=>value+1)}}>Xbox guide</button>
+                            </div>
+                            {guideMissing&&<p role="status">Connect a controller or enable the on-screen or keyboard controller to open the guide.</p>}
+                            {inputOptions.directTouch&&<p className="v3-muted">Direct touch requires a compatible Xbox title.</p>}
+                            {inputOptions.keyboardMapping&&<p className="v3-muted">Click the video to play with the keyboard. Arrow keys: D-pad · Enter/Backspace: A/B · X/Y: X/Y · M/V/N: Menu/View/Guide · [ / ]: shoulders · L/R: sticks · - / =: triggers.</p>}
+                        </>}
+                        {micAvailable&&adapter.sendChatSDP?<>
+                            <button type="button" className={button} disabled={!connected} aria-pressed={microphoneRequested(mic)} onClick={()=>setMic(previous=>toggleWebMicrophone(previous,micAvailable,phaseRef.current==='playing'&&connected))}>{mic==='requesting'?'Cancel microphone request':mic==='active'?'Disable microphone':'Enable microphone (experimental)'}</button>
+                            <p className="v3-muted">Voice chat requires permission and Xbox support. Playback mute leaves the microphone on. Hiding the page turns voice chat off.</p>
+                            {mic==='requesting'&&<p role="status">Requesting microphone permission and negotiating voice chat…</p>}
+                            {mic==='active'&&<p role="status">Your voice may be transmitted to Xbox.</p>}
+                            {mic==='failed'&&<p role="alert">Microphone unavailable or disconnected. Check permissions and Xbox chat support before retrying.</p>}
+                        </>:<p className="v3-muted">Voice chat is unavailable in this session.</p>}
+                    </>,
+                    Captures:<CaptureControls connected={connected} surface={()=>playerSurface.current} onStatusChange={setCaptureStatus}/>,
+                    Connection:<>
+                        <div className="v3-actions">
+                            <button type="button" className={button} aria-pressed={showStats} onClick={()=>setShowStats(value=>!value)}>Streaming statistics</button>
+                            <button type="button" className={button} disabled={!connected} onClick={()=>setKeyframe(value=>value+1)}>Request video refresh</button>
+                        </div>
+                        <StreamDiagnostics {...diagnostics} embedded/>
+                        <button type="button" className={button} onClick={()=>void end('setup')}>End stream and return to setup</button>
+                    </>,
+                }}>
+                <div ref={playerSurface} className="web-remote-player" style={{'--gl-web-video-filter':presentation.filter} as CSSProperties}>
+                    {presentation.kernel&&<svg width="0" height="0" aria-hidden="true" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="gl-stream-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order={3} kernelMatrix={presentation.kernel} divisor={1} edgeMode="duplicate" preserveAlpha={true}/></filter></defs></svg>}
+                    <SharedPlayer
+                        communicationHandler={adapter}
+                        onStatusChanged={value=>{
+                            if(phaseRef.current!=='playing')return
+                            setStatus(value)
+                            if(value!=='Connected')setMic('off')
+                        }}
+                        useWebGpu={false}
+                        {...inputOptions}
+                        {...controllerOptions}
+                        videoBitrate={bitrate}
+                        volume={volume}
+                        muted={muted}
+                        microphone={micAvailable&&connected&&microphoneRequested(mic)}
+                        onMicrophoneStatus={(active,error)=>{if(phaseRef.current==='playing')setMic(previous=>webMicrophoneResult(previous,active,error))}}
+                        showStats={showStats}
+                        onMetrics={metrics=>{
+                            if(!mounted.current||phaseRef.current!=='playing')return
+                            const elapsed=(performance.now()-diagnosticStart.current)/1000
+                            setSamples(previous=>appendWebDiagnostic(previous,metrics,elapsed))
+                        }}
+                        onFailureReason={reason=>{if(mounted.current&&phaseRef.current==='playing')setFailureReason(reason)}}
+                        keyframeRequest={keyframe}
+                        guideRequest={guide}
+                        onGuideUnavailable={()=>setGuideMissing(true)}
+                    />
+                </div>
+            </StreamWorkspace>
+        </main>
+    }
     return <main className="v3-session" ref={setupScope}>
         <Head><title>{target.name} · Greenlight V3</title></Head>
         <DashboardInput enabled={phase==='idle'} scope={setupScope} keyboardNavigation={false} onBack={onExit}/>
@@ -225,9 +302,13 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             {setupMessage&&<p role="status">{setupMessage}</p>}
             {defaultsUpdated&&<p className="v3-muted" role="status">{storageAvailable?'Defaults updated for '+mode+'.':'Defaults updated for this window. Storage is unavailable.'}</p>}
         </div>}
-        {cloud&&phase!=='idle'&&<p className="text-sm text-white/60">Cloud queues may take several minutes. Cancelling will request termination of the current session; starting again may rejoin the queue.</p>}
-        {phase==='starting'&&<p role="status">Starting Xbox session…</p>}
-        {phase==='playing'&&<p role="status">{status==='Error'?(handshakeFailureMessage[failureReason]??'Connection failed. End the session before trying again.'):status}</p>}
+        {phase==='starting'&&<section className="v3-panel v3-stream-progress">
+            <LoaderCircle size={24} aria-hidden="true"/>
+            <div><h2 role="status">Starting Xbox session…</h2>{cloud&&<p>Cloud Gaming may queue your session. Starting again after cancelling may rejoin the queue.</p>}</div>
+        </section>}
+        {phase==='playing'&&status==='Error'&&<section className="v3-panel v3-start-failure" role="alert">
+            <div><h2>Connection failed</h2><p>{handshakeFailureMessage[failureReason]??'End the session before trying again.'}</p></div>
+        </section>}
         {phase==='startFailed'&&<section className="v3-panel v3-start-failure">
             <div role="alert"><h2>Couldn’t start {mode}</h2><p>{startFailureDetails[startupFailure].message}</p></div>
             <div className="v3-actions">
@@ -235,62 +316,9 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                 {startFailureDetails[startupFailure].canReturnToSetup&&<button type="button" className={button} onClick={()=>void end('setup')}>Back to stream setup</button>}
             </div>
         </section>}
-        {phase==='stopping'&&<p role="status">Waiting for Xbox to acknowledge session termination…</p>}
-        {phase==='stopFailed'&&<p role="alert">Xbox termination is not confirmed. A previous request may still be pending. Retry before leaving.</p>}
-        {phase==='playing'&&adapter&&status!=='Error'&&<FullscreenSurface enabled={status==='Connected'}>
-            <div ref={playerSurface} className="web-remote-player" style={{'--gl-web-video-filter':presentation.filter} as CSSProperties}>
-                {presentation.kernel&&<svg width="0" height="0" aria-hidden="true" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="gl-stream-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order={3} kernelMatrix={presentation.kernel} divisor={1} edgeMode="duplicate" preserveAlpha={true}/></filter></defs></svg>}
-                <SharedPlayer
-                    communicationHandler={adapter}
-                    onStatusChanged={value=>{
-                        if(phaseRef.current!=='playing')return
-                        setStatus(value)
-                        if(value!=='Connected')setMic('off')
-                    }}
-                    useWebGpu={false}
-                    {...inputOptions}
-                    {...controllerOptions}
-                    videoBitrate={bitrate}
-                    volume={volume}
-                    muted={muted}
-                    microphone={micAvailable&&status==='Connected'&&microphoneRequested(mic)}
-                    onMicrophoneStatus={(active,error)=>{if(phaseRef.current==='playing')setMic(previous=>webMicrophoneResult(previous,active,error))}}
-                    showStats={showStats}
-                    onMetrics={metrics=>{
-                        if(!mounted.current||phaseRef.current!=='playing')return
-                        const elapsed=(performance.now()-diagnosticStart.current)/1000
-                        setSamples(previous=>appendWebDiagnostic(previous,metrics,elapsed))
-                    }}
-                    onFailureReason={reason=>{if(mounted.current&&phaseRef.current==='playing')setFailureReason(reason)}}
-                    keyframeRequest={keyframe}
-                    guideRequest={guide}
-                    onGuideUnavailable={()=>setGuideMissing(true)}
-                />
-            </div>
-        </FullscreenSurface>}
-        {phase==='playing'&&status==='Connected'&&<div className="flex flex-wrap gap-3 my-3">
-            {!inputOptions.consoleController&&<><label>Touch input <select className="bg-[#202020] rounded p-2" value={touch} onChange={event=>{const value=event.target.value;setTouch(value==='direct'||value==='controller'?value:'off');setGuideMissing(false)}}><option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch (experimental)</option></select></label><button type="button" className={button} aria-pressed={keyboard} onClick={()=>{setKeyboard(value=>!value);setGuideMissing(false)}}>Keyboard controller</button></>}
-            <button type="button" className={button} aria-pressed={muted} onClick={()=>setMuted(value=>!value)}>Mute</button>
-            {micAvailable&&adapter?.sendChatSDP&&<button type="button" className={button} aria-pressed={microphoneRequested(mic)} onClick={()=>setMic(previous=>toggleWebMicrophone(previous,micAvailable,phaseRef.current==='playing'&&status==='Connected'))}>{mic==='requesting'?'Cancel microphone request':mic==='active'?'Disable microphone':'Enable microphone (experimental)'}</button>}
-            <label>Volume: {Math.round(volume*100)}% <input type="range" min="0" max="100" step="1" value={Math.round(volume*100)} onChange={event=>{const value=parseWebVolume(event.target.value);if(value!==null)setVolume(value)}}/></label>
-            <button type="button" className={button} aria-pressed={showStats} onClick={()=>setShowStats(value=>!value)}>Streaming statistics</button>
-            {!inputOptions.consoleController&&<button type="button" className={button} onClick={()=>{setGuideMissing(false);setGuide(value=>value+1)}}>Xbox guide</button>}
-            <button type="button" className={button} onClick={()=>setKeyframe(value=>value+1)}>Request video refresh</button>
-        </div>}
-        {phase==='playing'&&status==='Connected'&&<div className="text-sm text-white/60 my-2">
-            {micAvailable?<p>Microphone chat is opt-in and requires browser permission and Xbox support. Playback mute does not mute your microphone. Hiding the page disables voice chat; enable it again when you return. Android Private V3 companion requires a compatible app build and explicit native microphone permission.</p>:<p>Microphone capture is unavailable in this browser or insecure context.</p>}
-            {mic==='requesting'&&<p role="status">Requesting microphone permission and negotiating voice chat…</p>}
-            {mic==='active'&&<p role="status" className="font-semibold text-white">Microphone active — your voice may be transmitted to Xbox.</p>}
-            {mic==='failed'&&<p role="alert">Microphone unavailable or disconnected. Check permissions, device and Xbox chat support before retrying.</p>}
-        </div>}
-        {phase==='playing'&&status==='Connected'&&inputOptions.directTouch&&<p className="text-sm text-white/60">Direct touch requires compatible Xbox titles and is experimental. Switch to the on-screen controller for other games.</p>}
-        {phase==='playing'&&status==='Connected'&&inputOptions.keyboardMapping&&<p className="text-sm text-white/60">Click the video to move focus away from controls. Arrow keys: D-pad · Enter/Backspace: A/B · X/Y: X/Y · M/V/N: Menu/View/Guide · [ / ]: shoulders · L/R: stick buttons · - / =: triggers.</p>}
-        {phase==='playing'&&status==='Connected'&&<VideoAppearance value={filters} onChange={setFilters}/>}
-        {phase==='playing'&&status==='Connected'&&<PictureInPictureControl surface={()=>playerSurface.current}/>}
-        {phase==='playing'&&status==='Connected'&&<div className="my-2"><button type="button" className={button} onClick={rememberCurrentSetup}>Remember current setup for this sign-in</button>{setupMessage&&<p role="status">{setupMessage}</p>}</div>}
-        {phase==='playing'&&status==='Connected'&&<CaptureControls surface={()=>playerSurface.current}/>}
-        {phase!=='idle'&&<StreamDiagnostics samples={samples} type={target.type} status={status} reason={failureReason} recommendedCap={advice} onApplyRecommendation={applyAdvice}/>}
-        {guideMissing&&<p role='status'>Connect a controller or enable the on-screen or keyboard controller to open the guide.</p>}
+        {phase==='stopping'&&<section className="v3-panel v3-stream-progress"><LoaderCircle size={24} aria-hidden="true"/><h2 role="status">Waiting for Xbox to end the session…</h2></section>}
+        {phase==='stopFailed'&&<section className="v3-panel v3-start-failure" role="alert"><div><h2>Xbox hasn’t confirmed the session ended</h2><p>A previous request may still be pending. Retry before leaving.</p></div></section>}
+        {phase!=='idle'&&<StreamDiagnostics {...diagnostics}/>}
         {phase!=='idle'&&phase!=='startFailed'&&<div className="v3-actions">
             <button type="button" className={button} disabled={phase==='stopping'} onClick={()=>void end(phase==='stopFailed'?exitDestination.current:'browse')}>{phase==='stopFailed'?'Retry ending session':phase==='starting'?'Cancel and end session':'End session'}</button>
             {phase==='playing'&&<button type="button" className={button} onClick={()=>void end('setup')}>End stream and return to setup</button>}

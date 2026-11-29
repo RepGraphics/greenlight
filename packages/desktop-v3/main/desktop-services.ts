@@ -1,12 +1,15 @@
-import {ipcMain, safeStorage, type IpcMainInvokeEvent} from 'electron'
+import {app, ipcMain, safeStorage, type IpcMainInvokeEvent} from 'electron'
+import {join} from 'node:path'
 import Store from 'electron-store'
 import {appRouter, createCallerFactory, XboxAuthController} from '@greenlight/platform'
 import {DesktopAccounts, type StoredXboxAccount} from './accounts'
+import {ArtworkCache} from './artworkcache'
 import {normalizeStreamPreferences, type StreamPreferences} from '../shared/streampreferences'
 
 export type TrustedFrame = (event: IpcMainInvokeEvent) => boolean
 
 export function setupDesktopServices(trusted: TrustedFrame) {
+    const artwork = new ArtworkCache(join(app.getPath('userData'), 'ArtworkCache'))
     const settings = new Store<{preferences: StreamPreferences}>({name: 'v3-preferences'})
     const accounts = new Store<{accounts: StoredXboxAccount[]}>({name: 'v3-accounts'})
     const xboxAuth = new XboxAuthController()
@@ -51,6 +54,7 @@ export function setupDesktopServices(trusted: TrustedFrame) {
         return value
     }
 
+    handle('desktop:artwork:load', source => artwork.load(source))
     handle('desktop:preferences:load', () => settings.has('preferences') ? normalizeStreamPreferences(settings.get('preferences')) : null)
     handle('desktop:preferences:save', value => settings.set('preferences', normalizeStreamPreferences(value)))
     handle('desktop:accounts:list', () => manager.list())

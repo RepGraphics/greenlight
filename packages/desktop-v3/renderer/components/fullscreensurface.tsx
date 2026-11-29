@@ -1,15 +1,15 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
-import ScreenWakeControl from './screenwakecontrol'
 import {WebFullscreen} from '../utils/webfullscreen'
 
-export default function FullscreenSurface({children,enabled}:{children:ReactNode;enabled:boolean}){
+type Controls = {active:boolean;available:boolean;busy:boolean;error:boolean;toggle:()=>Promise<void>}
+
+export default function FullscreenSurface({children}:{children:(controls:Controls)=>ReactNode}){
     const surface=useRef<HTMLDivElement|null>(null)
     const controller=useRef<WebFullscreen|null>(null)
     const [state,setState]=useState({active:false,available:false,busy:false})
     const [error,setError]=useState(false)
     useEffect(()=>{
-        setError(false)
-        if(!enabled||!surface.current){setState({active:false,available:false,busy:false});return}
+        if(!surface.current)return
         const current=new WebFullscreen(document,surface.current)
         controller.current=current
         const refresh=()=>setState(current.state())
@@ -20,7 +20,7 @@ export default function FullscreenSurface({children,enabled}:{children:ReactNode
             controller.current=null
             current.dispose()
         }
-    },[enabled])
+    },[])
     const toggle=async()=>{
         const current=controller.current
         if(!current)return
@@ -31,12 +31,6 @@ export default function FullscreenSurface({children,enabled}:{children:ReactNode
         finally{if(controller.current===current)setState(current.state())}
     }
     return <div ref={surface} className="web-fullscreen-surface">
-        {children}
-        {enabled&&<div className="web-fullscreen-toolbar">
-            <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={!state.available||state.busy} aria-pressed={state.active} onClick={event=>{event.currentTarget.blur();void toggle()}}>{state.active?'Exit fullscreen':'Fullscreen'}</button>
-            <ScreenWakeControl/>
-            {error&&<p role="alert" className="text-sm">Fullscreen could not be changed. Check browser support.</p>}
-            {!state.available&&!state.active&&<p className="text-sm text-white/60">Browser fullscreen unavailable. The Android companion has its own fullscreen control.</p>}
-        </div>}
+        {children({...state,error,toggle})}
     </div>
 }

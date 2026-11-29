@@ -1,0 +1,79 @@
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react'
+import {Activity, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
+import FullscreenSurface from './fullscreensurface'
+
+const sections = [
+    {name: 'Playback', icon: Monitor},
+    {name: 'Input', icon: Gamepad2},
+    {name: 'Captures', icon: Video},
+    {name: 'Connection', icon: Activity},
+] as const
+
+type Section = typeof sections[number]['name']
+type Props = {
+    name: string
+    mode: string
+    status: string
+    muted: boolean
+    volume: number
+    microphoneActive: boolean
+    captureStatus: string
+    onMute: () => void
+    onVolume: (volume: number) => void
+    onEnd: () => void
+    tools: Record<Section, ReactNode>
+    children: ReactNode
+}
+
+export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onEnd,tools,children}:Props){
+    const [open,setOpen]=useState(false)
+    const [section,setSection]=useState<Section>('Playback')
+    const toolsId=useId()
+    const toolsButton=useRef<HTMLButtonElement>(null)
+    const closeButton=useRef<HTMLButtonElement>(null)
+    const connected=status==='Connected'
+    const close=()=>{setOpen(false);toolsButton.current?.focus()}
+    useEffect(()=>{if(open)closeButton.current?.focus()},[open])
+    return <FullscreenSurface>{fullscreen=><div className="v3-playback" onKeyDown={event=>{
+        if(open&&event.key==='Escape'){event.stopPropagation();close()}
+    }}>
+        <header className="v3-playback-bar v3-playback-header">
+            <div className="v3-playback-identity">
+                <span className="v3-playback-icon"><Gamepad2 size={21} aria-hidden="true"/></span>
+                <div><p>{mode}</p><h1 title={name}>{name}</h1></div>
+            </div>
+            <span className="v3-playback-state" data-connected={connected} role="status"><span aria-hidden="true"/>{status}</span>
+            <button type="button" className="v3-playback-button v3-playback-end" onClick={onEnd}><Square size={15} aria-hidden="true"/> End session</button>
+        </header>
+        <div className="v3-playback-stage">
+            <div className="v3-playback-viewport">
+                {children}
+                {!connected&&<div className="v3-playback-loading" aria-hidden="true"><LoaderCircle size={30}/><span>{status}</span></div>}
+            </div>
+            <aside className="v3-playback-tools" id={toolsId} aria-label="Stream controls" hidden={!open}>
+                <div className="v3-playback-tools-heading"><h2>Stream controls</h2><button ref={closeButton} type="button" className="v3-playback-button" aria-label="Close stream controls" onClick={close}><X size={19} aria-hidden="true"/></button></div>
+                <div className="v3-playback-sections" role="group" aria-label="Stream controls section">
+                    {sections.map(({name,icon:Icon})=><button type="button" className="v3-playback-button" key={name} aria-pressed={section===name} onClick={()=>setSection(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
+                </div>
+                <div className="v3-playback-tools-body">
+                    {sections.map(({name})=><div key={name} className="v3-playback-section" hidden={section!==name}>{tools[name]}</div>)}
+                </div>
+            </aside>
+        </div>
+        {fullscreen.error&&<p className="v3-playback-notice" role="alert">Couldn’t change fullscreen mode.</p>}
+        <footer className="v3-playback-bar v3-playback-footer">
+            <div className="v3-playback-audio">
+                <button type="button" className="v3-playback-button" title={muted?'Unmute':'Mute'} aria-label="Mute" aria-pressed={muted} onClick={onMute}>{muted?<VolumeX size={20} aria-hidden="true"/>:<Volume2 size={20} aria-hidden="true"/>}</button>
+                <label><span className="sr-only">Volume</span><input type="range" min="0" max="100" step="1" value={Math.round(volume*100)} onChange={event=>onVolume(Number(event.target.value)/100)}/><span aria-hidden="true">{Math.round(volume*100)}%</span></label>
+            </div>
+            <div className="v3-playback-indicators">
+                {microphoneActive&&<span role="status"><Mic size={16} aria-hidden="true"/> Mic on</span>}
+                {captureStatus&&<span role="status"><Video size={16} aria-hidden="true"/> {captureStatus}</span>}
+            </div>
+            <div className="v3-playback-actions">
+                <button type="button" className="v3-playback-button" title={fullscreen.available?'Fullscreen':'Fullscreen unavailable'} aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} disabled={(!fullscreen.available&&!fullscreen.active)||fullscreen.busy} onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
+                <button ref={toolsButton} type="button" className="v3-playback-button" aria-label="Stream controls" aria-controls={toolsId} aria-expanded={open} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
+            </div>
+        </footer>
+    </div>}</FullscreenSurface>
+}

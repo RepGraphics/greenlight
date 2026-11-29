@@ -20,7 +20,15 @@ export interface DeviceCodePrompt {
     expires_in?: number
 }
 
+export interface CachedArtwork {
+    mime: string
+    data: ArrayBuffer
+}
+
 export interface DesktopBridge {
+    artwork: {
+        load: (source: string) => Promise<CachedArtwork | null>
+    }
     preferences: {
         load: () => Promise<StreamPreferences | null>
         save: (value: StreamPreferences) => Promise<void>

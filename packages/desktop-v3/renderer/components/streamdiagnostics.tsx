@@ -17,7 +17,7 @@ function Graph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];m
     </div>
 }
 const display=(value:number|null,unit:string)=>value===null?'Unavailable':value.toFixed(1)+' '+unit
-export default function StreamDiagnostics({samples,type,status,reason,recommendedCap,onApplyRecommendation}:{samples:DiagnosticSample[];type:'home'|'cloud';status:string;reason:string;recommendedCap:number|null;onApplyRecommendation:()=>void}){
+export default function StreamDiagnostics({samples,type,status,reason,recommendedCap,onApplyRecommendation,embedded=false}:{samples:DiagnosticSample[];type:'home'|'cloud';status:string;reason:string;recommendedCap:number|null;onApplyRecommendation:()=>void;embedded?:boolean}){
     const [open,setOpen]=useState(false)
     const [seconds,setSeconds]=useState(60)
     const [error,setError]=useState(false)
@@ -29,32 +29,34 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
             downloadWebCapture(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
         }catch{setError(true)}
     }
-    return <details className="my-3 rounded border border-white/10 p-3" onToggle={event=>setOpen(event.currentTarget.open)}>
-        <summary className="cursor-pointer font-semibold">Connection history and diagnostics</summary>
-        {open&&<div className="mt-3 grid gap-3">
+    const content=(open||embedded)&&<div className="mt-3 grid gap-3">
             <p className="text-sm text-white/60">Up to five minutes of local measurements, including gaps for stale samples. Quality is a latency and jitter estimate, not a guarantee of playability. The report includes only numeric measurements, known connection states and stream type; no tokens, addresses or game identifiers.</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
+            {summary.sampleCount===0?<p className="text-sm">Connection measurements appear once the stream delivers video.</p>:<div className="grid grid-cols-2 gap-2 text-sm">
                 <p>Connection estimate: <strong>{summary.quality}</strong></p>
                 <p>Valid samples: {summary.sampleCount}</p>
                 <p>Average FPS: {display(summary.averageFps,'fps')}</p>
                 <p>Average bitrate: {display(summary.averageBitrate,'Mbps')}</p>
                 <p>95th percentile latency: {display(summary.rtt95,'ms')}</p>
                 <p>95th percentile jitter: {display(summary.jitter95,'ms')}</p>
-            </div>
+            </div>}
             {recommendedCap!==null&&<div className="rounded border border-white/20 p-3">
                 <p>Sustained latency or jitter detected. Consider a lower requested bitrate of {sessionBitrateLabel(recommendedCap,'Automatic')} on your next connection.</p>
                 <p className="text-sm text-white/60 my-2">Save any captures first. This ends the current session and returns to setup only after Xbox acknowledges termination. Cloud Gaming may rejoin a queue. It does not change the current stream.</p>
                 <button type="button" className="rounded border border-white/20 px-4 py-2" onClick={onApplyRecommendation}>End and use suggested cap</button>
             </div>}
-            <label>Graph window <select className="bg-[#202020] rounded p-2" value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>{[30,60,120,300].map(value=><option key={value} value={value}>{value} seconds</option>)}</select></label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {summary.sampleCount>0&&<><label>Graph window <select className="bg-[#202020] rounded p-2" value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>{[30,60,120,300].map(value=><option key={value} value={value}>{value} seconds</option>)}</select></label>
+            <div className="grid grid-cols-2 gap-2">
                 <Graph samples={samples} metric="rtt" label="Latency" unit="ms" seconds={seconds}/>
                 <Graph samples={samples} metric="jitter" label="Jitter" unit="ms" seconds={seconds}/>
                 <Graph samples={samples} metric="fps" label="Frame rate" unit="fps" seconds={seconds}/>
                 <Graph samples={samples} metric="bitrate" label="Bitrate" unit="Mbps" seconds={seconds}/>
-            </div>
+            </div></>}
             <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={!samples.length&&!streamFailureReasons.includes(reason)} onClick={exportReport}>Export diagnostics JSON</button>
             {error&&<p role="alert">Unable to download diagnostics in this browser.</p>}
-        </div>}
+        </div>
+    if(embedded)return <section className="my-3 rounded border border-white/10 p-3" aria-label="Connection history and diagnostics"><h3 className="font-semibold">Connection history and diagnostics</h3>{content}</section>
+    return <details className="my-3 rounded border border-white/10 p-3" onToggle={event=>setOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer font-semibold">Connection history and diagnostics</summary>
+        {content}
     </details>
 }

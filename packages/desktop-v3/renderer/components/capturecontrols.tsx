@@ -5,7 +5,7 @@ import {WebCaptureSession,webCaptureMedia,downloadWebCapture,isWebCaptureClip,we
 import {recordingMimeType} from '../../../desktop/renderer/lib/streamrecording'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 
-export default function CaptureControls({surface}:{surface:()=>HTMLElement|null}){
+export default function CaptureControls({surface,connected,onStatusChange}:{surface:()=>HTMLElement|null;connected:boolean;onStatusChange:(status:string)=>void}){
     const {preferences}=useStreamPreferences()
     const [state,setState]=useState<WebCaptureState>({phase:'idle'})
     const [supported,setSupported]=useState(false)
@@ -48,6 +48,8 @@ export default function CaptureControls({surface}:{surface:()=>HTMLElement|null}
     const replayActive=state.phase==='replay'||state.phase==='savingReplay'
     const captureActive=['capturing','recording','stopping'].includes(state.phase)
     const busy=captureActive||replayActive||trim?.phase==='running'||sharing
+    const status=state.phase==='recording'?'Recording':replayActive?'Replay active':state.phase==='stopping'?'Finishing clip':''
+    useEffect(()=>{onStatusChange(status)},[status,onStatusChange])
     const button='rounded border border-white/20 px-4 py-2 disabled:opacity-50'
     const screenshot=()=>{
         setError(false)
@@ -93,7 +95,7 @@ export default function CaptureControls({surface}:{surface:()=>HTMLElement|null}
             <p className="text-sm text-white/60 my-2">Opt in to recording short rolling game-video segments in memory. Replay saves the current or most recent completed segment, not an exact continuous history. Saving stops the buffer. No microphone capture or uploads.</p>
             <div className="flex flex-wrap gap-2 items-center">
                 <label>Replay segment <select className="bg-[#202020] rounded p-2" disabled={busy} value={replaySeconds} onChange={event=>setReplaySeconds(Number(event.target.value))}>{webReplayDurations.map(value=><option key={value} value={value}>{value} seconds</option>)}</select></label>
-                {!replayActive&&<button type="button" className={button} disabled={busy||state.phase==='ready'} onClick={startReplay}>Enable replay buffer</button>}
+                {!replayActive&&<button type="button" className={button} disabled={!connected||busy||state.phase==='ready'} onClick={startReplay}>Enable replay buffer</button>}
                 {state.phase==='replay'&&<button type="button" className={button} onClick={()=>void session.current?.saveReplay()}>Save replay and stop</button>}
                 {replayActive&&<button type="button" className={button} onClick={()=>session.current?.cancelReplay()}>Disable and discard replay</button>}
             </div>
@@ -101,8 +103,8 @@ export default function CaptureControls({surface}:{surface:()=>HTMLElement|null}
             {state.phase==='savingReplay'&&<p role="status">Finishing replay…</p>}
         </div>}
         <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={busy} onClick={screenshot}>Take screenshot</button>
-            {supported&&<button type="button" className={button} disabled={busy} onClick={record}>Record clip</button>}
+            <button type="button" className={button} disabled={!connected||busy} onClick={screenshot}>Take screenshot</button>
+            {supported&&<button type="button" className={button} disabled={!connected||busy} onClick={record}>Record clip</button>}
             {state.phase==='recording'&&<button type="button" className={button} onClick={()=>session.current?.stop()}>Stop recording</button>}
             {state.phase==='ready'&&blob&&filename&&<button type="button" className={button} onClick={()=>download(blob,filename)}>Save capture</button>}
             {trimmedCopy&&<button type="button" className={button} onClick={()=>download(trimmedCopy.blob,trimmedCopy.filename)}>Save trimmed copy</button>}

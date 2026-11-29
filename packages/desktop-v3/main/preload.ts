@@ -8,6 +8,9 @@ const trpcIpcHandler = {
 }
 
 const desktop: DesktopBridge = {
+  artwork: {
+    load: source => ipcRenderer.invoke('desktop:artwork:load', source),
+  },
   preferences: {
     load: () => ipcRenderer.invoke('desktop:preferences:load'),
     save: value => ipcRenderer.invoke('desktop:preferences:save', value),
