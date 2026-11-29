@@ -4,9 +4,18 @@ import {mkdtemp, readdir, rm, utimes} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {ArtworkCache} from '../../../desktop-v3/main/artworkcache'
+import {xboxStoreArtwork} from '../../../desktop-v3/shared/xboxart'
 
 const source = 'https://store-images.s-microsoft.com/game?width=320'
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ+8AAAAASUVORK5CYII=', 'base64')
+
+test('legacy TitleHub artwork is upgraded to HTTPS on the exact Microsoft Store image hosts', () => {
+    assert.equal(xboxStoreArtwork('http://store-images.s-microsoft.com/image/title', 112), 'https://store-images.s-microsoft.com/image/title?w=112')
+    assert.equal(xboxStoreArtwork('http://store-images.microsoft.com/image/title?width=100', 112), 'https://store-images.microsoft.com/image/title?width=100')
+    assert.equal(xboxStoreArtwork('http://store-images.microsoft.com.example.org/image/title', 112), undefined)
+    assert.equal(xboxStoreArtwork('http://store-images.microsoft.com:123/image/title', 112), undefined)
+    assert.equal(xboxStoreArtwork('http://images-eds.xboxlive.com/image/title', 112), undefined)
+})
 
 test('game artwork downloads once and reopens from disk offline', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'greenlight-artwork-'))

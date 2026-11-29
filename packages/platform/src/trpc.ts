@@ -94,6 +94,7 @@ export const appRouter = router({
     profile_get_friends: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getFriendsList(input)),
 
     achievements_get_games: publicProcedure.input(achievementAccount).query(({input, signal}) => achievements.games(input, signal)),
+    achievements_get_artwork: publicProcedure.input(achievementAccount.omit({continuationToken: true})).query(({input, signal}) => achievements.artwork(input, signal)),
     achievements_get_title: publicProcedure.input(achievementAccount.extend({titleId: z.string().regex(/^\d{1,10}$/)}))
         .query(({input, signal}) => achievements.details(input, signal)),
     

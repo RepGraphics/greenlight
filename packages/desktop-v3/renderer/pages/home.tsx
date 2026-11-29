@@ -40,11 +40,9 @@ export default function HomePage(){
     const [detailsId,setDetailsId]=useState<string|null>(null)
     const [selected,setSelected]=useState<CloudTitle|null>(null)
     const attempts=useRef(new AuthAttempt())
-    const locked=useRef(false)
     const results=useRef<HTMLDivElement>(null)
-    const load=async(keepVisible=false)=>{
-        if(locked.current||!isAuthenticated||!token)return
-        locked.current=true
+    const load=async(keepVisible=false,playableOnly=entitledOnly)=>{
+        if(!isAuthenticated||!token)return
         const attempt=attempts.current.begin()
         const credentials={token,market,language}
         const previous=keepVisible?titles:[]
@@ -59,31 +57,33 @@ export default function HomePage(){
             if(previous.length)items=preserveCloudMetadata(items,previous)
             setTitles(items)
             setLoading(false)
-            // Resolve metadata sequentially in bounded batches. The title list
-            // remains usable if the metadata service fails or returns partially.
-            for(const productIds of catalogBatches(items)){
+            // Give playable games priority. Large batches regularly time out
+            // on the live catalog, which also contains thousands of unowned games.
+            const batches=catalogBatches(items,playableOnly)
+            for(let offset=0;offset<batches.length;offset+=3){
                 if(!attempt.current())return
-                try{
-                    const response=await client.gamepass_batch_productids.query({token:credentials,productIds},{signal:attempt.signal})
-                    if(!attempt.current())return
-                    items=hydrateCloudTitles(items,response)
-                    setTitles(items)
-                }catch{
-                    if(!attempt.current())return
-                    setMetadataFailed(true)
-                }
+                await Promise.all(batches.slice(offset,offset+3).map(async productIds=>{
+                    try{
+                        const response=await client.gamepass_batch_productids.query({token:credentials,productIds},{signal:attempt.signal})
+                        if(!attempt.current())return
+                        items=hydrateCloudTitles(items,response)
+                        setTitles(items)
+                    }catch{
+                        if(attempt.current())setMetadataFailed(true)
+                    }
+                }))
             }
         }catch{
             if(attempt.current())setFailed(true)
         }finally{
-            if(attempt.current()){locked.current=false;setLoading(false);setRefreshing(false)}
+            if(attempt.current()){setLoading(false);setRefreshing(false)}
         }
     }
     useEffect(()=>{
         setTitles([]);setFailed(false);setMetadataFailed(false);setPage(0);setGenre('');setDetailsId(null);setSelected(null)
         if(isAuthenticated&&token)void load()
         else {setLoading(false);setRefreshing(false)}
-        return()=>{attempts.current.cancel();locked.current=false}
+        return()=>attempts.current.cancel()
     },[client,isAuthenticated,token,market,language])
     const genres=[...new Set(titles.flatMap(title=>title.genres??[]))].sort((a,b)=>a.localeCompare(b))
     const activeGenre=genres.includes(genre)?genre:''
@@ -143,9 +143,14 @@ export default function HomePage(){
                 <div className="v3-filters">
                     <label className="v3-search">
                         <Search size={17} aria-hidden="true"/>
-                        <input type="search" className="v3-field" maxLength={100} value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}} aria-label="Search games" placeholder="Search games or publishers"/>
+                        <input type="search" className="v3-field" maxLength={100} value={search} onChange={event=>{setSearch(event.target.value);setPage(0)}} aria-label="Search games" placeholder="Search library"/>
                     </label>
-                    <select className="v3-field" aria-label="Availability" value={entitledOnly?'available':'all'} onChange={event=>{setEntitledOnly(event.target.value==='available');setPage(0)}}>
+                    <select className="v3-field" aria-label="Availability" value={entitledOnly?'available':'all'} onChange={event=>{
+                        const onlyPlayable=event.target.value==='available'
+                        setEntitledOnly(onlyPlayable)
+                        setPage(0)
+                        void load(true,onlyPlayable)
+                    }}>
                         <option value="available">Playable games</option><option value="all">All availability</option>
                     </select>
                     {genres.length>0&&<select className="v3-field v3-genre-filter" aria-label="Genre" value={activeGenre} onChange={event=>{setGenre(event.target.value);setPage(0)}}>

@@ -8,11 +8,20 @@ test('cloud catalog distinguishes empty from malformed responses and drops dupli
     assert.deepEqual(normalizeCloudTitles({data:{results:[]}}),[])
     for(const value of [null,{}, {data:{results:{}}}])assert.throws(()=>normalizeCloudTitles(value))
 })
-test('metadata requests deduplicate product IDs and use batches of at most 100',()=>{
+test('metadata requests deduplicate product IDs and use batches of at most 24',()=>{
     const titles=normalizeCloudTitles({data:{results:[...Array.from({length:201},(_,i)=>row('title-'+i,'product-'+i)),row('duplicate','product-0'),row('empty','')]}})
     const batches=catalogBatches(titles)
-    assert.deepEqual(batches.map(batch=>batch.length),[100,100,1])
+    assert.deepEqual(batches.map(batch=>batch.length),[24,24,24,24,24,24,24,24,9])
     assert.equal(new Set(batches.flat()).size,201)
+})
+test('metadata prioritizes playable games over thousands of unavailable titles',()=>{
+    const titles=normalizeCloudTitles({data:{results:[
+        ...Array.from({length:2800},(_,i)=>row('title-'+i,'product-'+i)),row('z-playable','PLAYABLE',true),row('a-playable','DUPLICATE',true),row('unavailable','DUPLICATE'),
+    ]}})
+    assert.deepEqual(catalogBatches(titles,true),[['DUPLICATE','PLAYABLE']])
+    const all=catalogBatches(titles).flat()
+    assert.deepEqual(all.slice(0,2),['DUPLICATE','PLAYABLE'])
+    assert.equal(all.length,2802)
 })
 test('metadata hydration preserves entitlement and never introduces undiscovered titles',()=>{
     const titles=normalizeCloudTitles({data:{results:[row('one','A',true),row('two','B')]}})

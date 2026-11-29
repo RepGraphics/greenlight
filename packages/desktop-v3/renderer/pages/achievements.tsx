@@ -2,13 +2,13 @@ import {useState} from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import {useRouter} from 'next/router'
-import {useInfiniteQuery} from '@tanstack/react-query'
+import {useInfiniteQuery, useQuery} from '@tanstack/react-query'
 import {ArrowLeft, ChevronRight, LockKeyhole, RefreshCw, Search, Trophy} from 'lucide-react'
 import DashboardLayout from '../components/dashboardlayout'
 import GameArt from '../components/gameart'
 import useXboxProfile from '../contexts/useXboxProfile'
 import {useTRPCClient} from '../utils/trpc'
-import {xboxImage} from '../../shared/xboxart'
+import {xboxStoreArtwork} from '../../shared/xboxart'
 
 type Account = ReturnType<typeof useXboxProfile>['credentials'] & {xuid: string}
 type Page<Item> = {items: Item[]; next?: string}
@@ -48,12 +48,20 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
         getNextPageParam: nextPage,
         retry: false,
     })
+    const artwork = useQuery({
+        queryKey: ['xbox-achievement-artwork', token.uhs, xuid],
+        queryFn: ({signal}) => client.achievements_get_artwork.query({xuid, token}, {signal}),
+        staleTime: 5 * 60 * 1000,
+        retry: false,
+    })
+    const artByTitle = new Map(artwork.data?.map(item => [item.titleId, item.urls]))
     const games = loadedItems(query.data?.pages, game => game.titleId).filter(game => game.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    const refresh=()=>{void query.refetch();void artwork.refetch()}
 
     return <>
         <header className="v3-page-header">
             <h1>Achievements</h1>
-            <Refresh pending={query.isFetching} refresh={() => void query.refetch()}/>
+            <Refresh pending={query.isFetching || artwork.isFetching} refresh={refresh}/>
         </header>
         {(query.data || query.isFetching) && <label className="v3-search v3-section-spacing">
             <Search size={17} aria-hidden="true"/>
@@ -64,12 +72,13 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
         {query.isSuccess && games.length === 0 && <p className="v3-notice">{search.trim() ? 'No matching games on the loaded pages.' : 'No games with achievement history yet.'}</p>}
         <ul className="v3-achievement-grid">
             {games.map(game => {
-                const image = xboxImage(game.displayImage)
+                const sources = [game.displayImage, ...(artByTitle.get(game.titleId) ?? [])]
+                const [image, fallback] = [...new Set(sources.map(url => xboxStoreArtwork(url, 112)).filter(Boolean))]
                 const max = game.maxGamerscore
                 const score = game.currentGamerscore
                 return <li key={game.titleId}>
                     <Link className="v3-achievement-tile v3-panel" href={{pathname: '/achievements/', query: {title: game.titleId}}} shallow>
-                        <span className="v3-achievement-icon" aria-hidden="true"><GameArt src={image}/></span>
+                        <span className="v3-achievement-icon" aria-hidden="true"><GameArt src={image} fallback={fallback} revision={artwork.dataUpdatedAt}/></span>
                         <div className="v3-achievement-copy">
                             <h2>{game.name}</h2>
                             {game.earnedAchievements !== undefined && <p>{game.earnedAchievements} unlocked</p>}

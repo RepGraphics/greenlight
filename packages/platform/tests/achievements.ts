@@ -50,9 +50,31 @@ describe('Xbox achievement history',()=>{
         assert.equal(result.next,undefined)
     })
 
+    it('looks up artwork from TitleHub without depending on achievement history to include images',async()=>{
+        const achievements=new AchievementsController(async(input,init)=>{
+            const request=new Request(input,init)
+            assert.equal(request.url,'https://titlehub.xboxlive.com/users/xuid(1234567890123456)/titles/titlehistory/decoration/image')
+            assert.equal(request.headers.get('authorization'),'XBL3.0 x=42;fixture-token')
+            return Response.json({titles:[
+                {titleId:1234,displayImage:'http://store-images.microsoft.com/image/title',images:[
+                    {type:'Screenshot',url:'https://store-images.microsoft.com/image/screenshot'},
+                    {type:'Tile',url:'http://store-images.s-microsoft.com/image/tile'},
+                ]},
+                {titleId:'1235',images:[{type:'BoxArt',url:'https://store-images.microsoft.com/image/box'}]},
+                {titleId:'not-an-id',displayImage:'http://store-images.microsoft.com/image/other'},
+                {titleId:'1236',images:null},
+            ]})
+        })
+        assert.deepEqual(await achievements.artwork(account),[
+            {titleId:'1234',urls:['http://store-images.microsoft.com/image/title','http://store-images.s-microsoft.com/image/tile']},
+            {titleId:'1235',urls:['https://store-images.microsoft.com/image/box']},
+        ])
+    })
+
     it('rejects malformed RPC credentials, titles, and cursors',async()=>{
         const caller=appRouter.createCaller({})
         await assert.rejects(caller.achievements_get_games({...account,xuid:'../'}),{code:'BAD_REQUEST'})
+        await assert.rejects(caller.achievements_get_artwork({...account,xuid:'../'}),{code:'BAD_REQUEST'})
         await assert.rejects(caller.achievements_get_games({...account,continuationToken:'x'.repeat(4097)}),{code:'BAD_REQUEST'})
         await assert.rejects(caller.achievements_get_games({...account,token:{uhs:'bad',token:'fixture-token'}}),{code:'BAD_REQUEST'})
         await assert.rejects(caller.achievements_get_title({...account,titleId:'1&maxItems=1000'}),{code:'BAD_REQUEST'})

@@ -1,4 +1,4 @@
-import {xboxImage} from '../../shared/xboxart'
+import {xboxStoreArtwork} from '../../shared/xboxart'
 
 export interface CloudTitle {
     id:string
@@ -15,13 +15,7 @@ export interface CloudTitle {
 const textValue=(value:unknown,max:number)=>typeof value==='string'?value.trim().slice(0,max):''
 
 function gameImage(value: unknown, width: number) {
-    const safe = xboxImage((value as {URL?: unknown} | null)?.URL ?? value)
-    if (!safe) return undefined
-    const url = new URL(safe)
-    if (url.hostname === 'store-images.s-microsoft.com' && url.pathname.startsWith('/image/') && !url.search) {
-        url.searchParams.set('w', String(width))
-    }
-    return url.href
+    return xboxStoreArtwork((value as {URL?: unknown} | null)?.URL ?? value,width)
 }
 
 function genresFrom(value: unknown): string[] {
@@ -45,10 +39,12 @@ export function normalizeCloudTitles(response:unknown):CloudTitle[]{
     }
     return titles
 }
-export function catalogBatches(titles:CloudTitle[]){
-    const ids=[...new Set(titles.map(title=>title.productId).filter(Boolean))]
+export function catalogBatches(titles:CloudTitle[], playableOnly=false){
+    const ordered=filterCloudTitles(titles,'',playableOnly,'az')
+        .sort((a,b)=>Number(b.entitled)-Number(a.entitled))
+    const ids=[...new Set(ordered.map(title=>title.productId).filter(Boolean))]
     const batches:string[][]=[]
-    for(let offset=0;offset<ids.length;offset+=100)batches.push(ids.slice(offset,offset+100))
+    for(let offset=0;offset<ids.length;offset+=24)batches.push(ids.slice(offset,offset+24))
     return batches
 }
 export function hydrateCloudTitles(titles:CloudTitle[],response:unknown):CloudTitle[]{
