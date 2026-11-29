@@ -102,11 +102,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
             AccessibilityNodeInfo window = automation.getRootInActiveWindow();
             if (window == null || window.getPackageName() == null
                 || !window.getPackageName().toString().endsWith("documentsui")) return false;
+            String packageName = window.getPackageName().toString();
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByViewId(packageName + ":id/action_menu_save")) {
+                if (clickControl(candidate)) return true;
+            }
             for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("Save")) {
                 if (candidate.getText() != null && "Save".equalsIgnoreCase(candidate.getText().toString())
-                    && candidate.isClickable() && candidate.isEnabled()) {
-                    return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                }
+                    && clickControl(candidate)) return true;
             }
             return false;
         }, "the Android file picker did not offer a Save action");
@@ -166,14 +168,19 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 || !window.getPackageName().toString().endsWith("documentsui")) return false;
             for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("greenlight-v3-settings.json")) {
                 if (candidate.getText() == null || !"greenlight-v3-settings.json".contentEquals(candidate.getText())) continue;
-                for (AccessibilityNodeInfo row = candidate; row != null; row = row.getParent()) {
-                    if (row.isClickable() && row.isEnabled()) return row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                }
+                if (clickControl(candidate)) return true;
             }
             return false;
         }, "the Android file picker did not show the saved JSON file");
         await(() -> "true".equals(evaluate(web, "window.importResult === '{\"fixture\":true}'")),
             "the renderer could not read the selected JSON bytes");
+    }
+
+    private static boolean clickControl(AccessibilityNodeInfo candidate) {
+        for (AccessibilityNodeInfo node = candidate; node != null; node = node.getParent()) {
+            if (node.isClickable() && node.isEnabled()) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        return false;
     }
 
     private void sendExport(WebView web, String id) {
