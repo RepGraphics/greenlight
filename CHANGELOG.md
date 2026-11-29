@@ -65,6 +65,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Changed / fixed
 
+- V3 detects sustained video stalls while audio or the connection is still active. It waits for decoded video at startup and resets the stall timer when playback returns to the foreground.
+
 - The separate V3 Electron and web clients can reconnect directly after a stream failure. The new session starts after Xbox confirms the previous one ended, and diagnostic exports retain recent failed attempts.
 
 - In the separate V3 Electron and web clients, captures remain available after a disconnect or return to setup. Ending a session finalizes an active clip, and leaving a page with a capture asks for confirmation.

@@ -1,6 +1,7 @@
 import type xCloudPlayer from '../player'
 import type VideoComponent from './video'
 import type WebGPUComponent from './webgpu'
+import {videoStatsFresh} from '../statsfreshness'
 
 type LabelTone='ok'|'warning'|'error'
 type FrameStats={renderingFps:number;renderDelayMs:number;droppedFrames:number}
@@ -49,11 +50,10 @@ export default class Overlay {
         const debug=this.debug
         if(!debug)return
         const stats=this._player.getStats()
-        const age=this.now()-stats.lastStatsAt
-        const fresh=stats.lastStatsAt>0&&Number.isFinite(age)&&age>=0&&age<5000
+        const fresh=videoStatsFresh(this.now(),stats.lastStatsAt,stats.lastVideoStatsAt)
         const labels:HTMLElement[]=[]
         const add=(name:string,value:string,tone:LabelTone='ok')=>labels.push(this.createLabel(name,value,tone))
-        add('Network stats',fresh?'Live':stats.lastStatsAt>0?'Stale':'Waiting',fresh?'ok':'warning')
+        add('Network stats',fresh?'Live':stats.lastVideoStatsAt>0?'Stale':'Waiting',fresh?'ok':'warning')
         if(fresh){
             add('Local Play',stats._remoteIsLocal?'Local':'Remote')
             add('Resolution',metric(stats._videoWidth)+'x'+metric(stats._videoHeight))

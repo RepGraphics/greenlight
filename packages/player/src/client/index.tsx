@@ -5,7 +5,7 @@ import type { xStreamToken, xCloudStreamConfig, startStreamResponse } from '../t
 export type { xStreamToken, startStreamResponse, xCloudStreamConfig };
 
 import xCloudPlayer from './lib/player';
-import { statsExpired } from './lib/statsfreshness';
+import { videoStatsFresh, VisibleVideoWatchdog } from './lib/statsfreshness';
 import { StreamConnectionWatchdog } from './lib/connectionwatchdog';
 import { StreamHeartbeat } from './lib/heartbeat';
 
@@ -222,9 +222,17 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             const update = () => {
                 if (showStats || metricsCallback.current) {
                     const stats = player.getStats();
-                    const age=stats.lastStatsAt?performance.now()-stats.lastStatsAt:0;
-                    const fresh=stats.lastStatsAt>0&&age<5000;
-                    const next = { width: stats._videoWidth, height: stats._videoHeight, fps: fresh?stats._videoFps:0, bitrate: fresh?stats._bitrate:0, jitter: fresh?stats._jitter:0, loss: stats._packetsLost, rtt: fresh?stats._rtt * 1000:0, statsAgeMs:age, statsFresh:fresh, peerState:player._peerConnection.connectionState, iceState:player._peerConnection.iceConnectionState, signalingState:player._peerConnection.signalingState };
+                    const now=performance.now();
+                    const age=stats.lastVideoStatsAt?now-stats.lastVideoStatsAt:0;
+                    const fresh=videoStatsFresh(now,stats.lastStatsAt,stats.lastVideoStatsAt);
+                    const measure=(value:number)=>fresh&&Number.isFinite(value)&&value>=0?value:0;
+                    const next:StreamMetrics = {
+                        width:measure(stats._videoWidth), height:measure(stats._videoHeight), fps:measure(stats._videoFps),
+                        bitrate:measure(stats._bitrate), jitter:measure(stats._jitter), loss:measure(stats._packetsLost), rtt:measure(stats._rtt*1000),
+                        statsAgeMs:Number.isFinite(age)?Math.max(0,age):0, statsFresh:fresh,
+                        peerState:player._peerConnection.connectionState, iceState:player._peerConnection.iceConnectionState,
+                        signalingState:player._peerConnection.signalingState,
+                    };
                     if (showStats) setMetrics(next);
                     metricsCallback.current?.(next);
                 }
@@ -281,7 +289,12 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             const active=()=>!disposed&&!terminal;
             const status=(value:string)=>{if(active())setPlayerState(value)};
             let removeConnectionListener:(()=>void)|undefined;
-            const clearTimers=()=>{clearTimeout(timer);heartbeat.dispose();clearInterval(mediaWatchdog);watchdog.dispose();removeConnectionListener?.();removeConnectionListener=undefined};
+            let removeVisibilityListeners:(()=>void)|undefined;
+            const clearTimers=()=>{
+                clearTimeout(timer);heartbeat.dispose();clearInterval(mediaWatchdog);watchdog.dispose();
+                removeConnectionListener?.();removeConnectionListener=undefined;
+                removeVisibilityListeners?.();removeVisibilityListeners=undefined;
+            };
             const fail=(reason:string)=>{
                 if(!active())return;
                 terminal=true;clearTimers();
@@ -320,8 +333,17 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 if (!active()) return;
                 handshake='ice-connect';
                 const peer = instance._peerConnection;
+                const videoWatchdog=new VisibleVideoWatchdog();
+                const resetVideoGrace=()=>{videoWatchdog.reset();instance?.getStats().resetVideoProgress()};
+                document.addEventListener('visibilitychange',resetVideoGrace);
+                window.addEventListener('pageshow',resetVideoGrace);
+                removeVisibilityListeners=()=>{
+                    document.removeEventListener('visibilitychange',resetVideoGrace);
+                    window.removeEventListener('pageshow',resetVideoGrace);
+                };
                 const onConnection = () => {
                     if (!active()) return;
+                    if (peer.connectionState !== 'connected') resetVideoGrace();
                     watchdog.update(peer.connectionState);
                     if(!active())return;
                     if (peer.connectionState === 'connected') { handshake=undefined; status('Connected'); instance?._channels.control.requestKeyframeRequest(true) }
@@ -332,8 +354,14 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 status('Negotiated'); onConnection();
                 if(!active())return;
                 heartbeat.start();
-                let visibleConnectedAt=performance.now();
-                mediaWatchdog=setInterval(()=>{const now=performance.now();if(disposed||terminal)return;if(peer.connectionState==='new'||peer.connectionState==='connecting' && !instance?.getStats().lastStatsAt){visibleConnectedAt=now;return}if(instance?.serverDisconnected){fail('server');return}const stats=instance?.getStats();if(!stats)return;if(statsExpired(now,stats.lastStatsAt,visibleConnectedAt))fail('stats');else if(stats.mediaStalled)fail('media')},1000);
+                mediaWatchdog=setInterval(()=>{
+                    if(!active())return;
+                    if(instance?.serverDisconnected){fail('server');return}
+                    const stats=instance?.getStats();if(!stats)return;
+                    const reason=videoWatchdog.sample(performance.now(),peer.connectionState==='connected',!document.hidden,
+                        stats.lastStatsAt,stats.lastVideoStatsAt,stats.mediaStalled);
+                    if(reason)fail(reason);
+                },1000);
             };
             const poll = async () => {
                 if (!active()) return;
@@ -372,7 +400,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             <div ref={playerInstance}>
                 <div id="playerContainer"></div>
                 {!consoleController && touchControls && playerState === 'Connected' && <div key={touchEpoch} className="gl-touch-overlay"><div className="gl-touch-shoulders">{touchButton('LeftTrigger','LT')}{touchButton('LeftShoulder','LB')}{touchButton('View','▣')}{touchButton('Nexus','Xbox')}{touchButton('Menu','☰')}{touchButton('RightShoulder','RB')}{touchButton('RightTrigger','RT')}</div><div className="gl-touch-dpad">{touchButton('DPadUp','↑')}{touchButton('DPadLeft','←')}{touchButton('DPadRight','→')}{touchButton('DPadDown','↓')}</div><VirtualStick side="Left" onStart={id=>startStick('Left',id)} onMove={(id,x,y)=>moveStick('Left',id,x,y)} onRelease={id=>releaseStick('Left',id)}/><VirtualStick side="Right" onStart={id=>startStick('Right',id)} onMove={(id,x,y)=>moveStick('Right',id,x,y)} onRelease={id=>releaseStick('Right',id)}/><div className="gl-touch-abxy">{touchButton('Y','Y')}{touchButton('X','X')}{touchButton('B','B')}{touchButton('A','A')}</div></div>}
-                {showStats && <div className="gl-performance-hud"><span>{metrics.width ? metrics.width + '×' + metrics.height : '—'}</span><span>{Math.round(metrics.fps)} FPS</span><span>{metrics.bitrate.toFixed(1)} Mbps</span><span>{metrics.jitter.toFixed(1)} ms jitter</span><span>{metrics.loss} packets lost</span></div>}
+                {showStats && <div className="gl-performance-hud">{metrics.statsFresh?<><span>{metrics.width ? metrics.width + '×' + metrics.height : '—'}</span><span>{Math.round(metrics.fps)} FPS</span><span>{metrics.bitrate.toFixed(1)} Mbps</span><span>{metrics.jitter.toFixed(1)} ms jitter</span><span>{metrics.loss} packets lost</span></>:<span>Waiting for video statistics</span>}</div>}
             </div>
         );
     }

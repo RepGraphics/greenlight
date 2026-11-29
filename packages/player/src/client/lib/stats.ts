@@ -10,7 +10,9 @@ export default class Stats {
     private mediaMonitor = new MediaStallMonitor()
     mediaStalled = false
     lastStatsAt = 0
+    lastVideoStatsAt = 0
     private lastReportTimestamp=0
+    private lastVideoTimestamp=0
     private previous?: { id: string; bytes: number; time: number }
     _bitrate = 0
     _jitter = 0
@@ -42,41 +44,48 @@ export default class Stats {
 
     loop(){this.poller.tick()}
 
+    resetVideoProgress(){this.mediaMonitor.reset();this.mediaStalled=false}
+
     private consume(stats:RTCStatsReport,now:number){
-            let latest=0
-            stats.forEach(report=>{if(report.type==='inbound-rtp'&&Number.isFinite(report.timestamp))latest=Math.max(latest,report.timestamp)})
-            if(latest<=this.lastReportTimestamp)return
-            this.lastReportTimestamp=latest
-            this.lastStatsAt=now
-            const inbound=Array.from(stats.values()).filter(r=>r.type==='inbound-rtp'&&(r.kind==='video'||r.kind==='audio')).map(r=>({id:r.id,bytes:r.bytesReceived}))
-            this.mediaStalled=this.mediaMonitor.sample(this.lastStatsAt,inbound,this._peerConnection.connectionState==='connected'&&!document.hidden)
-            const transport = Array.from(stats.values()).find(report=>report.type==='transport'&&report.selectedCandidatePairId)
-            const selectedPair = transport ? stats.get(transport.selectedCandidatePairId) : Array.from(stats.values()).find(report=>report.type==='candidate-pair'&&report.nominated&&report.state==='succeeded')
-            this._rtt=0;this._activeRemoteCandidate='';this._remoteHost='';this._remotePort=0;this._remoteIsLocal=false;this._remoteIsIpv6=false
-            if(selectedPair?.type==='candidate-pair'){
-                this.readCandidatePair(selectedPair)
-                const remote=stats.get(selectedPair.remoteCandidateId)
-                if(remote?.type==='remote-candidate')this.readRemoteCandidate(remote)
-            }
-            this._bitrate=0;
-            stats.forEach((report) => {
-                //  @TODO: Implement chat stats using type outbound-rtp
+        const reports=Array.from(stats.values())
+        const latest=reports.reduce((time,report)=>Number.isFinite(report.timestamp)?Math.max(time,report.timestamp):time,0)
+        const video=reports.filter(report=>report.type==='inbound-rtp'&&report.kind==='video'&&
+            Number.isFinite(report.timestamp)&&report.timestamp>this.lastVideoTimestamp)
+        if(latest<=this.lastReportTimestamp&&!video.length)return
 
-                if(report.type === 'inbound-rtp'){
-                    this.readInboundRtp(report)
-                    if (report.kind === 'video') {
-                        const codec = stats.get(report.codecId)
-                        if (codec?.mimeType) this._videoCodec = codec.mimeType
-                        const old = this.previous
-                        if (old && old.id === report.id && Number.isFinite(report.timestamp) && Number.isFinite(report.bytesReceived) && report.timestamp > old.time && report.bytesReceived >= old.bytes) this._bitrate = (report.bytesReceived - old.bytes) * 8 / (report.timestamp - old.time) / 1000
-                        this.previous=Number.isFinite(report.bytesReceived)&&report.bytesReceived>=0&&Number.isFinite(report.timestamp)?{id:report.id,bytes:report.bytesReceived,time:report.timestamp}:undefined
-                        this._jitter = (report.jitter || 0) * 1000
-                        this._packetsLost = report.packetsLost || 0
-                    }
+        this.lastReportTimestamp=Math.max(latest,this.lastReportTimestamp)
+        this.lastStatsAt=now
+        if(video.length){
+            this.lastVideoTimestamp=video.reduce((time,report)=>Math.max(time,report.timestamp),this.lastVideoTimestamp)
+            this.lastVideoStatsAt=now
+        }
+        this.mediaStalled=this.mediaMonitor.sample(now,video.map(report=>({id:report.id,bytes:report.bytesReceived,frames:report.framesDecoded})),
+            this._peerConnection.connectionState==='connected'&&!document.hidden)
 
-                }
-            })
+        const transport=reports.find(report=>report.type==='transport'&&report.selectedCandidatePairId)
+        const selectedPair=transport?stats.get(transport.selectedCandidatePairId):reports.find(report=>report.type==='candidate-pair'&&report.nominated&&report.state==='succeeded')
+        this._rtt=0;this._activeRemoteCandidate='';this._remoteHost='';this._remotePort=0;this._remoteIsLocal=false;this._remoteIsIpv6=false
+        if(selectedPair?.type==='candidate-pair'){
+            this.readCandidatePair(selectedPair)
+            const remote=stats.get(selectedPair.remoteCandidateId)
+            if(remote?.type==='remote-candidate')this.readRemoteCandidate(remote)
+        }
+        const audio=reports.find(report=>report.type==='inbound-rtp'&&report.kind==='audio')
+        if(audio)this.readInboundRtp(audio)
 
+        this._bitrate=0;this._videoWidth=0;this._videoHeight=0;this._videoFps=0;this._videoCodec='';this._jitter=0;this._packetsLost=0
+        const current=video.find(report=>report.frameWidth>0&&report.frameHeight>0)??video[0]
+        if(!current)return
+        this.readInboundRtp(current)
+        const codec=stats.get(current.codecId)
+        if(codec?.mimeType)this._videoCodec=codec.mimeType
+        const old=this.previous
+        if(old&&old.id===current.id&&Number.isFinite(current.bytesReceived)&&current.timestamp>old.time&&current.bytesReceived>=old.bytes){
+            this._bitrate=(current.bytesReceived-old.bytes)*8/(current.timestamp-old.time)/1000
+        }
+        this.previous=Number.isFinite(current.bytesReceived)&&current.bytesReceived>=0?{id:current.id,bytes:current.bytesReceived,time:current.timestamp}:undefined
+        this._jitter=(current.jitter||0)*1000
+        this._packetsLost=current.packetsLost||0
     }
 
     readInboundRtp(report:RTCInboundRtpStreamStats){

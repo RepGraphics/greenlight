@@ -40,7 +40,7 @@ const connectionFailureMessage: Record<string,string> = {
     'ice-exchange': 'Xbox didn’t complete the network route exchange.',
     'ice-connect': 'Greenlight and Xbox couldn’t establish a working network route.',
     'transport': 'The connection to Xbox was interrupted.',
-    'media': 'The stream stopped delivering video.',
+    'media': 'The stream isn’t delivering new video frames.',
     'stats': 'Greenlight stopped receiving stream statistics.',
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
@@ -59,6 +59,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const phaseRef=useRef<Phase>('idle')
     const [phase,setPhase]=useState<Phase>('idle')
     const [status,setStatus]=useState('Initializing')
+    const [videoReady,setVideoReady]=useState(false)
     const [samples,setSamples]=useState<DiagnosticSample[]>([])
     const latestSamples=useRef<DiagnosticSample[]>([])
     const historyAttempt=useRef<{startedAt:number;connectedAt:number;stoppedAt?:number}|null>(null)
@@ -144,6 +145,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const start=()=>{
         if(phaseRef.current!=='idle')return
         setLeaveRequested(false)
+        setVideoReady(false)
         historyAttempt.current=preferences.recordSessionHistory?{startedAt:Date.now(),connectedAt:0}:null
         latestSamples.current=[]
         diagnosticStart.current=performance.now();setSamples([]);setFailureReason('')
@@ -243,7 +245,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             capture.phase==='stopping'||capture.phase==='savingReplay'?'Finishing clip':capture.phase==='ready'?'Capture ready':''
         return <>{captureControls}<main className="v3-stream-page">
             <Head><title>{target.name} · Greenlight V3</title></Head>
-            <StreamWorkspace name={target.name} mode={mode} status={status} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
+            <StreamWorkspace name={target.name} mode={mode} status={connected&&!videoReady?'Waiting for video…':status} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
                     Playback:<>
                         <VideoAppearance value={filters} onChange={setFilters}/>
@@ -281,7 +283,9 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                         <button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>
                     </>,
                 }}>
-                <div ref={playerSurface} className="web-remote-player" style={{'--gl-web-video-filter':presentation.filter} as CSSProperties}>
+                <div ref={playerSurface} className="web-remote-player" style={{'--gl-web-video-filter':presentation.filter} as CSSProperties} onLoadedDataCapture={event=>{
+                    if(event.target instanceof HTMLVideoElement&&event.target.videoWidth>0)setVideoReady(true)
+                }}>
                     {presentation.kernel&&<svg width="0" height="0" aria-hidden="true" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="gl-stream-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order={3} kernelMatrix={presentation.kernel} divisor={1} edgeMode="duplicate" preserveAlpha={true}/></filter></defs></svg>}
                     <SharedPlayer
                         communicationHandler={adapter}
