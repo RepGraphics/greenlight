@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react'
 import dynamic from 'next/dynamic'
 import Head from 'next/head'
-import {ArrowLeft, LoaderCircle, Play} from 'lucide-react'
+import {ArrowLeft, LoaderCircle, Play, RotateCcw} from 'lucide-react'
 import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinput'
 import CaptureControls from './capturecontrols'
 import {WebCaptureSession,type WebCaptureState} from '../utils/webcapture'
@@ -9,7 +9,7 @@ import StreamWorkspace from './streamworkspace'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
 import {webQualityAdvice} from '../utils/webqualityadvice'
-import {appendWebDiagnostic} from '../utils/webdiagnostics'
+import {appendWebDiagnostic,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
 import type {DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import ControllerCalibration from './controllercalibration'
 import PictureInPictureControl from './pictureinpicturecontrol'
@@ -31,12 +31,18 @@ import type {communicationHandler} from '@greenlight/player/client'
 
 const SharedPlayer=dynamic(()=>import('@greenlight/player/client').then(module=>module.StreamPlayer),{ssr:false})
 type Phase='idle'|'starting'|'playing'|'startFailed'|'stopping'|'stopFailed'
-const handshakeFailureMessage: Record<string,string> = {
+type EndAction={destination:'browse'|'setup'|'reconnect';nextBitrate?:number}
+const connectionFailureMessage: Record<string,string> = {
     'sdp-offer': 'Greenlight couldn’t prepare the WebRTC offer.',
     'sdp-exchange': 'Xbox didn’t complete the WebRTC offer exchange.',
     'sdp-answer': 'Greenlight couldn’t apply the WebRTC answer from Xbox.',
     'ice-exchange': 'Xbox didn’t complete the network route exchange.',
     'ice-connect': 'Greenlight and Xbox couldn’t establish a working network route.',
+    'transport': 'The connection to Xbox was interrupted.',
+    'media': 'The stream stopped delivering video.',
+    'stats': 'Greenlight stopped receiving stream statistics.',
+    'heartbeat': 'Xbox stopped responding to the session keepalive.',
+    'server': 'Xbox reported a streaming session error.',
 }
 export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExit:()=>void}){
     const {getxHomeToken,getxCloudToken,getUserRefreshToken,authState,desktop,setupPresets,rememberSetup,forgetSetup}=useAuth()
@@ -53,12 +59,13 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [phase,setPhase]=useState<Phase>('idle')
     const [status,setStatus]=useState('Initializing')
     const [samples,setSamples]=useState<DiagnosticSample[]>([])
+    const [previousAttempts,setPreviousAttempts]=useState<WebDiagnosticAttempt[]>([])
     const [failureReason,setFailureReason]=useState('')
     const [startupFailure,setStartupFailure]=useState<StartFailureReason>('start-unconfirmed')
     const [defaultsUpdated,setDefaultsUpdated]=useState(false)
     const [setupMessage,setSetupMessage]=useState('')
-    const pendingSetupBitrate=useRef<number|undefined>(undefined)
-    const exitDestination=useRef<'browse'|'setup'>('browse')
+    const endAction=useRef<EndAction>({destination:'browse'})
+    const [reconnectAfterStop,setReconnectAfterStop]=useState(false)
     const diagnosticStart=useRef(0)
     const [adapter,setAdapter]=useState<communicationHandler|null>(null)
     const [resolution,setResolution]=useState(initial.resolution)
@@ -91,6 +98,10 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [guide,setGuide]=useState(0)
     const [guideMissing,setGuideMissing]=useState(false)
     const transition=(value:Phase)=>{phaseRef.current=value;if(mounted.current)setPhase(value)}
+    const setEndAction=(action:EndAction)=>{
+        endAction.current=action
+        setReconnectAfterStop(action.destination==='reconnect')
+    }
     const failStart=(cause:unknown)=>{
         const reason=startFailureReason(cause)
         setStartupFailure(reason)
@@ -148,7 +159,10 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                 },
                 onError:(reason,cause)=>{
                     if(!mounted.current||phaseRef.current!=='starting')return
-                    if(reason==='stop')transition('stopFailed')
+                    if(reason==='stop'){
+                        setEndAction({destination:'setup'})
+                        transition('stopFailed')
+                    }
                     else failStart(cause)
                 },
             })
@@ -158,29 +172,32 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         if(captureSession.hasRetainedCapture())setLeaveRequested(true)
         else onExit()
     }
-    const end=async(destination:'browse'|'setup'='browse',nextBitrate?:number)=>{
+    const end=async(action:EndAction={destination:'browse'})=>{
         if(phaseRef.current==='stopping')return
         if(phaseRef.current==='idle'){leaveSetup();return}
-        if(destination==='browse'&&captureSession.hasRetainedCapture())destination='setup'
-        if(phaseRef.current!=='stopFailed'||destination!==exitDestination.current||nextBitrate!==undefined)pendingSetupBitrate.current=destination==='setup'?nextBitrate:undefined
-        exitDestination.current=destination
+        setEndAction(action.destination==='browse'&&captureSession.hasRetainedCapture()?{destination:'setup'}:action)
         captureSession.suspendLiveCapture()
         transition('stopping');setMic('off');setAdapter(null)
         const stopped=await lifecycle.current.end()
         if(!mounted.current)return
-        if(stopped){
-            transition('idle');setStatus('Initializing');setGuideMissing(false)
-            if(destination==='browse')onExit()
-            else if(pendingSetupBitrate.current!==undefined)setBitrate(pendingSetupBitrate.current)
-            pendingSetupBitrate.current=undefined
+        if(!stopped){transition('stopFailed');return}
+
+        const {destination,nextBitrate}=endAction.current
+        setEndAction({destination:'browse'})
+        transition('idle');setStatus('Initializing');setGuideMissing(false)
+        if(destination==='browse'){onExit();return}
+        if(status==='Error'||status==='Failed'){
+            setPreviousAttempts(attempts=>[...attempts.slice(-2),{state:status,reason:failureReason,samples}])
         }
-        else transition('stopFailed')
+        if(destination==='reconnect'){start();return}
+        setSamples([]);setFailureReason('')
+        if(nextBitrate!==undefined)setBitrate(nextBitrate)
     }
     const advice=phase==='playing'&&status==='Connected'?webQualityAdvice(samples,bitrate,Math.max(0,(typeof performance==='undefined'?0:performance.now())-diagnosticStart.current)/1000,status):null
     const applyAdvice=()=>{
         if(phaseRef.current!=='playing'||status!=='Connected')return
         const cap=webQualityAdvice(samples,bitrate,(performance.now()-diagnosticStart.current)/1000,status)
-        if(cap!==null)void end('setup',cap)
+        if(cap!==null)void end({destination:'setup',nextBitrate:cap})
     }
     const saveSetupDefaults=()=>{
         savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
@@ -198,7 +215,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         setMuted(preferences.muted);setAdvancedOpen(false);setDefaultsUpdated(false);forgetSetup(target.type);setSetupMessage('Device defaults restored for this mode.')
     }
     const button='v3-button v3-button-secondary'
-    const diagnostics={samples,type:target.type,status,reason:failureReason,recommendedCap:advice,onApplyRecommendation:applyAdvice}
+    const diagnostics={samples,type:target.type,status,reason:failureReason,previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice}
     const playing=phase==='playing'&&adapter!==null&&status!=='Error'
     const connected=playing&&status==='Connected'
     const captureControls=<CaptureControls playing={playing} connected={connected} host={captureHost} surface={()=>playerSurface.current} state={capture} session={captureSession}/>
@@ -242,7 +259,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                             <button type="button" className={button} disabled={!connected} onClick={()=>setKeyframe(value=>value+1)}>Request video refresh</button>
                         </div>
                         <StreamDiagnostics {...diagnostics} embedded/>
-                        <button type="button" className={button} onClick={()=>void end('setup')}>End stream and return to setup</button>
+                        <button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>
                     </>,
                 }}>
                 <div ref={playerSurface} className="web-remote-player" style={{'--gl-web-video-filter':presentation.filter} as CSSProperties}>
@@ -279,7 +296,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     }
     return <>{captureControls}<main className="v3-session" ref={setupScope}>
         <Head><title>{target.name} · Greenlight V3</title></Head>
-        <DashboardInput enabled={phase==='idle'} scope={setupScope} keyboardNavigation={false} onBack={leaveSetup}/>
+        <DashboardInput enabled scope={setupScope} keyboardNavigation={false} onBack={phase==='idle'?leaveSetup:undefined}/>
         <header className="v3-page-header v3-session-header">
             <div><p>{mode}</p><h1>{target.name}</h1></div>
             {phase==='idle'&&<button type="button" className={button} onClick={leaveSetup}><ArrowLeft size={17} aria-hidden="true"/> Back to {cloud?'library':'consoles'}</button>}
@@ -330,23 +347,38 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             <LoaderCircle size={24} aria-hidden="true"/>
             <div><h2 role="status">Starting Xbox session…</h2>{cloud&&<p>Cloud Gaming may queue your session. Starting again after cancelling may rejoin the queue.</p>}</div>
         </section>}
-        {phase==='playing'&&status==='Error'&&<section className="v3-panel v3-start-failure" role="alert">
-            <div><h2>Connection failed</h2><p>{handshakeFailureMessage[failureReason]??'End the session before trying again.'}</p></div>
+        {phase==='playing'&&status==='Error'&&<section className="v3-panel v3-start-failure">
+            <div role="alert"><h2>Connection failed</h2><p>{connectionFailureMessage[failureReason]??'The stream disconnected.'}</p></div>
+            {cloud&&<p>Reconnecting may put you back in the Xbox Cloud Gaming queue.</p>}
+            <div className="v3-actions">
+                <button type="button" className="v3-button v3-button-primary" onClick={()=>void end({destination:'reconnect'})}><RotateCcw size={17} aria-hidden="true"/> Reconnect</button>
+                <button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>
+                <button type="button" className={button} onClick={()=>void end()}>End session</button>
+            </div>
         </section>}
         {phase==='startFailed'&&<section className="v3-panel v3-start-failure">
             <div role="alert"><h2>Couldn’t start {mode}</h2><p>{startFailureDetails[startupFailure].message}</p></div>
             <div className="v3-actions">
                 <button type="button" className={button} onClick={()=>void end()}>Back to {cloud?'library':'consoles'}</button>
-                {startFailureDetails[startupFailure].canReturnToSetup&&<button type="button" className={button} onClick={()=>void end('setup')}>Back to stream setup</button>}
+                {startFailureDetails[startupFailure].canReturnToSetup&&<button type="button" className={button} onClick={()=>void end({destination:'setup'})}>Back to stream setup</button>}
             </div>
         </section>}
-        {phase==='stopping'&&<section className="v3-panel v3-stream-progress"><LoaderCircle size={24} aria-hidden="true"/><h2 role="status">Waiting for Xbox to end the session…</h2></section>}
-        {phase==='stopFailed'&&<section className="v3-panel v3-start-failure" role="alert"><div><h2>Xbox hasn’t confirmed the session ended</h2><p>A previous request may still be pending. Retry before leaving.</p></div></section>}
+        {phase==='stopping'&&<section className="v3-panel v3-stream-progress">
+            <LoaderCircle size={24} aria-hidden="true"/>
+            <div><h2 role="status">{reconnectAfterStop?'Closing the previous Xbox session…':'Waiting for Xbox to end the session…'}</h2>
+                {reconnectAfterStop&&<><p>Greenlight will reconnect after Xbox confirms the previous session has ended.</p>
+                    <button type="button" className={button} onClick={()=>{if(phaseRef.current==='stopping')setEndAction({destination:'setup'})}}>Cancel reconnect</button></>}
+            </div>
+        </section>}
+        {phase==='stopFailed'&&<section className="v3-panel v3-start-failure">
+            <div role="alert"><h2>Xbox hasn’t confirmed the session ended</h2><p>A previous request may still be pending. Retry to confirm the session has ended.</p></div>
+            <div className="v3-actions">
+                <button type="button" className="v3-button v3-button-primary" onClick={()=>void end(endAction.current)}>{reconnectAfterStop?'Retry reconnect':'Retry ending session'}</button>
+                {reconnectAfterStop&&<button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>}
+            </div>
+        </section>}
         {phase!=='idle'&&<div className="v3-retained-captures" ref={setCaptureHost}/>}
-        {phase!=='idle'&&<StreamDiagnostics {...diagnostics}/>}
-        {phase!=='idle'&&phase!=='startFailed'&&<div className="v3-actions">
-            <button type="button" className={button} disabled={phase==='stopping'} onClick={()=>void end(phase==='stopFailed'?exitDestination.current:'browse')}>{phase==='stopFailed'?'Retry ending session':phase==='starting'?'Cancel and end session':'End session'}</button>
-            {phase==='playing'&&<button type="button" className={button} onClick={()=>void end('setup')}>End stream and return to setup</button>}
-        </div>}
+        {(phase!=='idle'||previousAttempts.length>0)&&<StreamDiagnostics {...diagnostics}/>}
+        {phase==='starting'&&<div className="v3-actions"><button type="button" className={button} onClick={()=>void end()}>Cancel and end session</button></div>}
     </main></>
 }

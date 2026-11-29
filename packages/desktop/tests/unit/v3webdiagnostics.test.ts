@@ -57,3 +57,22 @@ test('a rejected startup produces an importable report before any metrics arrive
     const parsed=parseDiagnostics(JSON.stringify(report))
     assert.deepEqual(parsed.attempts,[{state:'Failed',reason:'start-busy',samples:[]}])
 })
+test('reconnect reports retain up to three failed attempts with sanitized history',()=>{
+    const samples=Array.from({length:302},(_,elapsedSeconds)=>({...metrics,elapsedSeconds,peerState:'private-address'}))
+    const report=webDiagnosticReport([],'home','Connected','',[
+        {state:'Failed',reason:'start-unconfirmed',samples:[]},
+        {state:'Error',reason:'transport',samples},
+        {state:'private-status',reason:'private-reason',samples:[]},
+        {state:'Error',reason:'ice-connect',samples:[]},
+    ])
+
+    assert.deepEqual(report.previousAttempts.map(({state,reason})=>[state,reason]),[
+        ['Error','transport'],['Unknown',''],['Error','ice-connect'],
+    ])
+    assert.equal(report.previousAttempts[0].samples.length,300)
+    assert.equal(report.previousAttempts[0].samples[0].elapsedSeconds,2)
+    assert.equal(JSON.stringify(report).includes('private-'),false)
+    const imported=parseDiagnostics(JSON.stringify(report))
+    assert.equal(imported.attempts.at(-1)?.state,'Connected')
+    assert.equal(imported.attempts[0].reason,'transport')
+})

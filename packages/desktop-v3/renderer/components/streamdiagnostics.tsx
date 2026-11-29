@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {graphData,type GraphMetric} from '../../../desktop/renderer/lib/networkgraph'
 import {summarizeDiagnostics,streamFailureReasons,type DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
-import {webDiagnosticReport} from '../utils/webdiagnostics'
+import {webDiagnosticReport,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
 import {downloadWebCapture} from '../utils/webcapture'
 
 function Graph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];metric:GraphMetric;label:string;unit:string;seconds:number}){
@@ -17,7 +17,7 @@ function Graph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];m
     </div>
 }
 const display=(value:number|null,unit:string)=>value===null?'Unavailable':value.toFixed(1)+' '+unit
-export default function StreamDiagnostics({samples,type,status,reason,recommendedCap,onApplyRecommendation,embedded=false}:{samples:DiagnosticSample[];type:'home'|'cloud';status:string;reason:string;recommendedCap:number|null;onApplyRecommendation:()=>void;embedded?:boolean}){
+export default function StreamDiagnostics({samples,type,status,reason,previousAttempts,recommendedCap,onApplyRecommendation,embedded=false}:{samples:DiagnosticSample[];type:'home'|'cloud';status:string;reason:string;previousAttempts:WebDiagnosticAttempt[];recommendedCap:number|null;onApplyRecommendation:()=>void;embedded?:boolean}){
     const [open,setOpen]=useState(false)
     const [seconds,setSeconds]=useState(60)
     const [error,setError]=useState(false)
@@ -25,12 +25,13 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
     const exportReport=()=>{
         try{
             setError(false)
-            const report=webDiagnosticReport(samples,type,status,reason)
+            const report=webDiagnosticReport(samples,type,status,reason,previousAttempts)
             downloadWebCapture(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
         }catch{setError(true)}
     }
     const content=(open||embedded)&&<div className="mt-3 grid gap-3">
             <p className="text-sm text-white/60">Up to five minutes of local measurements, including gaps for stale samples. Quality is a latency and jitter estimate, not a guarantee of playability. The report includes only numeric measurements, known connection states and stream type; no tokens, addresses or game identifiers.</p>
+            {previousAttempts.length>0&&<p className="text-sm text-white/60">The export includes {previousAttempts.length} previous connection {previousAttempts.length===1?'attempt':'attempts'}.</p>}
             {summary.sampleCount===0?<p className="text-sm">Connection measurements appear once the stream delivers video.</p>:<div className="grid grid-cols-2 gap-2 text-sm">
                 <p>Connection estimate: <strong>{summary.quality}</strong></p>
                 <p>Valid samples: {summary.sampleCount}</p>
@@ -41,7 +42,7 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
             </div>}
             {recommendedCap!==null&&<div className="rounded border border-white/20 p-3">
                 <p>Sustained latency or jitter detected. Consider a lower requested bitrate of {sessionBitrateLabel(recommendedCap,'Automatic')} on your next connection.</p>
-                <p className="text-sm text-white/60 my-2">Save any captures first. This ends the current session and returns to setup only after Xbox acknowledges termination. Cloud Gaming may rejoin a queue. It does not change the current stream.</p>
+                <p className="text-sm text-white/60 my-2">This ends the current session and sets the suggested cap for your next connection. Your capture stays available on the setup screen.</p>
                 <button type="button" className="rounded border border-white/20 px-4 py-2" onClick={onApplyRecommendation}>End and use suggested cap</button>
             </div>}
             {summary.sampleCount>0&&<><label>Graph window <select className="bg-[#202020] rounded p-2" value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>{[30,60,120,300].map(value=><option key={value} value={value}>{value} seconds</option>)}</select></label>
@@ -51,7 +52,7 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
                 <Graph samples={samples} metric="fps" label="Frame rate" unit="fps" seconds={seconds}/>
                 <Graph samples={samples} metric="bitrate" label="Bitrate" unit="Mbps" seconds={seconds}/>
             </div></>}
-            <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={!samples.length&&!streamFailureReasons.includes(reason)} onClick={exportReport}>Export diagnostics JSON</button>
+            <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={!samples.length&&!previousAttempts.length&&!streamFailureReasons.includes(reason)} onClick={exportReport}>Export diagnostics JSON</button>
             {error&&<p role="alert">Unable to download diagnostics in this browser.</p>}
         </div>
     if(embedded)return <section className="my-3 rounded border border-white/10 p-3" aria-label="Connection history and diagnostics"><h3 className="font-semibold">Connection history and diagnostics</h3>{content}</section>

@@ -59,6 +59,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Changed / fixed
 
+- The separate V3 Electron and web clients can reconnect directly after a stream failure. The new session starts after Xbox confirms the previous one ended, and diagnostic exports retain recent failed attempts.
+
 - In the separate V3 Electron and web clients, captures remain available after a disconnect or return to setup. Ending a session finalizes an active clip, and leaving a page with a capture asks for confirmation.
 
 - Testable Classic heartbeat lifecycle with immediate cancellation and recovery from transient keepalive failures; shared IPC permissions and independent regression/coverage workflow.

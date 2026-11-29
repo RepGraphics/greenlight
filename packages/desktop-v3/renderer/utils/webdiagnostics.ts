@@ -2,6 +2,8 @@ import {sanitizeSample,createDiagnosticReport,streamFailureReasons,type Diagnost
 import {appendGraphSample} from '../../../desktop/renderer/lib/networkgraph'
 import type {StreamMetrics} from '../../../player/src/client/metrics'
 
+export type WebDiagnosticAttempt = {state:string;reason:string;samples:DiagnosticSample[]}
+
 export function appendWebDiagnostic(samples:DiagnosticSample[],metrics:StreamMetrics,elapsedSeconds:number){
     if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0)return samples
     const clamp=(value:number,max:number)=>Number.isFinite(value)?Math.min(max,Math.max(0,value)):0
@@ -14,8 +16,13 @@ export function appendWebDiagnostic(samples:DiagnosticSample[],metrics:StreamMet
     },Math.min(86400,elapsedSeconds))
     return appendGraphSample(samples,sample)
 }
-export function webDiagnosticReport(samples:DiagnosticSample[],type:'home'|'cloud',status:string,reason:string){
-    const state=['Initializing','Connecting','Negotiated','Connected','Reconnecting','Error','Provisioning','Queued','Failed'].includes(status)?status:'Unknown'
-    const failure=streamFailureReasons.includes(reason)?reason:''
-    return createDiagnosticReport(samples,type,state,'video',[],failure)
+const diagnosticStates=['Initializing','Connecting','Negotiated','Connected','Reconnecting','Error','Provisioning','Queued','Failed']
+const safeState=(state:string)=>diagnosticStates.includes(state)?state:'Unknown'
+const safeReason=(reason:string)=>streamFailureReasons.includes(reason)?reason:''
+
+export function webDiagnosticReport(samples:DiagnosticSample[],type:'home'|'cloud',status:string,reason:string,previousAttempts:WebDiagnosticAttempt[]=[]){
+    const previous=previousAttempts.slice(-3).map(attempt=>({
+        state:safeState(attempt.state),reason:safeReason(attempt.reason),samples:attempt.samples,
+    }))
+    return createDiagnosticReport(samples,type,safeState(status),'video',previous,safeReason(reason))
 }
