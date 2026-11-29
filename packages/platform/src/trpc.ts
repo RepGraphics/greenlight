@@ -7,6 +7,7 @@ import authController from './controller/auth.js';
 import profileController from './controller/profile.js';
 import smartglassController from './controller/smartglass.js';
 import gamepassController from './controller/gamepass.js';
+import AchievementsController from './controller/achievements.js';
 
 import {
   startStream,
@@ -28,10 +29,17 @@ const auth = new authController();
 const profile = new profileController();
 const smartglass = new smartglassController();
 const gamepass = new gamepassController();
+const achievements = new AchievementsController((input, init) => fetch(input, init));
 
 const zodWebToken = z.object({
   uhs: z.string(),
   token: z.string(),
+})
+
+const achievementAccount = z.object({
+  token: z.object({uhs: z.string().regex(/^\d{1,20}$/), token: z.string().min(1).max(16384)}),
+  xuid: z.string().regex(/^\d{1,20}$/),
+  continuationToken: z.string().min(1).max(4096).optional(),
 })
 
 const zodXhomeToken = z.object({
@@ -84,6 +92,10 @@ export const appRouter = router({
 
     profile_get_current: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getCurrentProfile(input)),
     profile_get_friends: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getFriendsList(input)),
+
+    achievements_get_games: publicProcedure.input(achievementAccount).query(({input, signal}) => achievements.games(input, signal)),
+    achievements_get_title: publicProcedure.input(achievementAccount.extend({titleId: z.string().regex(/^\d{1,10}$/)}))
+        .query(({input, signal}) => achievements.details(input, signal)),
     
     smartglass_consoles_list: publicProcedure.input(zodWebToken).query(async ({ input }) => await smartglass.getConsolesList(input)),
 
