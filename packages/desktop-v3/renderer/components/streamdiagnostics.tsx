@@ -5,7 +5,7 @@ import {sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {webDiagnosticReport,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
 import {downloadWebCapture} from '../utils/webcapture'
 
-function Graph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];metric:GraphMetric;label:string;unit:string;seconds:number}){
+export function StreamDiagnosticGraph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];metric:GraphMetric;label:string;unit:string;seconds:number}){
     const {max,segments,last}=graphData(samples,metric,seconds)
     return <div className="rounded border border-white/10 p-3 min-w-0">
         <div className="flex justify-between gap-2"><strong>{label}</strong><span>{last===undefined?'Unavailable':last.toFixed(1)+' '+unit}</span></div>
@@ -47,10 +47,10 @@ export default function StreamDiagnostics({samples,type,status,reason,previousAt
             </div>}
             {summary.sampleCount>0&&<><label>Graph window <select className="bg-[#202020] rounded p-2" value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>{[30,60,120,300].map(value=><option key={value} value={value}>{value} seconds</option>)}</select></label>
             <div className="grid grid-cols-2 gap-2">
-                <Graph samples={samples} metric="rtt" label="Latency" unit="ms" seconds={seconds}/>
-                <Graph samples={samples} metric="jitter" label="Jitter" unit="ms" seconds={seconds}/>
-                <Graph samples={samples} metric="fps" label="Frame rate" unit="fps" seconds={seconds}/>
-                <Graph samples={samples} metric="bitrate" label="Bitrate" unit="Mbps" seconds={seconds}/>
+                <StreamDiagnosticGraph samples={samples} metric="rtt" label="Latency" unit="ms" seconds={seconds}/>
+                <StreamDiagnosticGraph samples={samples} metric="jitter" label="Jitter" unit="ms" seconds={seconds}/>
+                <StreamDiagnosticGraph samples={samples} metric="fps" label="Frame rate" unit="fps" seconds={seconds}/>
+                <StreamDiagnosticGraph samples={samples} metric="bitrate" label="Bitrate" unit="Mbps" seconds={seconds}/>
             </div></>}
             <button type="button" className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" disabled={!samples.length&&!previousAttempts.length&&!streamFailureReasons.includes(reason)} onClick={exportReport}>Export diagnostics JSON</button>
             {error&&<p role="alert">Unable to download diagnostics in this browser.</p>}

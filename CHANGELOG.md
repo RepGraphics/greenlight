@@ -6,6 +6,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Added
 
+- Activity in the separate V3 Electron and web clients, with opt-in local session history, CSV export and a viewer that can compare attempts in Classic or V3 diagnostics reports.
+
 - Classic live video filters, sharpening, presets and aspect-ratio adjustments, sharing saved defaults with the experimental player.
 
 - Classic configurable streaming shortcuts, mute control and wrapped capture toolbar; mapped gameplay keys and editable controls are protected.

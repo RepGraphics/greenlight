@@ -8,7 +8,7 @@ test('stream preferences preserve valid settings and default missing, invalid or
         resolution:720,bitrate:4096,showStats:false,keyboard:true,preset:'southpaw',deadzone:0,token:'ignored',
     }),{...defaultStreamPreferences,resolution:720,bitrate:4096,showStats:false,keyboard:true,preset:'southpaw',deadzone:0})
     assert.deepEqual(normalizeStreamPreferences({
-        resolution:'720',bitrate:4000,showStats:'false',multipleControllers:2,vibration:null,preset:'__proto__',deadzone:2,
+        resolution:'720',bitrate:4000,showStats:'false',recordSessionHistory:'true',multipleControllers:2,vibration:null,preset:'__proto__',deadzone:2,
     }),defaultStreamPreferences)
 })
 
@@ -18,6 +18,7 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
         volume:.45,muted:true,videoFilters:{contrast:115},touch:'controller',consolePaired:true,
         preset:'southpaw',invertY:true,swapSticks:false,buttonMapping:{A:'9',B:'99'},
         clipSeconds:180,clipBitrate:6000000,replaySeconds:15,captureAudio:false,libraryLayout:'list',showUnavailable:true,
+        recordSessionHistory:true,
     })
     assert.deepEqual(normalizeStreamPreferences(JSON.parse(JSON.stringify(saved))),saved)
     assert.deepEqual(preferredStreamQuality(saved,'cloud'),{resolution:720,bitrate:4096})
@@ -29,5 +30,6 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
     assert.equal(profile.v3_button_mapping.B,'1')
     assert.equal(saved.videoFilters.contrast,115)
     assert.equal(saved.captureAudio,false)
+    assert.equal(saved.recordSessionHistory,true)
     assert.equal(normalizeStreamPreferences({gameLanguage:'arbitrary',volume:4,touch:'bogus',clipSeconds:600,replaySeconds:40}).gameLanguage,'')
 })

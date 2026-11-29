@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type CSSProperties} from 'react'
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react'
 import dynamic from 'next/dynamic'
 import Head from 'next/head'
 import {ArrowLeft, LoaderCircle, Play, RotateCcw} from 'lucide-react'
@@ -11,6 +11,7 @@ import StreamDiagnostics from './streamdiagnostics'
 import {webQualityAdvice} from '../utils/webqualityadvice'
 import {appendWebDiagnostic,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
 import type {DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
+import {addSession,makeSessionRecord,type SessionRecord} from '../../../desktop/renderer/lib/sessionhistory'
 import ControllerCalibration from './controllercalibration'
 import PictureInPictureControl from './pictureinpicturecontrol'
 import VideoAppearance from './videoappearance'
@@ -59,6 +60,8 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [phase,setPhase]=useState<Phase>('idle')
     const [status,setStatus]=useState('Initializing')
     const [samples,setSamples]=useState<DiagnosticSample[]>([])
+    const latestSamples=useRef<DiagnosticSample[]>([])
+    const historyAttempt=useRef<{startedAt:number;connectedAt:number;stoppedAt?:number}|null>(null)
     const [previousAttempts,setPreviousAttempts]=useState<WebDiagnosticAttempt[]>([])
     const [failureReason,setFailureReason]=useState('')
     const [startupFailure,setStartupFailure]=useState<StartFailureReason>('start-unconfirmed')
@@ -102,11 +105,18 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         endAction.current=action
         setReconnectAfterStop(action.destination==='reconnect')
     }
+    const recordHistory=useCallback((outcome:SessionRecord['outcome'])=>{
+        const attempt=historyAttempt.current
+        historyAttempt.current=null
+        if(!attempt||(!attempt.connectedAt&&outcome!=='failed'))return
+        addSession(makeSessionRecord(attempt.startedAt,attempt.connectedAt,attempt.stoppedAt??Date.now(),target.type,outcome,latestSamples.current))
+    },[target.type])
     const failStart=(cause:unknown)=>{
         const reason=startFailureReason(cause)
         setStartupFailure(reason)
         setFailureReason(reason)
         setStatus('Failed')
+        recordHistory('failed')
         transition('startFailed')
     }
     useEffect(()=>{
@@ -117,19 +127,25 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             event.preventDefault();event.returnValue=''
         }
         const hide=()=>{if(document.hidden)setMic('off')}
+        const pageHide=()=>recordHistory('interrupted')
         window.addEventListener('beforeunload',warn)
+        window.addEventListener('pagehide',pageHide)
         document.addEventListener('visibilitychange',hide)
         return()=>{
             mounted.current=false
             window.removeEventListener('beforeunload',warn)
+            window.removeEventListener('pagehide',pageHide)
             document.removeEventListener('visibilitychange',hide)
             captureSession.reset()
+            pageHide()
             if(phaseRef.current!=='idle')void lifecycle.current.end()
         }
-    },[captureSession])
+    },[captureSession,recordHistory])
     const start=()=>{
         if(phaseRef.current!=='idle')return
         setLeaveRequested(false)
+        historyAttempt.current=preferences.recordSessionHistory?{startedAt:Date.now(),connectedAt:0}:null
+        latestSamples.current=[]
         diagnosticStart.current=performance.now();setSamples([]);setFailureReason('')
         try{
             const {token,host}=selectStreamCredentials(target,getxHomeToken(),getxCloudToken(),{
@@ -160,6 +176,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                 onError:(reason,cause)=>{
                     if(!mounted.current||phaseRef.current!=='starting')return
                     if(reason==='stop'){
+                        recordHistory('failed')
                         setEndAction({destination:'setup'})
                         transition('stopFailed')
                     }
@@ -176,12 +193,14 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         if(phaseRef.current==='stopping')return
         if(phaseRef.current==='idle'){leaveSetup();return}
         setEndAction(action.destination==='browse'&&captureSession.hasRetainedCapture()?{destination:'setup'}:action)
+        if(historyAttempt.current)historyAttempt.current.stoppedAt??=Date.now()
         captureSession.suspendLiveCapture()
         transition('stopping');setMic('off');setAdapter(null)
         const stopped=await lifecycle.current.end()
         if(!mounted.current)return
         if(!stopped){transition('stopFailed');return}
 
+        recordHistory('ended')
         const {destination,nextBitrate}=endAction.current
         setEndAction({destination:'browse'})
         transition('idle');setStatus('Initializing');setGuideMissing(false)
@@ -269,6 +288,9 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                         onStatusChanged={value=>{
                             if(phaseRef.current!=='playing')return
                             setStatus(value)
+                            const attempt=historyAttempt.current
+                            if(value==='Connected'&&attempt&&!attempt.connectedAt)attempt.connectedAt=Date.now()
+                            if(value==='Error')recordHistory('failed')
                             if(value!=='Connected'){captureSession.suspendLiveCapture();setMic('off')}
                         }}
                         useWebGpu={false}
@@ -283,7 +305,8 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                         onMetrics={metrics=>{
                             if(!mounted.current||phaseRef.current!=='playing')return
                             const elapsed=(performance.now()-diagnosticStart.current)/1000
-                            setSamples(previous=>appendWebDiagnostic(previous,metrics,elapsed))
+                            latestSamples.current=appendWebDiagnostic(latestSamples.current,metrics,elapsed)
+                            setSamples(latestSamples.current)
                         }}
                         onFailureReason={reason=>{if(mounted.current&&phaseRef.current==='playing')setFailureReason(reason)}}
                         keyframeRequest={keyframe}
