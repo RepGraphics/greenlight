@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import {Activity, ArrowLeftRight, Cloud, Gamepad2, LogOut, Settings2, Users} from 'lucide-react'
+import {Activity, ArrowLeftRight, Cloud, Gamepad2, Images, LogOut, Settings2, Users} from 'lucide-react'
 import {useRouter} from 'next/router'
 import {useAuth} from '../contexts/AuthContext'
 import Brand from './brand'
@@ -9,6 +9,7 @@ const pages = [
     {path: '/home', label: 'Cloud Gaming', Icon: Cloud},
     {path: '/consoles', label: 'My Consoles', Icon: Gamepad2},
     {path: '/friends', label: 'Friends', Icon: Users},
+    {path: '/captures', label: 'Captures', Icon: Images},
     {path: '/activity', label: 'Activity', Icon: Activity},
     {path: '/settings', label: 'Settings', Icon: Settings2},
 ]

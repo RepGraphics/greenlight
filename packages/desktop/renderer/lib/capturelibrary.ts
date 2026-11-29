@@ -1,6 +1,6 @@
 export type CaptureKind = 'screenshot'|'clip'
 export interface CaptureInfo { id:string; kind:CaptureKind; name:string; createdAt:number; size:number }
-interface Capture extends CaptureInfo { blob:Blob }
+export interface Capture extends CaptureInfo { blob:Blob }
 export type CaptureSort='newest'|'oldest'|'largest'|'name'
 export function filterCaptures(entries:CaptureInfo[],kind:string,query:string,sort:CaptureSort){
     const term=query.trim().toLowerCase()
@@ -8,6 +8,9 @@ export function filterCaptures(entries:CaptureInfo[],kind:string,query:string,so
 }
 export const captureLimitBytes=512*1024*1024
 export const captureLimitCount=200
+export class CaptureLibraryFullError extends Error {
+    constructor(){super('Capture library limit reached')}
+}
 export function canStoreCapture(size:number,count:number,total:number){
     return Number.isSafeInteger(size)&&size>0&&Number.isSafeInteger(count)&&count>=0&&count<captureLimitCount&&Number.isSafeInteger(total)&&total>=0&&size+total<=captureLimitBytes
 }
@@ -34,15 +37,18 @@ async function transaction<T>(mode:IDBTransactionMode,run:(tx:IDBTransaction,res
 export async function listCaptures(){
     return transaction<CaptureInfo[]>('readonly',(tx,done)=>{const req=tx.objectStore('index').getAll();req.onsuccess=()=>done((req.result as CaptureInfo[]).sort((a,b)=>b.createdAt-a.createdAt))})
 }
-export async function storeCapture(kind:CaptureKind,blob:Blob){
+export async function storeCapture(kind:CaptureKind,blob:Blob,filename?:string){
     if(!['screenshot','clip'].includes(kind)||!(blob instanceof Blob)||(kind==='screenshot'?blob.type!=='image/png':!blob.type.startsWith('video/webm')))throw new Error('Unsupported capture format')
     const createdAt=Date.now()
-    const info:CaptureInfo={id:crypto.randomUUID(),kind,createdAt,size:blob.size,name:'greenlight-'+(kind==='clip'?'clip-':'')+new Date(createdAt).toISOString().replace(/[:.]/g,'-')+(kind==='clip'?'.webm':'.png')}
+    const generatedName='greenlight-'+(kind==='clip'?'clip-':'')+new Date(createdAt).toISOString().replace(/[:.]/g,'-')+(kind==='clip'?'.webm':'.png')
+    const name=filename===undefined?generatedName:captureName(filename,kind)
+    if(!name)throw new Error('Invalid capture name')
+    const info:CaptureInfo={id:crypto.randomUUID(),kind,createdAt,size:blob.size,name}
     return transaction<CaptureInfo>('readwrite',(tx,done,fail)=>{
         const request=tx.objectStore('index').getAll()
         request.onsuccess=()=>{
             const entries=request.result as CaptureInfo[]
-            if(!canStoreCapture(blob.size,entries.length,entries.reduce((sum,item)=>sum+item.size,0))){fail(new Error('Capture library limit reached'));return}
+            if(!canStoreCapture(blob.size,entries.length,entries.reduce((sum,item)=>sum+item.size,0))){fail(new CaptureLibraryFullError());return}
             tx.objectStore('captures').add({...info,blob});tx.objectStore('index').add(info);done(info)
         }
     })

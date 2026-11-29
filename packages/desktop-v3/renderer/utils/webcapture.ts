@@ -26,12 +26,24 @@ export class WebCaptureSession{
     private recording?:{stop:()=>void}
     private replay?:ReturnType<typeof startInstantReplay>
     private trimController?:AbortController
+    private readonly stored=new WeakSet<Blob>()
     constructor(private update:(state:WebCaptureState)=>void,private screenshot=captureScreenshotBlob,private record=startStreamRecording,private beginReplay=startInstantReplay,private prepareTrim=trimClip){}
     private publish(state:WebCaptureState){this.state=state;this.update(state)}
     private available(){return this.state.phase==='idle'||this.state.phase==='failed'}
     hasRetainedCapture(){
         const {phase}=this.state
         return phase==='capturing'||phase==='recording'||phase==='stopping'||phase==='savingReplay'||phase==='ready'
+    }
+    isStored(blob:Blob){return this.stored.has(blob)}
+    markStored(blob:Blob){
+        this.stored.add(blob)
+        const {trim}=this.state
+        if(this.state.blob===blob||(trim?.phase==='ready'&&trim.blob===blob))this.publish({...this.state})
+    }
+    hasUnsavedCapture(){
+        if(this.state.phase!=='ready')return this.hasRetainedCapture()
+        const {blob,trim}=this.state
+        return !blob||!this.isStored(blob)||trim?.phase==='running'||(trim?.phase==='ready'&&!this.isStored(trim.blob))
     }
     async takeScreenshot(video:HTMLVideoElement|null){
         if(!this.available()||!canCapture(video))return

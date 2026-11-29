@@ -196,3 +196,23 @@ test('invalid media output never becomes a retained capture',async()=>{
     assert.equal(f.session.hasRetainedCapture(),false)
     assert.deepEqual(f.states.at(-1),{phase:'failed'})
 })
+
+test('a saved original still protects an unsaved trim when leaving playback',async()=>{
+    let finish!:(output:Blob)=>void
+    const f=fixture(()=>new Promise(resolve=>{finish=resolve}))
+    f.session.startRecording(video,audio);f.finish()
+    assert.equal(f.session.hasUnsavedCapture(),true)
+    f.session.markStored(clip)
+    assert.equal(f.session.isStored(clip),true)
+    assert.equal(f.session.hasRetainedCapture(),true)
+    assert.equal(f.session.hasUnsavedCapture(),false)
+
+    const pending=f.session.trim(clip,video,range)
+    assert.equal(f.session.hasUnsavedCapture(),true)
+    finish(trimmed);await pending
+    assert.equal(f.session.hasUnsavedCapture(),true)
+    f.session.markStored(trimmed)
+    assert.equal(f.session.hasUnsavedCapture(),false)
+    assert.equal(f.session.discard(),true)
+    assert.equal(f.session.hasRetainedCapture(),false)
+})

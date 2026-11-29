@@ -123,7 +123,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         mounted.current=true
         setMicAvailable(webMicrophoneSupported(window.isSecureContext,navigator.mediaDevices))
         const warn=(event:BeforeUnloadEvent)=>{
-            if(phaseRef.current==='idle'&&!captureSession.hasRetainedCapture())return
+            if(phaseRef.current==='idle'&&!captureSession.hasUnsavedCapture())return
             event.preventDefault();event.returnValue=''
         }
         const hide=()=>{if(document.hidden)setMic('off')}
@@ -186,13 +186,13 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         }catch(cause){failStart(cause)}
     }
     const leaveSetup=()=>{
-        if(captureSession.hasRetainedCapture())setLeaveRequested(true)
+        if(captureSession.hasUnsavedCapture())setLeaveRequested(true)
         else onExit()
     }
     const end=async(action:EndAction={destination:'browse'})=>{
         if(phaseRef.current==='stopping')return
         if(phaseRef.current==='idle'){leaveSetup();return}
-        setEndAction(action.destination==='browse'&&captureSession.hasRetainedCapture()?{destination:'setup'}:action)
+        setEndAction(action.destination==='browse'&&captureSession.hasUnsavedCapture()?{destination:'setup'}:action)
         if(historyAttempt.current)historyAttempt.current.stoppedAt??=Date.now()
         captureSession.suspendLiveCapture()
         transition('stopping');setMic('off');setAdapter(null)
@@ -324,7 +324,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             <div><p>{mode}</p><h1>{target.name}</h1></div>
             {phase==='idle'&&<button type="button" className={button} onClick={leaveSetup}><ArrowLeft size={17} aria-hidden="true"/> Back to {cloud?'library':'consoles'}</button>}
         </header>
-        {phase==='idle'&&leaveRequested&&captureSession.hasRetainedCapture()&&<section className="v3-panel v3-start-failure">
+        {phase==='idle'&&leaveRequested&&captureSession.hasUnsavedCapture()&&<section className="v3-panel v3-start-failure">
             <p role="alert">Leaving clears the capture from this page. You can save a copy below.</p>
             <div className="v3-actions">
                 <button type="button" className={button} onClick={()=>setLeaveRequested(false)}>Stay here</button>

@@ -1,0 +1,169 @@
+import {useEffect, useRef, useState} from 'react'
+import Head from 'next/head'
+import {Download, Film, Image as ImageIcon, Images, Search, X} from 'lucide-react'
+import {
+    captureLimitBytes, captureLimitCount, captureName, deleteCapture, downloadCapture, filterCaptures,
+    getCapture, listCaptures, renameCapture, type Capture, type CaptureInfo, type CaptureSort,
+} from '../../../desktop/renderer/lib/capturelibrary'
+import DashboardLayout from '../components/dashboardlayout'
+
+const secondary='v3-button v3-button-secondary'
+const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
+const storageSize=(bytes:number)=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MiB':Math.ceil(bytes/1024)+' KiB'
+
+function CaptureDialog({capture,onClose,onRename,onDelete}:{capture:Capture;onClose:()=>void;onRename:(name:string)=>void;onDelete:()=>void}){
+    const dialog=useRef<HTMLDialogElement>(null)
+    const pending=useRef(false)
+    const mounted=useRef(false)
+    const [url,setUrl]=useState('')
+    const [busy,setBusy]=useState(false)
+    const [edit,setEdit]=useState<'rename'|'delete'|null>(null)
+    const [draft,setDraft]=useState(capture.name)
+    const [error,setError]=useState('')
+    useEffect(()=>{
+        mounted.current=true
+        const element=dialog.current
+        const mediaUrl=URL.createObjectURL(capture.blob)
+        setUrl(mediaUrl)
+        element?.showModal()
+        return()=>{
+            mounted.current=false
+            if(element?.open)element.close()
+            URL.revokeObjectURL(mediaUrl)
+        }
+    },[capture.blob])
+
+    const apply=async()=>{
+        if(pending.current||!edit)return
+        const name=edit==='rename'?captureName(draft,capture.kind):null
+        if(edit==='rename'&&!name){setError('Enter a valid file name up to 80 characters.');return}
+        pending.current=true
+        setBusy(true)
+        setError('')
+        try{
+            if(edit==='delete'){
+                await deleteCapture(capture.id)
+                if(mounted.current)onDelete()
+            }else if(name){
+                await renameCapture(capture.id,name)
+                if(mounted.current){onRename(name);setEdit(null)}
+            }
+        }catch{
+            if(mounted.current)setError(edit==='delete'?'Greenlight couldn’t delete this capture.':'Greenlight couldn’t rename this capture.')
+        }finally{
+            pending.current=false
+            if(mounted.current)setBusy(false)
+        }
+    }
+    const close=()=>{if(!pending.current)onClose()}
+    return <dialog ref={dialog} className="v3-capture-dialog" aria-labelledby="capture-title" onCancel={event=>{event.preventDefault();close()}}>
+        <header className="v3-activity-heading">
+            <div><h2 id="capture-title">{capture.name}</h2><p>{capture.kind==='screenshot'?'Screenshot':'Clip'} · {dateFormat.format(capture.createdAt)} · {storageSize(capture.size)}</p></div>
+            <button type="button" className={`${secondary} v3-icon-button`} aria-label="Close capture" disabled={busy} onClick={close}><X size={20} aria-hidden="true"/></button>
+        </header>
+        {url&&<div className="v3-capture-dialog-media">
+            {capture.kind==='screenshot'?<img src={url} alt="Game screenshot"/>:<video src={url} controls playsInline preload="metadata" aria-label="Game clip"/>}
+        </div>}
+        <div className="v3-actions">
+            <button type="button" className="v3-button v3-button-primary" disabled={busy} onClick={()=>{
+                try{downloadCapture(capture.blob,capture.name);setError('')}catch{setError('Greenlight couldn’t start the download.')}
+            }}><Download size={16} aria-hidden="true"/> Download</button>
+            <button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit('rename');setDraft(capture.name);setError('')}}>Rename</button>
+            <button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit('delete');setError('')}}>Delete</button>
+        </div>
+        {edit==='rename'&&<form className="v3-capture-edit" onSubmit={event=>{event.preventDefault();void apply()}}>
+            <div className="v3-setting"><label htmlFor="capture-file-name">File name</label><input id="capture-file-name" className="v3-field" value={draft} maxLength={85} disabled={busy} onChange={event=>setDraft(event.target.value)}/></div>
+            <div className="v3-actions"><button type="submit" className="v3-button v3-button-primary" disabled={busy}>Save name</button><button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit(null);setError('')}}>Cancel</button></div>
+        </form>}
+        {edit==='delete'&&<div className="v3-capture-edit">
+            <p>Delete this capture from the library?</p>
+            <div className="v3-actions"><button type="button" className={secondary} disabled={busy} onClick={()=>void apply()}>Delete capture</button><button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit(null);setError('')}}>Cancel</button></div>
+        </div>}
+        {error&&<p role="alert">{error}</p>}
+    </dialog>
+}
+
+export default function CapturesPage(){
+    const [entries,setEntries]=useState<CaptureInfo[]>([])
+    const [loading,setLoading]=useState(true)
+    const [opening,setOpening]=useState(false)
+    const [error,setError]=useState('')
+    const [kind,setKind]=useState('all')
+    const [query,setQuery]=useState('')
+    const [sort,setSort]=useState<CaptureSort>('newest')
+    const [selected,setSelected]=useState<Capture|null>(null)
+    const mounted=useRef(false)
+    const openingCapture=useRef(false)
+
+    const load=async()=>{
+        setLoading(true)
+        setError('')
+        try{
+            const saved=await listCaptures()
+            if(mounted.current)setEntries(saved)
+        }catch{
+            if(mounted.current)setError('Greenlight couldn’t open the capture library.')
+        }finally{if(mounted.current)setLoading(false)}
+    }
+    useEffect(()=>{
+        mounted.current=true
+        void load()
+        return()=>{mounted.current=false}
+    },[])
+
+    const open=async(id:string)=>{
+        if(openingCapture.current)return
+        openingCapture.current=true
+        setOpening(true)
+        setError('')
+        try{
+            const capture=await getCapture(id)
+            if(!capture)throw new Error('Missing capture')
+            if(mounted.current)setSelected(capture)
+        }catch{
+            if(mounted.current)setError('Greenlight couldn’t open that capture. Refresh the library and try again.')
+        }finally{
+            openingCapture.current=false
+            if(mounted.current)setOpening(false)
+        }
+    }
+
+    const visible=filterCaptures(entries,kind,query,sort)
+    const storageUsed=entries.reduce((total,item)=>total+item.size,0)
+    return <DashboardLayout>
+        <Head><title>Captures · Greenlight V3</title></Head>
+        <header className="v3-page-header"><div><h1>Captures</h1><p>Screenshots and clips saved on this device.</p></div></header>
+        {loading?<p className="v3-muted" role="status">Loading captures…</p>:<>
+            {error&&<div className="v3-panel v3-settings-panel v3-section-spacing"><p role="alert">{error}</p><button type="button" className={secondary} onClick={()=>void load()}>Refresh captures</button></div>}
+            {entries.length>0&&<section className="v3-panel v3-settings-panel" aria-label="Capture library filters">
+                <p className="v3-muted">{entries.length} / {captureLimitCount} captures · {storageSize(storageUsed)} / {storageSize(captureLimitBytes)} used</p>
+                <div className="v3-filters">
+                    <label className="v3-search"><Search size={17} aria-hidden="true"/><input type="search" className="v3-field" aria-label="Search captures" placeholder="Search captures" value={query} maxLength={80} onChange={event=>setQuery(event.target.value)}/></label>
+                    <select className="v3-field" aria-label="Capture type" value={kind} onChange={event=>setKind(event.target.value)}><option value="all">All captures</option><option value="screenshot">Screenshots</option><option value="clip">Clips</option></select>
+                    <select className="v3-field" aria-label="Sort captures" value={sort} onChange={event=>setSort(event.target.value as CaptureSort)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="largest">Largest first</option><option value="name">File name</option></select>
+                </div>
+            </section>}
+            {visible.length>0?<ul className="v3-capture-list v3-section-spacing" aria-label="Saved captures" aria-busy={opening}>
+                {visible.map(item=>{
+                    const Icon=item.kind==='screenshot'?ImageIcon:Film
+                    return <li key={item.id}><button type="button" className="v3-capture-item v3-panel" disabled={opening} aria-label={'Preview '+item.name} onClick={()=>void open(item.id)}>
+                        <span className="v3-capture-item-icon"><Icon size={22} aria-hidden="true"/></span>
+                        <span className="v3-capture-item-text"><strong>{item.name}</strong><small>{item.kind==='screenshot'?'Screenshot':'Clip'} · {dateFormat.format(item.createdAt)} · {storageSize(item.size)}</small></span>
+                    </button></li>
+                })}
+            </ul>:!error&&<section className="v3-panel v3-empty v3-section-spacing"><Images size={30} aria-hidden="true"/>
+                <h2>{entries.length?'No matching captures':'No saved captures'}</h2>
+                <p>{entries.length?'Try another search or capture type.':'Use Save to library from the stream’s Captures controls.'}</p>
+            </section>}
+        </>}
+        {selected&&<CaptureDialog capture={selected} onClose={()=>setSelected(null)}
+            onRename={name=>{
+                setEntries(current=>current.map(entry=>entry.id===selected.id?{...entry,name}:entry))
+                setSelected({...selected,name})
+            }}
+            onDelete={()=>{
+                setEntries(current=>current.filter(entry=>entry.id!==selected.id))
+                setSelected(null)
+            }}/>}
+    </DashboardLayout>
+}
