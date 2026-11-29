@@ -5,7 +5,7 @@ import type { DiagnosticSample } from './streamdiagnostics'
 // encoding parameters. Apply a cap on the next SDP negotiation.
 export function recommendLowerBitrate(samples: DiagnosticSample[], configuredCap: number): number | null {
     if(samples.at(-1)?.statsFresh===false)return null
-    const recent = samples.slice(-20).filter(sample=>sample.statsFresh!==false&&sample.width>0&&sample.height>0&&sample.rtt>0&&sample.bitrate>0)
+    const recent = samples.slice(-20).filter(sample=>sample.statsFresh!==false&&[sample.elapsedSeconds,sample.width,sample.height,sample.rtt,sample.bitrate,sample.jitter].every(Number.isFinite)&&sample.elapsedSeconds>=0&&sample.jitter>=0&&sample.width>0&&sample.height>0&&sample.rtt>0&&sample.bitrate>0)
     if(recent.length<15 || recent[recent.length-1].elapsedSeconds-recent[0].elapsedSeconds<12 || recent[recent.length-1].elapsedSeconds-recent[0].elapsedSeconds>30 || recent.some((sample,index)=>index>0&&(sample.elapsedSeconds<=recent[index-1].elapsedSeconds||sample.elapsedSeconds-recent[index-1].elapsedSeconds>3))) return null
     const firstWindow = recent.slice(0,Math.floor(recent.length/2))
     const secondWindow = recent.slice(Math.floor(recent.length/2))
@@ -29,6 +29,6 @@ export function recoveryBitrate(samples:DiagnosticSample[],cap:number,reason:str
     const fresh=samples.filter(s=>s.statsFresh!==false)
     const last=fresh[fresh.length-1]
     const end=samples[samples.length-1]
-    if(!last||!end||end.elapsedSeconds-last.elapsedSeconds>20)return null
+    if(!last||!end||!Number.isFinite(end.elapsedSeconds)||!Number.isFinite(last.elapsedSeconds)||end.elapsedSeconds<last.elapsedSeconds||end.elapsedSeconds-last.elapsedSeconds>20)return null
     return recommendLowerBitrate(fresh,cap)
 }
