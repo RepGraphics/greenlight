@@ -19,6 +19,7 @@ import {webVideoPresentation} from '../utils/videoappearance'
 import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {deviceWebSetup,resolveWebSetup} from '../utils/websetuppresets'
+import {findTargetSetup,updateTargetSetup,type WebSetupPreferences} from '../../shared/websetup'
 import {useTRPCClient} from '../utils/trpc'
 import {createRemoteSession,selectStreamCredentials,type WebStreamTarget} from '../utils/remotesession'
 import {startFailureDetails,startFailureReason,type StartFailureReason} from '../utils/startfailure'
@@ -45,11 +46,21 @@ const connectionFailureMessage: Record<string,string> = {
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
 }
-export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExit:()=>void}){
+type RemotePlayProps={target:WebStreamTarget;onExit:()=>void}
+
+export default function RemotePlay(props:RemotePlayProps){
+    const {ready}=useStreamPreferences()
+    if(!ready)return <main className="v3-session"><p role="status">Loading stream setup…</p></main>
+    return <RemotePlaySession key={props.target.type+':'+props.target.id} {...props}/>
+}
+
+function RemotePlaySession({target,onExit}:RemotePlayProps){
     const {getxHomeToken,getxCloudToken,getUserRefreshToken,authState,desktop,setupPresets,rememberSetup,forgetSetup}=useAuth()
     const {preferences,savePreferences,storageAvailable}=useStreamPreferences()
     const cloud=target.type==='cloud'
-    const [initial]=useState(()=>resolveWebSetup(target.type,preferences,setupPresets))
+    const savedTarget=findTargetSetup(preferences.targetSetups,target.type,target.id)
+    const targetLabel=cloud?'this game':'this Xbox'
+    const [initial]=useState(()=>resolveWebSetup(target.type,preferences,setupPresets,target.id))
     const mode=cloud?'Cloud Gaming':'Remote Play'
     const client=useTRPCClient()
     const lifecycle=useRef(new SessionLifecycle())
@@ -68,6 +79,8 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [startupFailure,setStartupFailure]=useState<StartFailureReason>('start-unconfirmed')
     const [defaultsUpdated,setDefaultsUpdated]=useState(false)
     const [setupMessage,setSetupMessage]=useState('')
+    const savingTarget=useRef(false)
+    const [targetPending,setTargetPending]=useState(false)
     const endAction=useRef<EndAction>({destination:'browse'})
     const [reconnectAfterStop,setReconnectAfterStop]=useState(false)
     const diagnosticStart=useRef(0)
@@ -89,9 +102,9 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [filters,setFilters]=useState(initial.filters)
     const presentation=webVideoPresentation(filters)
     const [profile,setProfile]=useState(initial.profile)
+    const customControllerDefaults=preferences.deadzone!==null||preferences.invertY!==null||preferences.swapSticks!==null||preferences.buttonMapping!==null
     const [preset,setPreset]=useState<string>(
-        setupPresets[target.type]!==null||preferences.deadzone!==null||preferences.invertY!==null||preferences.swapSticks!==null||preferences.buttonMapping!==null
-            ?'custom':preferences.preset
+        savedTarget||setupPresets[target.type]||customControllerDefaults?'custom':preferences.preset
     )
     const [advancedOpen,setAdvancedOpen]=useState(false)
     const [vibration,setVibration]=useState(initial.vibration)
@@ -221,19 +234,38 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         if(cap!==null)void end({destination:'setup',nextBitrate:cap})
     }
     const saveSetupDefaults=()=>{
-        savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
+        void savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
         setDefaultsUpdated(true)
     }
+    const currentSetup=():WebSetupPreferences=>({resolution,bitrate,profile,vibration,touch,keyboard,multipleControllers,consolePaired,volume,showStats,filters})
     const rememberCurrentSetup=()=>{
-        rememberSetup(target.type,{resolution,bitrate,profile,vibration,touch,keyboard,multipleControllers,consolePaired,volume,showStats,filters})
+        rememberSetup(target.type,currentSetup())
         setSetupMessage('Setup remembered for this sign-in only.')
     }
-    const restoreDeviceDefaults=()=>{
-        const next=deviceWebSetup(target.type,preferences)
+    const applySetup=(next:WebSetupPreferences,custom:boolean)=>{
         setResolution(next.resolution);setBitrate(next.bitrate);setConsolePaired(next.consolePaired);setMultipleControllers(next.multipleControllers)
         setVolume(next.volume);setShowStats(next.showStats);setFilters(next.filters);setProfile(next.profile);setVibration(next.vibration);setTouch(next.touch);setKeyboard(next.keyboard)
-        setPreset(preferences.deadzone!==null||preferences.invertY!==null||preferences.swapSticks!==null||preferences.buttonMapping!==null?'custom':preferences.preset)
-        setMuted(preferences.muted);setAdvancedOpen(false);setDefaultsUpdated(false);forgetSetup(target.type);setSetupMessage('Device defaults restored for this mode.')
+        setPreset(custom||customControllerDefaults?'custom':preferences.preset)
+        setMuted(preferences.muted);setAdvancedOpen(false);setDefaultsUpdated(false)
+    }
+    const restoreDeviceDefaults=()=>{
+        applySetup(deviceWebSetup(target.type,preferences),false)
+        forgetSetup(target.type)
+        setSetupMessage('Device defaults applied to this session.')
+    }
+    const saveTargetSetup=async(remove=false)=>{
+        if(savingTarget.current)return
+        savingTarget.current=true
+        setTargetPending(true)
+        setSetupMessage('')
+        const updated={...preferences,targetSetups:updateTargetSetup(preferences.targetSetups,target.type,target.id,remove?null:currentSetup())}
+        if(remove)applySetup(resolveWebSetup(target.type,updated,setupPresets,target.id),Boolean(setupPresets[target.type]))
+        const saved=await savePreferences(updated)
+        savingTarget.current=false
+        if(!mounted.current)return
+        setTargetPending(false)
+        const success=remove?'Saved setup cleared for '+targetLabel+'.':'Setup saved for '+targetLabel+'.'
+        setSetupMessage(saved?success:'This change applies until the window closes. Local storage is unavailable.')
     }
     const button='v3-button v3-button-secondary'
     const diagnostics={samples,type:target.type,status,reason:failureReason,previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice}
@@ -251,6 +283,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                         <VideoAppearance value={filters} onChange={setFilters}/>
                         <PictureInPictureControl surface={()=>playerSurface.current}/>
                         <ScreenWakeControl/>
+                        <button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup()}>Save setup for {targetLabel}</button>
                         <button type="button" className={button} onClick={rememberCurrentSetup}>Remember current setup for this sign-in</button>
                         {setupMessage&&<p role="status">{setupMessage}</p>}
                     </>,
@@ -360,13 +393,18 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             {!inputOptions.consoleController&&<ControllerCalibration deadzone={profile.v3_deadzone} onApply={value=>{setProfile(previous=>({...previous,v3_deadzone:value}));setPreset('custom')}}/>}
             <div className="v3-actions">
                 <button type="button" className="v3-button v3-button-primary" onClick={start}><Play size={17} aria-hidden="true"/> Start {mode}</button>
-                <button type="button" className={button} onClick={saveSetupDefaults}>Save stream defaults</button>
+                <button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup()}>Save setup for {targetLabel}</button>
+                {savedTarget&&<button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup(true)}>Clear saved setup</button>}
             </div>
-            <div className="v3-actions">
-                <button type="button" className={button} onClick={rememberCurrentSetup}>Remember setup for this sign-in</button>
-                <button type="button" className={button} onClick={restoreDeviceDefaults}>Restore device defaults</button>
-            </div>
-            <p className="v3-muted">Remembered setups override device defaults for this mode until sign-out, account switch or reload. Microphone and mute are not saved here.</p>
+            <details className="v3-setup-options">
+                <summary>More setup options</summary>
+                <p className="v3-muted">A saved console or game setup takes priority over sign-in and device defaults. Microphone and mute follow the usual session and device settings.</p>
+                <div className="v3-actions">
+                    <button type="button" className={button} disabled={targetPending} onClick={saveSetupDefaults}>Save stream defaults</button>
+                    <button type="button" className={button} onClick={rememberCurrentSetup}>Remember setup for this sign-in</button>
+                    <button type="button" className={button} disabled={targetPending} onClick={restoreDeviceDefaults}>Restore device defaults</button>
+                </div>
+            </details>
             {setupMessage&&<p role="status">{setupMessage}</p>}
             {defaultsUpdated&&<p className="v3-muted" role="status">{storageAvailable?'Defaults updated for '+mode+'.':'Defaults updated for this window. Storage is unavailable.'}</p>}
         </div>}

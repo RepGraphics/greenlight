@@ -5,6 +5,7 @@ import {validateButtonMapping} from '../../player/src/client/lib/input/mapping'
 import type {WebControllerPreset} from '../renderer/utils/controlleroptions'
 import type {WebTouchMode} from '../renderer/utils/sessionoptions'
 import {webRecordingPreferences, webReplayDurations} from './recordingpreferences'
+import {normalizeTargetSetups,type SavedTargetSetup} from './websetup'
 
 export const preferencesKey = 'greenlight.v3.stream-preferences'
 export const streamLanguages = [
@@ -40,6 +41,7 @@ export interface StreamPreferences {
     captureAudio: boolean
     libraryLayout: 'grid' | 'list'
     showUnavailable: boolean
+    targetSetups: SavedTargetSetup[]
 }
 
 export const defaultStreamPreferences: StreamPreferences = {
@@ -49,7 +51,7 @@ export const defaultStreamPreferences: StreamPreferences = {
     volume: 1, muted: false, videoFilters: validateVideoFilters(null),
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
     clipSeconds: 60, clipBitrate: 3000000, replaySeconds: 30, captureAudio: true,
-    libraryLayout: 'grid', showUnavailable: false,
+    libraryLayout: 'grid', showUnavailable: false, targetSetups: [],
 }
 
 export function normalizeStreamPreferences(input: unknown): StreamPreferences {
@@ -85,6 +87,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         captureAudio: value.captureAudio !== false,
         libraryLayout: value.libraryLayout === 'list' ? 'list' : 'grid',
         showUnavailable: value.showUnavailable === true,
+        targetSetups: normalizeTargetSetups(value.targetSetups),
     }
 }
 
@@ -97,6 +100,11 @@ export function preferredControllerProfile(preferences: StreamPreferences) {
         v3_swap_sticks: preferences.swapSticks ?? preset.v3_swap_sticks,
         v3_button_mapping: preferences.buttonMapping ?? preset.v3_button_mapping,
     }
+}
+
+export function portableStreamPreferences(preferences: StreamPreferences) {
+    const {targetSetups, ...portable} = preferences
+    return portable
 }
 
 export function preferredStreamQuality(preferences: StreamPreferences, target: 'cloud' | 'home') {

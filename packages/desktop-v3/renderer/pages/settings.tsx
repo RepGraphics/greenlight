@@ -9,7 +9,7 @@ import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {parseWebDeadzone, parseWebVolume, webControllerPresets, type WebControllerPreset} from '../utils/controlleroptions'
 import {
-    defaultStreamPreferences, normalizeStreamPreferences, preferredControllerProfile,
+    defaultStreamPreferences, normalizeStreamPreferences, portableStreamPreferences, preferredControllerProfile,
     streamLanguages, type StreamPreferences,
 } from '../../shared/streampreferences'
 import {selectWebVideoPreset, updateWebVideoFilter, webVideoPresets, webVideoSliders} from '../utils/videoappearance'
@@ -63,7 +63,7 @@ export default function SettingsPage() {
     const update = (changes: Partial<StreamPreferences>) => savePreferences({...preferences, ...changes})
 
     const exportBackup = () => {
-        const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences}, null, 2)], {type: 'application/json'})
+        const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences: portableStreamPreferences(preferences)}, null, 2)], {type: 'application/json'})
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
@@ -79,9 +79,10 @@ export default function SettingsPage() {
             if (data?.format !== backupFormat || data.version !== 1 || !data.preferences
                 || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) throw Error('Invalid backup')
             if (!window.confirm('Replace your current Greenlight preferences with this backup?')) return
-            savePreferences(normalizeStreamPreferences(data.preferences))
-            setBackupError(false)
-            setBackupStatus('Settings imported.')
+            const imported = normalizeStreamPreferences(data.preferences)
+            const saved = await savePreferences({...imported, targetSetups: preferences.targetSetups})
+            setBackupError(!saved)
+            setBackupStatus(saved ? 'Settings imported.' : 'Imported settings apply until this window closes. Local storage is unavailable.')
         } catch {
             setBackupError(true)
             setBackupStatus('Couldn’t read this file as a Greenlight V3 settings backup.')
@@ -228,7 +229,7 @@ export default function SettingsPage() {
         </Section>}
         {category === 'device' && <DeviceCompatibility/>}
         {category === 'backup' && <Section title="Local preferences">
-            <Row title="Export settings" description="Download a JSON file containing your preferences.">
+            <Row title="Export settings" description="Download a JSON backup of your device defaults.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={exportBackup}>Export settings</button>
             </Row>
             <Row id="preferences-import" title="Import settings" description="Load a Greenlight V3 preferences backup from this device.">
@@ -238,10 +239,10 @@ export default function SettingsPage() {
                     if (file) void importBackup(file)
                 }}/>
             </Row>
-            <Row title="Restore defaults" description="Reset all V3 preferences on this device.">
+            <Row title="Restore defaults" description="Reset device-wide V3 preferences.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => {
-                    if (window.confirm('Restore all Greenlight V3 settings to their defaults?')) {
-                        savePreferences(defaultStreamPreferences)
+                    if (window.confirm('Restore the Greenlight V3 device defaults?')) {
+                        void savePreferences({...defaultStreamPreferences, targetSetups: preferences.targetSetups})
                         setBackupError(false)
                         setBackupStatus('Defaults restored.')
                     }

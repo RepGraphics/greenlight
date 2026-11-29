@@ -6,6 +6,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Added
 
+- Saved stream setup for individual consoles and cloud games in the separate V3 clients, including quality, controller options and playback preferences.
+
 - An Xbox profile and paginated achievements in the separate V3 Electron and web clients. Open the profile from the sidebar account tile and browse games, Gamerscore and unlocked or locked achievements.
 
 - A local Captures library in the separate V3 Electron and web clients. Save screenshots, clips, replays and trims from the player, then preview, rename, download or delete them in Captures.

@@ -9,6 +9,7 @@ This separate V3 frontend supports Xbox Remote Play and Cloud Gaming through the
 - Xbox profile, Gamerscore, paginated achievement history, friends and presence. Open the profile using the sidebar account tile.
 - Controller dashboard navigation and local streaming defaults.
 - 720p/1080p resolution preferences and requested bitrate caps.
+- Save a stream setup for a specific Xbox or cloud game. It applies before the sign-in preset and device defaults and is stored on this device. To revert, choose Clear saved setup on that stream's setup screen. Device-default settings backups omit saved console and game setups.
 - Physical and on-screen controllers, keyboard controller emulation, experimental direct touchscreen input and multiple-controller support, plus Remote Play console-paired mode.
 - Physical controller presets, stick deadzone, Y-axis inversion, stick swapping and optional vibration.
 - Audio mute and volume, Xbox guide, toggleable streaming statistics, video refresh requests and acknowledged session termination.

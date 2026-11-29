@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {emptyWebSetupPresets,snapshotWebSetup,rememberWebSetup,forgetWebSetup} from '../../../desktop-v3/renderer/utils/websetuppresets'
+import {findTargetSetup,normalizeTargetSetups,updateTargetSetup} from '../../../desktop-v3/shared/websetup'
 
 test('default setup remains compatible with existing streaming defaults',()=>{
     const value=snapshotWebSetup('home',null)
@@ -43,7 +44,7 @@ test('saved mappings and filters are snapshots rather than mutable references',(
 })
 
 import {deviceWebSetup,resolveWebSetup} from '../../../desktop-v3/renderer/utils/websetuppresets'
-import {normalizeStreamPreferences} from '../../../desktop-v3/shared/streampreferences'
+import {normalizeStreamPreferences,portableStreamPreferences} from '../../../desktop-v3/shared/streampreferences'
 test('remembered setups override only the chosen mode while preserving device defaults as fallback',()=>{
     const preferences=normalizeStreamPreferences({resolution:720,bitrate:4096,remoteResolution:1080,remoteBitrate:8192,touch:'direct',keyboard:true,consolePaired:true,preset:'southpaw',muted:true})
     const empty=emptyWebSetupPresets()
@@ -58,4 +59,46 @@ test('remembered setups override only the chosen mode while preserving device de
     assert.equal(resolveWebSetup('home',preferences,saved).bitrate,1024)
     assert.equal(resolveWebSetup('cloud',preferences,saved).bitrate,4096)
     assert.equal(resolveWebSetup('home',preferences,forgetWebSetup(saved,'home')).bitrate,8192)
+})
+
+test('saved setups survive a preference round-trip and outrank only the matching target',()=>{
+    const home=snapshotWebSetup('home',{resolution:720,bitrate:4096,consolePaired:true,volume:.5})
+    let targetSetups=updateTargetSetup([],'home','same-id',home)
+    targetSetups=updateTargetSetup(targetSetups,'cloud','same-id',snapshotWebSetup('cloud',{bitrate:8192,touch:'controller'}))
+    const preferences=normalizeStreamPreferences(JSON.parse(JSON.stringify({bitrate:1024,targetSetups})))
+    const remembered=rememberWebSetup(emptyWebSetupPresets(),'home',{bitrate:2048})
+    assert.equal(resolveWebSetup('home',preferences,remembered,'same-id').consolePaired,true)
+    assert.equal(resolveWebSetup('home',preferences,remembered,'same-id').volume,.5)
+    assert.equal(resolveWebSetup('home',preferences,remembered,'other-id').bitrate,2048)
+    assert.equal(resolveWebSetup('cloud',preferences,remembered,'same-id').bitrate,8192)
+    assert.equal(resolveWebSetup('cloud',preferences,remembered,'other-id').bitrate,1024)
+    const cleared={...preferences,targetSetups:updateTargetSetup(preferences.targetSetups,'home','same-id',null)}
+    assert.equal(resolveWebSetup('home',cleared,remembered,'same-id').bitrate,2048)
+    assert.equal(resolveWebSetup('cloud',cleared,remembered,'same-id').bitrate,8192)
+    assert.equal(JSON.stringify(portableStreamPreferences(preferences)).includes('same-id'),false)
+})
+
+test('target setups are validated, de-duplicated and capped at the newest 100 saves',()=>{
+    const setup=snapshotWebSetup('home',{bitrate:1024})
+    let entries=normalizeTargetSetups([
+        {type:'home',id:'',setup},
+        {type:'missing',id:'valid',setup},
+        {type:'home',id:'x'.repeat(161),setup},
+        {type:'cloud',id:'alpha',setup:{...setup,consolePaired:true,muted:true,mic:true,token:'private-token'}},
+        {type:'cloud',id:'alpha',setup:{...setup,bitrate:2048}},
+    ])
+    assert.equal(entries.length,1)
+    assert.equal(entries[0].setup.consolePaired,false)
+    assert.equal(entries[0].setup.bitrate,1024)
+    assert.equal(JSON.stringify(entries).includes('private-token'),false)
+    assert.equal('muted' in entries[0].setup,false)
+
+    for(let i=0;i<100;i++)entries=updateTargetSetup(entries,'home',String(i),setup)
+    assert.equal(entries.length,100)
+    assert.equal(entries[0].id,'99')
+    assert.equal(findTargetSetup(entries,'cloud','alpha'),undefined)
+    entries=updateTargetSetup(entries,'home','30',{...setup,bitrate:2048})
+    assert.equal(entries.length,100)
+    assert.equal(entries[0].id,'30')
+    assert.equal(entries[0].setup.bitrate,2048)
 })
