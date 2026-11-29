@@ -1,6 +1,35 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {defaultStreamPreferences,normalizeStreamPreferences,preferredControllerProfile,preferredStreamQuality} from '../../../desktop-v3/shared/streampreferences'
+import {defaultStreamPreferences,normalizeStreamPreferences,portableStreamPreferences,preferredControllerProfile,preferredStreamQuality} from '../../../desktop-v3/shared/streampreferences'
+import {upscaledSize} from '../../../desktop-v3/shared/upscaling'
+
+test('console appearance is keyed by account and device and excluded from portable settings', () => {
+    const image = 'data:image/webp;base64,UklGRg=='
+    const preferences = normalizeStreamPreferences({consoleAppearances: [
+        {account:'100',id:'console-1',name:' Living room ',icon:'screen',image},
+        {account:'100',id:'console-1',name:'Duplicate',icon:'controller'},
+        {account:'200',id:'console-1',name:'Second account',icon:'invalid',image:'https://example.test/image'},
+        {account:'invalid',id:'console-2',name:'Invalid'},
+    ],profileAppearances:[{account:'100',image}]})
+    assert.deepEqual(preferences.consoleAppearances,[
+        {account:'100',id:'console-1',name:'Living room',icon:'screen',image},
+        {account:'200',id:'console-1',name:'Second account',icon:'console',image:undefined},
+    ])
+    assert.equal(preferences.profileAppearances.length,1)
+    assert.equal('consoleAppearances' in portableStreamPreferences(preferences),false)
+    assert.equal('profileAppearances' in portableStreamPreferences(preferences),false)
+})
+
+test('video output scales decoded dimensions without changing the requested stream', () => {
+    const preferences = normalizeStreamPreferences({resolution:1080,videoUpscale:'4k'})
+    assert.equal(preferences.videoUpscale,'4k')
+    assert.equal(preferredStreamQuality(preferences,'cloud').resolution,1080)
+    assert.deepEqual(upscaledSize(1920,1080,'4k',8192,8192),{width:3840,height:2160})
+    assert.deepEqual(upscaledSize(2560,1440,'4k',8192,8192),{width:3840,height:2160})
+    assert.deepEqual(upscaledSize(2560,1440,'4k',2560,2160),null)
+    assert.deepEqual(upscaledSize(1600,1200,'1440p',8192,8192),{width:1920,height:1440})
+    assert.equal(upscaledSize(3840,2160,'1440p',8192,8192),null)
+})
 
 test('stream preferences preserve valid settings and default missing, invalid or unrelated fields',()=>{
     assert.deepEqual(normalizeStreamPreferences(null),defaultStreamPreferences)

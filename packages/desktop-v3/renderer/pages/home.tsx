@@ -10,7 +10,7 @@ import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {useTRPCClient} from '../utils/trpc'
 import {AuthAttempt} from '../contexts/authattempt'
-import {normalizeCloudTitles,catalogBatches,hydrateCloudTitles,filterCloudTitles,preserveCloudMetadata,type CloudTitle} from '../utils/cloudlibrary'
+import {normalizeCloudTitles,catalogBatches,hydrateCloudTitles,filterCloudTitles,preserveCloudMetadata,type CloudSort,type CloudTitle} from '../utils/cloudlibrary'
 
 import {libraryView,type LibraryView} from '../utils/librarycollections'
 
@@ -34,7 +34,8 @@ export default function HomePage(){
     const [search,setSearch]=useState('')
     const [entitledOnly,setEntitledOnly]=useState(!preferences.showUnavailable)
     const [genre,setGenre]=useState('')
-    const [sort,setSort]=useState<'az'|'za'>('az')
+    const [publisher,setPublisher]=useState('')
+    const [sort,setSort]=useState<CloudSort>('az')
     const [page,setPage]=useState(0)
     const [view,setView]=useState<LibraryView>('all')
     const [detailsId,setDetailsId]=useState<string|null>(null)
@@ -80,20 +81,22 @@ export default function HomePage(){
         }
     }
     useEffect(()=>{
-        setTitles([]);setFailed(false);setMetadataFailed(false);setPage(0);setGenre('');setDetailsId(null);setSelected(null)
+        setTitles([]);setFailed(false);setMetadataFailed(false);setPage(0);setGenre('');setPublisher('');setDetailsId(null);setSelected(null)
         if(isAuthenticated&&token)void load()
         else {setLoading(false);setRefreshing(false)}
         return()=>attempts.current.cancel()
     },[client,isAuthenticated,token,market,language])
     const genres=[...new Set(titles.flatMap(title=>title.genres??[]))].sort((a,b)=>a.localeCompare(b))
     const activeGenre=genres.includes(genre)?genre:''
-    const visible=libraryView(filterCloudTitles(titles,search,entitledOnly,sort,activeGenre),libraryCollections,view)
+    const publishers=[...new Set(titles.map(title=>title.publisher).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
+    const activePublisher=publishers.includes(publisher)?publisher:''
+    const visible=libraryView(filterCloudTitles(titles,search,entitledOnly,sort,activeGenre,activePublisher,libraryCollections.recent),libraryCollections,view)
     const pageSize=24
     const lastPage=Math.max(0,Math.ceil(visible.length/pageSize)-1)
     const currentPage=Math.min(page,lastPage)
     const details=titles.find(title=>title.id===detailsId)
     const listLayout=preferences.libraryLayout==='list'
-    const featured=view==='all'&&!search.trim()&&!activeGenre&&currentPage===0
+    const featured=view==='all'&&!search.trim()&&!activeGenre&&!activePublisher&&currentPage===0
         ? libraryView(titles,libraryCollections,'recent').find(title=>title.entitled&&title.hero)
             ??titles.find(title=>title.entitled&&title.hero)
         : undefined
@@ -109,7 +112,7 @@ export default function HomePage(){
         results.current?.scrollIntoView({block:'start'})
     }
     const refresh=<button type="button" className="v3-button v3-button-secondary" disabled={refreshing||loading} onClick={()=>void load(true)}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>
-    const filtered=Boolean(search.trim()||activeGenre)
+    const filtered=Boolean(search.trim()||activeGenre||activePublisher)
     const emptyHeading=filtered?'No matching games':view==='favorites'?'No favourites yet':view==='recent'?'No recently opened games':'No games available'
     const emptyDescription=filtered?'Change your search or clear the filters.':view==='favorites'?'Select the star on a game to add it here.':view==='recent'?'Games appear here after you open their stream setup.':'Try changing the availability filter.'
     if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'cloud',entitled:selected.entitled}} onExit={()=>setSelected(null)}/>
@@ -157,8 +160,12 @@ export default function HomePage(){
                         <option value="">All genres</option>
                         {genres.map(name=><option key={name} value={name}>{name}</option>)}
                     </select>}
-                    {view!=='recent'&&<select className="v3-field" aria-label="Sort games" value={sort} onChange={event=>{setSort(event.target.value==='za'?'za':'az');setPage(0)}}>
-                        <option value="az">A–Z</option><option value="za">Z–A</option>
+                    {publishers.length>0&&<select className="v3-field v3-genre-filter" aria-label="Publisher" value={activePublisher} onChange={event=>{setPublisher(event.target.value);setPage(0)}}>
+                        <option value="">All publishers</option>
+                        {publishers.map(name=><option key={name} value={name}>{name}</option>)}
+                    </select>}
+                    {view!=='recent'&&<select className="v3-field" aria-label="Sort games" value={sort} onChange={event=>{setSort(event.target.value as CloudSort);setPage(0)}}>
+                        <option value="az">Title A–Z</option><option value="za">Title Z–A</option><option value="publisher">Publisher A–Z</option><option value="recent">Recently opened</option>
                     </select>}
                     <div className="v3-view-switch" role="group" aria-label="Library layout">
                         <button type="button" aria-label="Cover grid" title="Cover grid" aria-pressed={!listLayout} onClick={()=>savePreferences({...preferences,libraryLayout:'grid'})}><LayoutGrid size={17} aria-hidden="true"/></button>
@@ -169,7 +176,7 @@ export default function HomePage(){
             <div className="v3-library-summary" ref={results} tabIndex={-1} aria-label="Library results">
                 <p role="status">{loading?'Loading Xbox catalog…':failed&&!titles.length?'':visible.length+' '+(visible.length===1?'game':'games')+(refreshing?' · Updating catalog…':'')}</p>
                 <div className="v3-library-summary-actions">
-                    {filtered&&<button type="button" className="v3-text-button" onClick={()=>{setSearch('');setGenre('');setPage(0)}}>Clear search and genre</button>}
+                    {filtered&&<button type="button" className="v3-text-button" onClick={()=>{setSearch('');setGenre('');setPublisher('');setPage(0)}}>Clear search and filters</button>}
                     {view!=='all'&&(libraryCollections.favorites.length>0||libraryCollections.recent.length>0)&&<button type="button" className="v3-text-button" onClick={()=>{if(window.confirm('Clear your favourites and recently opened games?')){clearLibraryCollections();setPage(0)}}}>Clear collections</button>}
                 </div>
             </div>

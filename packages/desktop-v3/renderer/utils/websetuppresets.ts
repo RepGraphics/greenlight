@@ -17,11 +17,11 @@ export function deviceWebSetup(mode:WebSetupMode,preferences:StreamPreferences){
         profile:preferredControllerProfile(preferences),
         vibration:preferences.vibration,touch:preferences.touch,keyboard:preferences.keyboard,
         multipleControllers:preferences.multipleControllers,consolePaired:preferences.consolePaired,
-        volume:preferences.volume,showStats:preferences.showStats,filters:preferences.videoFilters,
+        volume:preferences.volume,showStats:preferences.showStats,filters:preferences.videoFilters,videoUpscale:preferences.videoUpscale,
     })
 }
 export function resolveWebSetup(mode:WebSetupMode,preferences:StreamPreferences,remembered:WebSetupPresets,id?:string){
     const saved=id?findTargetSetup(preferences.targetSetups,mode,id):undefined
     const setup=saved??remembered[mode]
-    return setup?snapshotWebSetup(mode,setup):deviceWebSetup(mode,preferences)
+    return setup?snapshotWebSetup(mode,{videoUpscale:preferences.videoUpscale,...setup}):deviceWebSetup(mode,preferences)
 }

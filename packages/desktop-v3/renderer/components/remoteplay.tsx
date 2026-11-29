@@ -16,6 +16,8 @@ import ControllerCalibration from './controllercalibration'
 import PictureInPictureControl from './pictureinpicturecontrol'
 import VideoAppearance from './videoappearance'
 import {webVideoPresentation} from '../utils/videoappearance'
+import {useStreamUpscaling} from '../utils/streamupscaling'
+import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
 import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {deviceWebSetup,resolveWebSetup} from '../utils/websetuppresets'
@@ -100,6 +102,8 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
     const [volume,setVolume]=useState(initial.volume)
     const [showStats,setShowStats]=useState(initial.showStats)
     const [filters,setFilters]=useState(initial.filters)
+    const [videoUpscale,setVideoUpscale]=useState(initial.videoUpscale??preferences.videoUpscale)
+    const upscaleStatus=useStreamUpscaling(playerSurface,videoUpscale,phase==='playing'&&status==='Connected'&&videoReady)
     const presentation=webVideoPresentation(filters)
     const [profile,setProfile]=useState(initial.profile)
     const customControllerDefaults=preferences.deadzone!==null||preferences.invertY!==null||preferences.swapSticks!==null||preferences.buttonMapping!==null
@@ -237,14 +241,14 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         void savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
         setDefaultsUpdated(true)
     }
-    const currentSetup=():WebSetupPreferences=>({resolution,bitrate,profile,vibration,touch,keyboard,multipleControllers,consolePaired,volume,showStats,filters})
+    const currentSetup=():WebSetupPreferences=>({resolution,bitrate,profile,vibration,touch,keyboard,multipleControllers,consolePaired,volume,showStats,filters,videoUpscale})
     const rememberCurrentSetup=()=>{
         rememberSetup(target.type,currentSetup())
         setSetupMessage('Setup remembered for this sign-in only.')
     }
     const applySetup=(next:WebSetupPreferences,custom:boolean)=>{
         setResolution(next.resolution);setBitrate(next.bitrate);setConsolePaired(next.consolePaired);setMultipleControllers(next.multipleControllers)
-        setVolume(next.volume);setShowStats(next.showStats);setFilters(next.filters);setProfile(next.profile);setVibration(next.vibration);setTouch(next.touch);setKeyboard(next.keyboard)
+        setVolume(next.volume);setShowStats(next.showStats);setFilters(next.filters);setVideoUpscale(next.videoUpscale??preferences.videoUpscale);setProfile(next.profile);setVibration(next.vibration);setTouch(next.touch);setKeyboard(next.keyboard)
         setPreset(custom||customControllerDefaults?'custom':preferences.preset)
         setMuted(preferences.muted);setAdvancedOpen(false);setDefaultsUpdated(false)
     }
@@ -281,6 +285,10 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
                     Playback:<>
                         <VideoAppearance value={filters} onChange={setFilters}/>
+                        <label className="v3-setting">GPU upscaling <select className="v3-field" value={videoUpscale} onChange={event=>setVideoUpscale(normalizeVideoUpscale(event.target.value))}>
+                            {videoUpscaleModes.map(mode=><option key={mode} value={mode}>{videoUpscaleLabels[mode]}</option>)}
+                        </select></label>
+                        {upscaleStatus&&<p role="status" className="v3-muted">{upscaleStatus}</p>}
                         <PictureInPictureControl surface={()=>playerSurface.current}/>
                         <ScreenWakeControl/>
                         <button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup()}>Save setup for {targetLabel}</button>
@@ -374,6 +382,9 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
             <div className="v3-settings-grid">
                 <label className="v3-setting">Resolution <select className="v3-field" value={resolution} onChange={event=>setResolution(event.target.value==='720'?720:1080)}><option value="720">720p</option><option value="1080">1080p</option></select></label>
                 <label className="v3-setting">Requested bitrate <select className="v3-field" value={bitrate} onChange={event=>{const value=parseSessionBitrate(event.target.value);if(value!==null)setBitrate(value)}}>{sessionBitrates.map(cap=><option key={cap} value={cap}>{sessionBitrateLabel(cap,'Automatic')}</option>)}</select></label>
+                <label className="v3-setting">GPU upscaling <select className="v3-field" value={videoUpscale} onChange={event=>setVideoUpscale(normalizeVideoUpscale(event.target.value))}>
+                    {videoUpscaleModes.map(mode=><option key={mode} value={mode}>{videoUpscaleLabels[mode]}</option>)}
+                </select></label>
             </div>
             {!cloud&&<label className="flex items-center gap-2"><input type="checkbox" checked={consolePaired} onChange={event=>{setConsolePaired(event.target.checked);if(event.target.checked)setAdvancedOpen(false)}}/> Controller connected directly to Xbox</label>}
             {!inputOptions.consoleController&&<label className="flex items-center gap-2"><input type="checkbox" checked={multipleControllers} onChange={event=>setMultipleControllers(event.target.checked)}/> Multiple local controllers (experimental)</label>}
@@ -389,7 +400,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                 {advancedOpen&&<ControllerBindings mapping={profile.v3_button_mapping} onChange={mapping=>{setProfile(previous=>({...previous,v3_button_mapping:mapping}));setPreset('custom')}}/>}
                 <p className="w-full text-sm text-white/60">These options apply to local physical controllers for this session. Vibration requires compatible browser and hardware support.</p>
             </div></details>}
-            <p className="v3-muted">Xbox and your connection determine the actual stream quality.</p>
+            <p className="v3-muted">Xbox and your connection determine the incoming picture. GPU upscaling applies to playback on this screen.</p>
             {!inputOptions.consoleController&&<ControllerCalibration deadzone={profile.v3_deadzone} onApply={value=>{setProfile(previous=>({...previous,v3_deadzone:value}));setPreset('custom')}}/>}
             <div className="v3-actions">
                 <button type="button" className="v3-button v3-button-primary" onClick={start}><Play size={17} aria-hidden="true"/> Start {mode}</button>

@@ -6,6 +6,8 @@ import type {WebControllerPreset} from '../renderer/utils/controlleroptions'
 import type {WebTouchMode} from '../renderer/utils/sessionoptions'
 import {webRecordingPreferences, webReplayDurations} from './recordingpreferences'
 import {normalizeTargetSetups,type SavedTargetSetup} from './websetup'
+import {normalizeConsoleAppearances,normalizeProfileAppearances,type ConsoleAppearance,type ProfileAppearance} from './dashboardappearance'
+import {normalizeVideoUpscale,type VideoUpscale} from './upscaling'
 
 export const preferencesKey = 'greenlight.v3.stream-preferences'
 export const streamLanguages = [
@@ -30,6 +32,7 @@ export interface StreamPreferences {
     volume: number
     muted: boolean
     videoFilters: VideoFilters
+    videoUpscale: VideoUpscale
     consolePaired: boolean
     touch: WebTouchMode
     invertY: boolean | null
@@ -42,16 +45,18 @@ export interface StreamPreferences {
     libraryLayout: 'grid' | 'list'
     showUnavailable: boolean
     targetSetups: SavedTargetSetup[]
+    consoleAppearances: ConsoleAppearance[]
+    profileAppearances: ProfileAppearance[]
 }
 
 export const defaultStreamPreferences: StreamPreferences = {
     resolution: 1080, bitrate: 0, showStats: true, recordSessionHistory: false, multipleControllers: true,
     keyboard: false, vibration: true, preset: 'standard', deadzone: null,
     remoteResolution: null, remoteBitrate: null, gameLanguage: '',
-    volume: 1, muted: false, videoFilters: validateVideoFilters(null),
+    volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
     clipSeconds: 60, clipBitrate: 3000000, replaySeconds: 30, captureAudio: true,
-    libraryLayout: 'grid', showUnavailable: false, targetSetups: [],
+    libraryLayout: 'grid', showUnavailable: false, targetSetups: [], consoleAppearances: [], profileAppearances: [],
 }
 
 export function normalizeStreamPreferences(input: unknown): StreamPreferences {
@@ -75,6 +80,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         volume: typeof value.volume === 'number' && value.volume >= 0 && value.volume <= 1 ? value.volume : defaults.volume,
         muted: value.muted === true,
         videoFilters: validateVideoFilters(value.videoFilters),
+        videoUpscale: normalizeVideoUpscale(value.videoUpscale),
         consolePaired: value.consolePaired === true,
         touch: value.touch === 'controller' || value.touch === 'direct' ? value.touch : 'off',
         invertY: booleanOrNull(value.invertY),
@@ -88,6 +94,8 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         libraryLayout: value.libraryLayout === 'list' ? 'list' : 'grid',
         showUnavailable: value.showUnavailable === true,
         targetSetups: normalizeTargetSetups(value.targetSetups),
+        consoleAppearances: normalizeConsoleAppearances(value.consoleAppearances),
+        profileAppearances: normalizeProfileAppearances(value.profileAppearances),
     }
 }
 
@@ -103,7 +111,7 @@ export function preferredControllerProfile(preferences: StreamPreferences) {
 }
 
 export function portableStreamPreferences(preferences: StreamPreferences) {
-    const {targetSetups, ...portable} = preferences
+    const {targetSetups, consoleAppearances, profileAppearances, ...portable} = preferences
     return portable
 }
 

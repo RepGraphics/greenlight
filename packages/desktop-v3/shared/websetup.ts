@@ -2,12 +2,13 @@ import {snapshotProfile,type ControllerProfile} from '../../desktop/renderer/lib
 import {validSessionBitrate} from '../../desktop/renderer/lib/sessionquality'
 import {validateVideoFilters,type VideoFilters} from '../../desktop/renderer/lib/videofilters'
 import type {WebTouchMode} from '../renderer/utils/sessionoptions'
+import {normalizeVideoUpscale,type VideoUpscale} from './upscaling'
 
 export type WebSetupMode='home'|'cloud'
 export type WebSetupPreferences={
     resolution:720|1080;bitrate:number;profile:ControllerProfile;vibration:boolean;
     touch:WebTouchMode;keyboard:boolean;multipleControllers:boolean;consolePaired:boolean;
-    volume:number;showStats:boolean;filters:VideoFilters
+    volume:number;showStats:boolean;filters:VideoFilters;videoUpscale?:VideoUpscale
 }
 export type SavedTargetSetup={type:WebSetupMode;id:string;setup:WebSetupPreferences}
 const targetLimit=100
@@ -27,6 +28,7 @@ export function snapshotWebSetup(mode:WebSetupMode,input:unknown):WebSetupPrefer
         volume:typeof v.volume==='number'&&Number.isFinite(v.volume)?Math.min(1,Math.max(0,v.volume)):1,
         showStats:v.showStats!==false,
         filters:validateVideoFilters(v.filters),
+        ...(v.videoUpscale!==undefined?{videoUpscale:normalizeVideoUpscale(v.videoUpscale)}:{}),
     }
 }
 

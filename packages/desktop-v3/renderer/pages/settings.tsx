@@ -15,6 +15,7 @@ import {
 import {selectWebVideoPreset, updateWebVideoFilter, webVideoPresets, webVideoSliders} from '../utils/videoappearance'
 import {webRecordingBitrates, webRecordingDurations, webReplayDurations} from '../utils/webcapture'
 import type {WebTouchMode} from '../utils/sessionoptions'
+import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
 
 const categories = [
     {id: 'streaming', label: 'Streaming', Icon: Cloud},
@@ -80,7 +81,7 @@ export default function SettingsPage() {
                 || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) throw Error('Invalid backup')
             if (!window.confirm('Replace your current Greenlight preferences with this backup?')) return
             const imported = normalizeStreamPreferences(data.preferences)
-            const saved = await savePreferences({...imported, targetSetups: preferences.targetSetups})
+            const saved = await savePreferences({...imported, targetSetups: preferences.targetSetups, consoleAppearances: preferences.consoleAppearances, profileAppearances: preferences.profileAppearances})
             setBackupError(!saved)
             setBackupStatus(saved ? 'Settings imported.' : 'Imported settings apply until this window closes. Local storage is unavailable.')
         } catch {
@@ -150,6 +151,11 @@ export default function SettingsPage() {
                 <Toggle id="playback-mute" title="Start muted" checked={preferences.muted} onChange={muted => update({muted})}/>
             </Section>
             <Section title="Video appearance">
+                <Row id="video-upscale" title="GPU upscaling" description="Reconstructs the picture locally for up to 4K playback on a supported GPU.">
+                    <select id="video-upscale" className="v3-field" value={preferences.videoUpscale} onChange={event => update({videoUpscale: normalizeVideoUpscale(event.target.value)})}>
+                        {videoUpscaleModes.map(mode=><option key={mode} value={mode}>{videoUpscaleLabels[mode]}</option>)}
+                    </select>
+                </Row>
                 <Row id="video-preset" title="Video preset" description="Applies to the picture on screen. Saved captures use the original video.">
                     <select id="video-preset" className="v3-field" value={webVideoPresets.find(({id}) => {
                         const preset = selectWebVideoPreset(id)
@@ -242,7 +248,7 @@ export default function SettingsPage() {
             <Row title="Restore defaults" description="Reset device-wide V3 preferences.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => {
                     if (window.confirm('Restore the Greenlight V3 device defaults?')) {
-                        void savePreferences({...defaultStreamPreferences, targetSetups: preferences.targetSetups})
+                        void savePreferences({...defaultStreamPreferences, targetSetups: preferences.targetSetups, consoleAppearances: preferences.consoleAppearances, profileAppearances: preferences.profileAppearances})
                         setBackupError(false)
                         setBackupStatus('Defaults restored.')
                     }

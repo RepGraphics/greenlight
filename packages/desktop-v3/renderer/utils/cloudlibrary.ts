@@ -12,6 +12,7 @@ export interface CloudTitle {
     description?:string
     genres?:string[]
 }
+export type CloudSort = 'az' | 'za' | 'publisher' | 'recent'
 const textValue=(value:unknown,max:number)=>typeof value==='string'?value.trim().slice(0,max):''
 
 function gameImage(value: unknown, width: number) {
@@ -92,8 +93,15 @@ export function preserveCloudMetadata(titles: CloudTitle[], previous: CloudTitle
     })
 }
 
-export function filterCloudTitles(titles:CloudTitle[],search:string,entitledOnly:boolean,sort:'az'|'za',genre=''){
+export function filterCloudTitles(titles:CloudTitle[],search:string,entitledOnly:boolean,sort:CloudSort,genre='',publisher='',recent:readonly string[]=[]){
     const query=search.trim().toLocaleLowerCase()
-    return titles.filter(title=>(!entitledOnly||title.entitled)&&(!genre||title.genres?.includes(genre))&&[title.name,title.publisher].some(value=>value.toLocaleLowerCase().includes(query)))
-        .sort((a,b)=>(sort==='za'?-1:1)*a.name.localeCompare(b.name)||a.id.localeCompare(b.id))
+    const opened=new Map(recent.map((id,index)=>[id,index]))
+    return titles.filter(title=>(!entitledOnly||title.entitled)&&(!genre||title.genres?.includes(genre))
+        &&(!publisher||title.publisher===publisher)&&[title.name,title.publisher].some(value=>value.toLocaleLowerCase().includes(query)))
+        .sort((a,b)=>{
+            const byName=(sort==='za'?-1:1)*a.name.localeCompare(b.name)||a.id.localeCompare(b.id)
+            if(sort==='publisher')return Number(!a.publisher)-Number(!b.publisher)||a.publisher.localeCompare(b.publisher)||byName
+            if(sort==='recent')return (opened.get(a.id)??recent.length)-(opened.get(b.id)??recent.length)||byName
+            return byName
+        })
 }

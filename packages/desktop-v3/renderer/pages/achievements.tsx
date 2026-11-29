@@ -13,6 +13,9 @@ import {xboxStoreArtwork} from '../../shared/xboxart'
 type Account = ReturnType<typeof useXboxProfile>['credentials'] & {xuid: string}
 type Page<Item> = {items: Item[]; next?: string}
 type Filter = 'all' | 'unlocked' | 'locked'
+type GameSort = 'default' | 'name' | 'recent' | 'score' | 'completion'
+type ProgressFilter = 'all' | 'started' | 'complete'
+type DetailSort = 'default' | 'name' | 'points'
 
 function nextPage(page: Page<unknown>, _pages: Page<unknown>[], _param: string | undefined, previous: (string | undefined)[]) {
     return previous.includes(page.next) ? undefined : page.next
@@ -41,6 +44,8 @@ function LoadMore({pending, load}: {pending: boolean; load: () => void}) {
 function Games({account,search,onSearch}: {account: Account;search: string;onSearch: (value: string)=>void}) {
     const client = useTRPCClient()
     const {xuid, ...token} = account
+    const [sort, setSort] = useState<GameSort>('default')
+    const [progress, setProgress] = useState<ProgressFilter>('all')
     const query = useInfiniteQuery({
         queryKey: ['xbox-achievements', token.uhs, xuid],
         queryFn: ({pageParam, signal}) => client.achievements_get_games.query({xuid, token, continuationToken: pageParam}, {signal}),
@@ -55,7 +60,20 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
         retry: false,
     })
     const artByTitle = new Map(artwork.data?.map(item => [item.titleId, item.urls]))
-    const games = loadedItems(query.data?.pages, game => game.titleId).filter(game => game.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    const allGames = loadedItems(query.data?.pages, game => game.titleId)
+    const completion = (score?: number, total?: number) => total && total > 0 && score !== undefined ? Math.min(1,score/total) : -1
+    const games = allGames.filter(game => {
+        if (!game.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) return false
+        const ratio = completion(game.currentGamerscore,game.maxGamerscore)
+        return progress === 'all' || (progress === 'complete' ? ratio === 1 : ratio < 1 && (ratio > 0 || (game.earnedAchievements ?? 0) > 0))
+    })
+    if(sort!=='default')games.sort((a,b)=>{
+        const name=a.name.localeCompare(b.name)
+        if(sort==='recent')return (b.lastUnlock??0)-(a.lastUnlock??0)||name
+        if(sort==='score')return (b.currentGamerscore??-1)-(a.currentGamerscore??-1)||name
+        if(sort==='completion')return completion(b.currentGamerscore,b.maxGamerscore)-completion(a.currentGamerscore,a.maxGamerscore)||name
+        return name
+    })
     const refresh=()=>{void query.refetch();void artwork.refetch()}
 
     return <>
@@ -63,13 +81,22 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
             <h1>Achievements</h1>
             <Refresh pending={query.isFetching || artwork.isFetching} refresh={refresh}/>
         </header>
-        {(query.data || query.isFetching) && <label className="v3-search v3-section-spacing">
-            <Search size={17} aria-hidden="true"/>
-            <input className="v3-field" type="search" aria-label="Search loaded games" placeholder="Search loaded games" value={search} onChange={event => onSearch(event.target.value)} maxLength={100}/>
-        </label>}
+        {(query.data || query.isFetching) && <div className="v3-filters v3-browse-filters v3-section-spacing">
+            <label className="v3-search">
+                <Search size={17} aria-hidden="true"/>
+                <input className="v3-field" type="search" aria-label="Search loaded games" placeholder="Search loaded games" value={search} onChange={event => onSearch(event.target.value)} maxLength={100}/>
+            </label>
+            <select className="v3-field" aria-label="Filter achievement games" value={progress} onChange={event=>setProgress(event.target.value as ProgressFilter)}>
+                <option value="all">All progress</option><option value="started">In progress</option><option value="complete">Gamerscore complete</option>
+            </select>
+            <select className="v3-field" aria-label="Sort achievement games" value={sort} onChange={event=>setSort(event.target.value as GameSort)}>
+                <option value="default">Xbox order</option><option value="name">Title A–Z</option><option value="recent">Last unlock</option><option value="score">Gamerscore earned</option><option value="completion">Gamerscore completion</option>
+            </select>
+        </div>}
         {query.isPending && <p role="status">Loading Xbox achievements…</p>}
         {query.isError && <p className="v3-notice" role="alert">Couldn’t load Xbox achievements. Try again.</p>}
-        {query.isSuccess && games.length === 0 && <p className="v3-notice">{search.trim() ? 'No matching games on the loaded pages.' : 'No games with achievement history yet.'}</p>}
+        {query.isSuccess && allGames.length>0&&<p role="status" className="v3-browse-count">{games.length} of {allGames.length} loaded games</p>}
+        {query.isSuccess && games.length === 0 && <p className="v3-notice">{search.trim() || progress!=='all' ? 'No matching games on the loaded pages.' : 'No games with achievement history yet.'}</p>}
         <ul className="v3-achievement-grid">
             {games.map(game => {
                 const sources = [game.displayImage, ...(artByTitle.get(game.titleId) ?? [])]
@@ -99,6 +126,8 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
 function GameAchievements({account, title}: {account: Account; title: string}) {
     const client = useTRPCClient()
     const [filter, setFilter] = useState<Filter>('all')
+    const [search,setSearch] = useState('')
+    const [sort,setSort] = useState<DetailSort>('default')
     const {xuid, ...token} = account
     const query = useInfiniteQuery({
         queryKey: ['xbox-achievements', token.uhs, xuid, title],
@@ -108,7 +137,9 @@ function GameAchievements({account, title}: {account: Account; title: string}) {
         retry: false,
     })
     const items = loadedItems(query.data?.pages, item => item.id)
-    const visible = items.filter(item => filter === 'all' || item.unlocked === (filter === 'unlocked'))
+    const term=search.trim().toLocaleLowerCase()
+    const visible = items.filter(item => (filter === 'all' || item.unlocked === (filter === 'unlocked')) && item.name.toLocaleLowerCase().includes(term))
+    if(sort!=='default')visible.sort((a,b)=>(sort==='points'?(b.gamerscore??-1)-(a.gamerscore??-1):0)||a.name.localeCompare(b.name))
     const name = items.find(item => item.game)?.game
     const unlocked = items.filter(item => item.unlocked).length
 
@@ -125,9 +156,17 @@ function GameAchievements({account, title}: {account: Account; title: string}) {
                 {option.charAt(0).toUpperCase() + option.slice(1)}
             </button>)}
         </div>}
+        {items.length>0&&<div className="v3-filters v3-browse-filters v3-section-spacing">
+            <label className="v3-search"><Search size={17} aria-hidden="true"/>
+                <input className="v3-field" type="search" aria-label="Search achievements" placeholder="Search achievements" value={search} onChange={event=>setSearch(event.target.value)} maxLength={100}/>
+            </label>
+            <select className="v3-field" aria-label="Sort achievements" value={sort} onChange={event=>setSort(event.target.value as DetailSort)}>
+                <option value="default">Xbox order</option><option value="name">Name A–Z</option><option value="points">Gamerscore</option>
+            </select>
+        </div>}
         {query.isPending && <p role="status">Loading game achievements…</p>}
         {query.isError && <p className="v3-notice" role="alert">Couldn’t load this game’s achievements. Try again.</p>}
-        {query.isSuccess && visible.length === 0 && <p className="v3-notice">No {filter === 'all' ? '' : filter + ' '}achievements on the loaded pages.</p>}
+        {query.isSuccess && visible.length === 0 && <p className="v3-notice">No matching achievements on the loaded pages.</p>}
         <ul className="v3-achievement-grid">
             {visible.map(item => <li className="v3-achievement-tile v3-panel" key={item.id}>
                 <span className="v3-achievement-icon" aria-hidden="true">{item.unlocked ? <Trophy size={22}/> : <LockKeyhole size={22}/>}</span>

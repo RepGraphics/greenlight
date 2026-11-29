@@ -12,6 +12,10 @@ const game = z.object({
     currentGamerscore: score,
     maxGamerscore: score,
     displayImage: z.string().max(2048).nullish(),
+    lastUnlock: z.unknown().optional().transform(value => {
+        const timestamp = typeof value === 'string' ? Date.parse(value) : NaN
+        return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : undefined
+    }),
 })
 
 const titleArt = z.object({titleId, displayImage: z.unknown().optional(), images: z.unknown().optional()})
