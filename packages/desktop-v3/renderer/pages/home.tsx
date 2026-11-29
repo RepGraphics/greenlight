@@ -10,7 +10,7 @@ import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {useTRPCClient} from '../utils/trpc'
 import {AuthAttempt} from '../contexts/authattempt'
-import {normalizeCloudTitles,catalogBatches,hydrateCloudTitles,filterCloudTitles,type CloudTitle} from '../utils/cloudlibrary'
+import {normalizeCloudTitles,catalogBatches,hydrateCloudTitles,filterCloudTitles,preserveCloudMetadata,type CloudTitle} from '../utils/cloudlibrary'
 
 import {libraryView,type LibraryView} from '../utils/librarycollections'
 
@@ -30,8 +30,10 @@ export default function HomePage(){
     const [refreshing,setRefreshing]=useState(false)
     const [failed,setFailed]=useState(false)
     const [metadataFailed,setMetadataFailed]=useState(false)
+    const [artworkRevision,setArtworkRevision]=useState(0)
     const [search,setSearch]=useState('')
     const [entitledOnly,setEntitledOnly]=useState(!preferences.showUnavailable)
+    const [genre,setGenre]=useState('')
     const [sort,setSort]=useState<'az'|'za'>('az')
     const [page,setPage]=useState(0)
     const [view,setView]=useState<LibraryView>('all')
@@ -39,15 +41,22 @@ export default function HomePage(){
     const [selected,setSelected]=useState<CloudTitle|null>(null)
     const attempts=useRef(new AuthAttempt())
     const locked=useRef(false)
-    const load=async()=>{
+    const results=useRef<HTMLDivElement>(null)
+    const load=async(keepVisible=false)=>{
         if(locked.current||!isAuthenticated||!token)return
         locked.current=true
         const attempt=attempts.current.begin()
         const credentials={token,market,language}
-        setLoading(true);setRefreshing(true);setFailed(false);setMetadataFailed(false);setTitles([]);setPage(0)
+        const previous=keepVisible?titles:[]
+        setLoading(previous.length===0)
+        if(keepVisible)setArtworkRevision(revision=>revision+1)
+        setRefreshing(true)
+        setFailed(false)
+        setMetadataFailed(false)
         try{
             let items=normalizeCloudTitles(await client.gamepass_get_titles.query(credentials,{signal:attempt.signal}))
             if(!attempt.current())return
+            if(previous.length)items=preserveCloudMetadata(items,previous)
             setTitles(items)
             setLoading(false)
             // Resolve metadata sequentially in bounded batches. The title list
@@ -62,40 +71,51 @@ export default function HomePage(){
                 }catch{
                     if(!attempt.current())return
                     setMetadataFailed(true)
-                    break
                 }
             }
         }catch{
-            if(attempt.current()){setTitles([]);setFailed(true)}
+            if(attempt.current())setFailed(true)
         }finally{
             if(attempt.current()){locked.current=false;setLoading(false);setRefreshing(false)}
         }
     }
     useEffect(()=>{
-        setTitles([]);setFailed(false);setMetadataFailed(false);setPage(0)
+        setTitles([]);setFailed(false);setMetadataFailed(false);setPage(0);setGenre('');setDetailsId(null);setSelected(null)
         if(isAuthenticated&&token)void load()
         else {setLoading(false);setRefreshing(false)}
         return()=>{attempts.current.cancel();locked.current=false}
     },[client,isAuthenticated,token,market,language])
-    const visible=libraryView(filterCloudTitles(titles,search,entitledOnly,sort),libraryCollections,view)
+    const genres=[...new Set(titles.flatMap(title=>title.genres??[]))].sort((a,b)=>a.localeCompare(b))
+    const activeGenre=genres.includes(genre)?genre:''
+    const visible=libraryView(filterCloudTitles(titles,search,entitledOnly,sort,activeGenre),libraryCollections,view)
     const pageSize=24
     const lastPage=Math.max(0,Math.ceil(visible.length/pageSize)-1)
     const currentPage=Math.min(page,lastPage)
     const details=titles.find(title=>title.id===detailsId)
     const listLayout=preferences.libraryLayout==='list'
+    const featured=view==='all'&&!search.trim()&&!activeGenre&&currentPage===0
+        ? libraryView(titles,libraryCollections,'recent').find(title=>title.entitled&&title.hero)
+            ??titles.find(title=>title.entitled&&title.hero)
+        : undefined
     const openStream=(title:CloudTitle)=>{
         if(!token||!title.entitled)return
         rememberLibraryTitle(title.id)
         setDetailsId(null)
         setSelected(title)
     }
-    const refresh=<button type="button" className="v3-button v3-button-secondary" disabled={refreshing||loading} onClick={()=>void load()}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>
-    const emptyHeading=search.trim()?'No matching games':view==='favorites'?'No favourites yet':view==='recent'?'No recently opened games':'No games available'
-    const emptyDescription=search.trim()?'Try another game or publisher.':view==='favorites'?'Select the star on a game to add it here.':view==='recent'?'Games appear here after you open their stream setup.':'Try changing the availability filter.'
+    const changePage=(next:number)=>{
+        setPage(next)
+        results.current?.focus({preventScroll:true})
+        results.current?.scrollIntoView({block:'start'})
+    }
+    const refresh=<button type="button" className="v3-button v3-button-secondary" disabled={refreshing||loading} onClick={()=>void load(true)}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>
+    const filtered=Boolean(search.trim()||activeGenre)
+    const emptyHeading=filtered?'No matching games':view==='favorites'?'No favourites yet':view==='recent'?'No recently opened games':'No games available'
+    const emptyDescription=filtered?'Change your search or clear the filters.':view==='favorites'?'Select the star on a game to add it here.':view==='recent'?'Games appear here after you open their stream setup.':'Try changing the availability filter.'
     if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'cloud',entitled:selected.entitled}} onExit={()=>setSelected(null)}/>
     return <DashboardLayout>
         <Head><title>Cloud Gaming · Greenlight V3</title></Head>
-        <header className="v3-page-header">
+        <header className="v3-page-header v3-library-heading">
             <h1>Cloud Gaming</h1>
             {token&&refresh}
         </header>
@@ -104,6 +124,18 @@ export default function HomePage(){
             <p>Xbox didn’t provide Cloud Gaming access for this sign-in.</p>
             <Link href="/consoles/" className="v3-button v3-button-primary">Open My Consoles</Link>
         </section>:<>
+            {featured&&<section className="v3-library-feature" aria-label="Featured game">
+                <GameArt src={featured.hero} fallback={featured.cover} lazy={false} revision={artworkRevision}/>
+                <div className="v3-library-feature-body">
+                    {libraryCollections.recent.includes(featured.id)&&<p className="v3-library-feature-context">Recently opened</p>}
+                    <h2>{featured.name}</h2>
+                    {featured.genres?.[0]&&<p>{featured.genres[0]}</p>}
+                    <div className="v3-actions">
+                        <button type="button" className="v3-button v3-button-primary" onClick={()=>openStream(featured)}><Play size={17} aria-hidden="true"/> Open stream setup</button>
+                        <button type="button" className="v3-button v3-button-secondary" onClick={()=>setDetailsId(featured.id)}>Game details</button>
+                    </div>
+                </div>
+            </section>}
             <div className="v3-library-tools">
                 <div className="v3-collections" role="group" aria-label="Library collections">
                     {collections.map(({id,label,Icon})=><button type="button" key={id} aria-pressed={id===view} onClick={()=>{setView(id);setPage(0)}}><Icon size={17} aria-hidden="true"/>{label}</button>)}
@@ -116,6 +148,10 @@ export default function HomePage(){
                     <select className="v3-field" aria-label="Availability" value={entitledOnly?'available':'all'} onChange={event=>{setEntitledOnly(event.target.value==='available');setPage(0)}}>
                         <option value="available">Playable games</option><option value="all">All availability</option>
                     </select>
+                    {genres.length>0&&<select className="v3-field v3-genre-filter" aria-label="Genre" value={activeGenre} onChange={event=>{setGenre(event.target.value);setPage(0)}}>
+                        <option value="">All genres</option>
+                        {genres.map(name=><option key={name} value={name}>{name}</option>)}
+                    </select>}
                     {view!=='recent'&&<select className="v3-field" aria-label="Sort games" value={sort} onChange={event=>{setSort(event.target.value==='za'?'za':'az');setPage(0)}}>
                         <option value="az">A–Z</option><option value="za">Z–A</option>
                     </select>}
@@ -125,12 +161,15 @@ export default function HomePage(){
                     </div>
                 </div>
             </div>
-            <div className="v3-library-summary">
-                <p role="status">{loading?'Loading Xbox catalog…':failed?'':visible.length+' '+(visible.length===1?'game':'games')+(refreshing?' · Loading artwork…':'')}</p>
-                {view!=='all'&&(libraryCollections.favorites.length>0||libraryCollections.recent.length>0)&&<button type="button" className="v3-text-button" onClick={()=>{if(window.confirm('Clear your favourites and recently opened games?')){clearLibraryCollections();setPage(0)}}}>Clear collections</button>}
+            <div className="v3-library-summary" ref={results} tabIndex={-1} aria-label="Library results">
+                <p role="status">{loading?'Loading Xbox catalog…':failed&&!titles.length?'':visible.length+' '+(visible.length===1?'game':'games')+(refreshing?' · Updating catalog…':'')}</p>
+                <div className="v3-library-summary-actions">
+                    {filtered&&<button type="button" className="v3-text-button" onClick={()=>{setSearch('');setGenre('');setPage(0)}}>Clear search and genre</button>}
+                    {view!=='all'&&(libraryCollections.favorites.length>0||libraryCollections.recent.length>0)&&<button type="button" className="v3-text-button" onClick={()=>{if(window.confirm('Clear your favourites and recently opened games?')){clearLibraryCollections();setPage(0)}}}>Clear collections</button>}
+                </div>
             </div>
-            {failed&&<section className="v3-empty v3-panel" role="alert"><h2>Couldn’t load the Xbox catalog</h2><p>Check your connection and refresh to try again.</p></section>}
-            {metadataFailed&&<p role="status" className="v3-notice">Some titles are missing names or artwork. Refresh to try again.</p>}
+            {failed&&(titles.length?<p className="v3-notice" role="alert">Couldn’t refresh the Xbox catalog. You can still browse the last loaded games.</p>:<section className="v3-empty v3-panel" role="alert"><h2>Couldn’t load the Xbox catalog</h2><p>Check your connection and refresh to try again.</p></section>)}
+            {metadataFailed&&!refreshing&&<p role="status" className="v3-notice">Some titles are missing names or artwork. Refresh to try again.</p>}
             {!loading&&!refreshing&&!failed&&visible.length===0&&<section className="v3-empty v3-panel">
                 <h2>{emptyHeading}</h2><p>{emptyDescription}</p>
             </section>}
@@ -139,22 +178,24 @@ export default function HomePage(){
                 {visible.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(title=>{
                     const favorite=libraryCollections.favorites.includes(title.id)
                     return <article key={title.id} className="v3-game-card">
-                        <button type="button" className="v3-game-link" onClick={()=>setDetailsId(title.id)}>
-                            <GameArt src={title.cover??title.hero}/>
+                        <button type="button" className="v3-game-link" aria-label={title.name+' details'} onClick={()=>setDetailsId(title.id)}>
+                            <GameArt src={title.cover??title.hero} fallback={title.tile===title.cover?title.hero:title.tile??title.hero} revision={artworkRevision}/>
                             <span className="v3-game-card-body">
-                                    <strong title={title.name}>{title.name}</strong>
-                                <small>{title.entitled?title.publisher||'Cloud Gaming':'Cloud access unavailable'}</small>
+                                <strong title={title.name}>{title.name}</strong>
+                                {(!title.entitled||title.publisher||title.genres?.[0])&&<small>{title.entitled?title.publisher||title.genres?.[0]:'Cloud access unavailable'}</small>}
                             </span>
                         </button>
-                        <button type="button" className="v3-button v3-icon-button v3-favorite" aria-label={title.name+' favourite'} title={favorite?'Remove from favourites':'Add to favourites'} aria-pressed={favorite} onClick={()=>toggleLibraryFavorite(title.id)}><Star size={17} fill={favorite?'currentColor':'none'} aria-hidden="true"/></button>
-                        {title.entitled&&<button type="button" className="v3-button v3-icon-button v3-card-play" aria-label={'Play '+title.name} title={'Play '+title.name} onClick={()=>openStream(title)}><Play size={16} aria-hidden="true"/></button>}
+                        <div className="v3-game-card-actions">
+                            {title.entitled&&<button type="button" className="v3-button v3-card-play" aria-label={'Play '+title.name} onClick={()=>openStream(title)}><Play size={15} aria-hidden="true"/> Play</button>}
+                            <button type="button" className="v3-button v3-icon-button v3-favorite" aria-label={title.name+' favourite'} title={favorite?'Remove from favourites':'Add to favourites'} aria-pressed={favorite} onClick={()=>toggleLibraryFavorite(title.id)}><Star size={17} fill={favorite?'currentColor':'none'} aria-hidden="true"/></button>
+                        </div>
                     </article>
                 })}
             </section>
             {lastPage>0&&<nav aria-label="Game pages" className="v3-pagination">
-                <button type="button" className="v3-button v3-button-secondary" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}><ChevronLeft size={17} aria-hidden="true"/> Previous</button>
+                <button type="button" className="v3-button v3-button-secondary" disabled={currentPage===0} onClick={()=>changePage(currentPage-1)}><ChevronLeft size={17} aria-hidden="true"/> Previous</button>
                 <span>Page {currentPage+1} of {lastPage+1}</span>
-                <button type="button" className="v3-button v3-button-secondary" disabled={currentPage===lastPage} onClick={()=>setPage(currentPage+1)}>Next <ChevronRight size={17} aria-hidden="true"/></button>
+                <button type="button" className="v3-button v3-button-secondary" disabled={currentPage===lastPage} onClick={()=>changePage(currentPage+1)}>Next <ChevronRight size={17} aria-hidden="true"/></button>
             </nav>}
             {details&&<GameDetails title={details} favorite={libraryCollections.favorites.includes(details.id)} onClose={()=>setDetailsId(null)} onFavorite={()=>toggleLibraryFavorite(details.id)} onPlay={()=>openStream(details)}/>}
         </>}

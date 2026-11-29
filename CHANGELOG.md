@@ -6,6 +6,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Added
 
+- A refreshed V3 Cloud Gaming library with portrait covers, a featured game, genre filters and updated game details. The library keeps the current results visible during refresh and uses the device locale when Xbox omits the artwork market.
+
 - Saved stream setup for individual consoles and cloud games in the separate V3 clients, including quality, controller options and playback preferences.
 
 - An Xbox profile and paginated achievements in the separate V3 Electron and web clients. Open the profile from the sidebar account tile and browse games, Gamerscore and unlocked or locked achievements.

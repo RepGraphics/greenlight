@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizeCloudTitles,catalogBatches,hydrateCloudTitles,filterCloudTitles} from '../../../desktop-v3/renderer/utils/cloudlibrary'
+import {normalizeCloudTitles,catalogBatches,hydrateCloudTitles,filterCloudTitles,preserveCloudMetadata} from '../../../desktop-v3/renderer/utils/cloudlibrary'
 const row=(titleId:string,productId:string,hasEntitlement=false)=>({titleId,details:{productId,hasEntitlement}})
 test('cloud catalog distinguishes empty from malformed responses and drops duplicate identifiers',()=>{
     const titles=normalizeCloudTitles({data:{results:[row('one','A',true),row('one','B'),{titleId:'two',details:{isFreeInStore:true}},row('three','C'),null,{titleId:''}]}})
@@ -41,4 +41,31 @@ test('search and sorting respect entitlement and do not mutate the source',()=>{
     assert.deepEqual(filterCloudTitles(hydrated,' studio ',true,'az').map(title=>title.id),['b'])
     assert.deepEqual(filterCloudTitles(hydrated,'',false,'za').map(title=>title.id),['c','b','a'])
     assert.deepEqual(hydrated.map(title=>title.id),['b','a','c'])
+})
+
+test('uses Xbox portrait artwork and localized genres with case-insensitive catalog identifiers',()=>{
+    const titles=normalizeCloudTitles({data:{results:[row('forzahorizon5','9nnx1vvr3knq',true),row('halo','')]}})
+    const metadata={data:{Products:{
+        '9NNX1VVR3KNQ':{
+            ProductTitle:'Forza Horizon 5',
+            Image_Poster:{URL:'//store-images.s-microsoft.com/image/portrait'},
+            Image_Tile:{URL:'//store-images.s-microsoft.com/image/square'},
+            Image_TitledHero:{URL:'//store-images.s-microsoft.com/image/hero'},
+            LocalizedCategories:['Racing & flying','Racing & flying'],Categories:['Racing'],
+        },
+        'HALOID':{ProductTitle:'Halo',XCloudTitleId:'HALO',Categories:['Shooter']},
+    }}}
+    const hydrated=hydrateCloudTitles(titles,metadata)
+    assert.equal(hydrated[0].cover,'https://store-images.s-microsoft.com/image/portrait?w=360')
+    assert.equal(hydrated[0].tile,'https://store-images.s-microsoft.com/image/square?w=360')
+    assert.equal(hydrated[0].hero,'https://store-images.s-microsoft.com/image/hero?w=1200')
+    assert.deepEqual(hydrated[0].genres,['Racing & flying'])
+    assert.equal(hydrated[1].name,'Halo')
+    assert.deepEqual(filterCloudTitles(hydrated,'',false,'az','Shooter').map(title=>title.id),['halo'])
+
+    const updated=normalizeCloudTitles({data:{results:[row('forzahorizon5','9NNX1VVR3KNQ'),row('halo','OTHER')]}})
+    const preserved=preserveCloudMetadata(updated,hydrated)
+    assert.equal(preserved[0].cover,hydrated[0].cover)
+    assert.equal(preserved[0].entitled,false)
+    assert.equal(preserved[1].name,'halo')
 })

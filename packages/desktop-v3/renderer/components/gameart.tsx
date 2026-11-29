@@ -1,7 +1,7 @@
 import {Gamepad2} from 'lucide-react'
 import {useEffect, useRef, useState} from 'react'
 
-function Artwork({source, lazy}: {source: string; lazy: boolean}) {
+function Artwork({source, lazy, onUnavailable}: {source: string; lazy: boolean; onUnavailable: () => void}) {
     const anchor = useRef<HTMLSpanElement>(null)
     const [url, setUrl] = useState<string>()
 
@@ -44,14 +44,22 @@ function Artwork({source, lazy}: {source: string; lazy: boolean}) {
     return <span ref={anchor} className="v3-game-art-image">
         {url && <img key={url} src={url} alt="" loading={lazy ? 'lazy' : 'eager'} referrerPolicy="no-referrer" onError={event => {
             if (url !== source) setUrl(source)
-            else event.currentTarget.hidden = true
+            else {
+                event.currentTarget.hidden = true
+                onUnavailable()
+            }
         }}/>}
     </span>
 }
 
-export default function GameArt({src, lazy = true}: {src?: string; lazy?: boolean}) {
+export default function GameArt({src, fallback, lazy = true, revision = 0}: {src?: string; fallback?: string; lazy?: boolean; revision?: number}) {
+    const [unavailable, setUnavailable] = useState<{source: string; revision: number}>()
+    const retrySource = unavailable?.source !== src || unavailable?.revision !== revision
+    const source = src && retrySource ? src : fallback === src ? undefined : fallback
     return <span className="v3-game-art" aria-hidden="true">
         <Gamepad2 size={44} strokeWidth={1.25}/>
-        {src && <Artwork key={src} source={src} lazy={lazy}/>}
+        {source && <Artwork key={source} source={source} lazy={lazy} onUnavailable={() => {
+            if (source === src) setUnavailable({source, revision})
+        }}/>}
     </span>
 }
