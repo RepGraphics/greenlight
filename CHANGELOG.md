@@ -6,6 +6,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Added
 
+- V3 application themes and accent colours, StreamCloud display branding, and configurable keyboard or mouse bindings for the Xbox controller.
+
 - V3 console display names, icons and local images, a customizable Xbox profile backdrop, and expanded Cloud Gaming, Achievements and Friends filters.
 
 - Optional V3 GPU video upscaling to 1440p or 4K, with separate incoming stream and local output sizes.

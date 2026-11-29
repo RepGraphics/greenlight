@@ -37,7 +37,7 @@ export default function ProfilePage() {
         }
     }
     return <DashboardLayout>
-        <Head><title>Greenlight V3 — Profile</title></Head>
+        <Head><title>StreamCloud V3 — Profile</title></Head>
         <header className="v3-page-header">
             <h1>Profile</h1>
             <button className="v3-button v3-button-secondary" disabled={!signedIn || profile.isFetching} type="button" onClick={() => {void profile.refetch();void friends.refetch()}}>
@@ -77,7 +77,7 @@ export default function ProfilePage() {
                     if (file) void saveBackground(file)
                 }}/>
             </label>
-            <p className="v3-muted">Your profile background is saved in Greenlight on this device.</p>
+            <p className="v3-muted">Your profile background is saved in StreamCloud on this device.</p>
             {background && <div className="v3-actions"><button className="v3-button v3-button-secondary" type="button" disabled={saving} onClick={() => void saveBackground()}>Restore default background</button></div>}
             {message && <p role="status">{message}</p>}
         </section>}

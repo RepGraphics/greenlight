@@ -25,7 +25,7 @@ export default function Sidebar() {
 
     return <aside className="v3-sidebar">
         <Brand showVersion={false}/>
-        <nav aria-label="Greenlight">
+        <nav aria-label="StreamCloud">
             {pages.map(({path, label, Icon}) => <Link key={path} href={path + '/'} aria-current={pathname === path ? 'page' : undefined}><Icon size={19} aria-hidden="true"/>{label}</Link>)}
         </nav>
         <div className="v3-sidebar-account">

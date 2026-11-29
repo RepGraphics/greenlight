@@ -17,7 +17,7 @@ export class KeyboardGamepadState{
         if(!id)return false
         if(this.held.has(id))return true
         if(editable||event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return false
-        const buttons=Object.entries(mapping).filter(([,key])=>key===event.key).map(([button])=>button)
+        const buttons=Object.entries(mapping).filter(([,key])=>Boolean(key)&&(key===event.key||key===event.code)).map(([button])=>button)
         if(!buttons.length)return false
         this.held.set(id,{buttons,sampled:false})
         return true

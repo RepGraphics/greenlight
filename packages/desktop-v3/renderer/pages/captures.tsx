@@ -49,7 +49,7 @@ function CaptureDialog({capture,onClose,onRename,onDelete}:{capture:Capture;onCl
                 if(mounted.current){onRename(name);setEdit(null)}
             }
         }catch{
-            if(mounted.current)setError(edit==='delete'?'Greenlight couldn’t delete this capture.':'Greenlight couldn’t rename this capture.')
+            if(mounted.current)setError(edit==='delete'?'StreamCloud couldn’t delete this capture.':'StreamCloud couldn’t rename this capture.')
         }finally{
             pending.current=false
             if(mounted.current)setBusy(false)
@@ -66,7 +66,7 @@ function CaptureDialog({capture,onClose,onRename,onDelete}:{capture:Capture;onCl
         </div>}
         <div className="v3-actions">
             <button type="button" className="v3-button v3-button-primary" disabled={busy} onClick={()=>{
-                try{downloadCapture(capture.blob,capture.name);setError('')}catch{setError('Greenlight couldn’t start the download.')}
+                try{downloadCapture(capture.blob,capture.name);setError('')}catch{setError('StreamCloud couldn’t start the download.')}
             }}><Download size={16} aria-hidden="true"/> Download</button>
             <button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit('rename');setDraft(capture.name);setError('')}}>Rename</button>
             <button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit('delete');setError('')}}>Delete</button>
@@ -102,7 +102,7 @@ export default function CapturesPage(){
             const saved=await listCaptures()
             if(mounted.current)setEntries(saved)
         }catch{
-            if(mounted.current)setError('Greenlight couldn’t open the capture library.')
+            if(mounted.current)setError('StreamCloud couldn’t open the capture library.')
         }finally{if(mounted.current)setLoading(false)}
     }
     useEffect(()=>{
@@ -121,7 +121,7 @@ export default function CapturesPage(){
             if(!capture)throw new Error('Missing capture')
             if(mounted.current)setSelected(capture)
         }catch{
-            if(mounted.current)setError('Greenlight couldn’t open that capture. Refresh the library and try again.')
+            if(mounted.current)setError('StreamCloud couldn’t open that capture. Refresh the library and try again.')
         }finally{
             openingCapture.current=false
             if(mounted.current)setOpening(false)
@@ -131,7 +131,7 @@ export default function CapturesPage(){
     const visible=filterCaptures(entries,kind,query,sort)
     const storageUsed=entries.reduce((total,item)=>total+item.size,0)
     return <DashboardLayout>
-        <Head><title>Captures · Greenlight V3</title></Head>
+        <Head><title>Captures · StreamCloud V3</title></Head>
         <header className="v3-page-header"><div><h1>Captures</h1><p>Screenshots and clips saved on this device.</p></div></header>
         {loading?<p className="v3-muted" role="status">Loading captures…</p>:<>
             {error&&<div className="v3-panel v3-settings-panel v3-section-spacing"><p role="alert">{error}</p><button type="button" className={secondary} onClick={()=>void load()}>Refresh captures</button></div>}

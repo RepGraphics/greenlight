@@ -6,10 +6,12 @@ import { RumblePlayback, type RumbleActuator } from './rumble'
 import { KeyboardGamepadState, isEditableGamepadTarget } from './keyboardstate'
 import { GuidePulse } from './guidepulse'
 import { VirtualButtonState } from './virtualbuttons'
+import {KeyboardControllerInput, type KeyboardController} from './keyboardcontroller'
 
 export interface GamepadOptions {
     physical_gamepad_id?: number;
     enable_keyboard?: boolean;
+    keyboard_controller?: KeyboardController;
     enable_gamepad?: boolean;
     enable_vibration?: boolean;
     keyboard_mapping?: {
@@ -27,7 +29,7 @@ export interface GamepadOptions {
     gamepad_force_capture?: boolean;
 }
 
-export interface GamepadOptionsDefaults extends Required<GamepadOptions> {}
+export type GamepadOptionsDefaults = Required<Omit<GamepadOptions, 'keyboard_controller'>> & Pick<GamepadOptions, 'keyboard_controller'>
 
 export default class Gamepad {
     private _player: xCloudPlayer | undefined
@@ -38,6 +40,7 @@ export default class Gamepad {
     private virtualReleasePending=false
     private guidePulse=new GuidePulse()
     private keyboardState=new KeyboardGamepadState()
+    private keyboardController?: KeyboardControllerInput
     private get observesFocus(){return !this._options.gamepad_force_capture}
     private onVisibility=()=>{if(document.hidden)this.onWindowBlur();else if(document.hasFocus())this.onWindowFocus()}
     private rumblePlayback=new RumblePlayback()
@@ -128,6 +131,10 @@ export default class Gamepad {
             window.addEventListener('keydown', this._listener.keyDown)
             window.addEventListener('keyup', this._listener.keyUp)
         }
+        if (this._options.keyboard_controller) {
+            this.keyboardController = new KeyboardControllerInput(this._options.keyboard_controller, () => this._player?.getVideoElement())
+            this.keyboardController.attach()
+        }
 
         if(this._options.enable_gamepad === true){
             window.addEventListener('gamepadconnected', this._listener.gamepadConnected)
@@ -157,6 +164,8 @@ export default class Gamepad {
         this.virtualReleasePending=false
         this.guidePulse.clear()
         this.keyboardState.clear()
+        this.keyboardController?.detach()
+        this.keyboardController = undefined
         this._player = undefined
 
         this.stopRumble()
@@ -289,7 +298,7 @@ export default class Gamepad {
     }
 
     hasOverrideButtons(){
-        return this.virtualButtons.pending || Object.keys(this.virtualAxes).length > 0 || this.virtualReleasePending || this.guidePulse.pending || this.keyboardState.pending
+        return this.virtualButtons.pending || Object.keys(this.virtualAxes).length > 0 || this.virtualReleasePending || this.guidePulse.pending || this.keyboardState.pending || this.keyboardController?.pending === true
     }
 
     getGamepadState(){
@@ -326,6 +335,11 @@ export default class Gamepad {
             frame[button]=Math.max(frame[button],value)
         }
         for(const button of this.keyboardState.read())frame[button]=1
+        const keyboard = this.keyboardController?.sample(performance.now())
+        if (keyboard) {
+            for (const button of keyboard.buttons) frame[button] = 1
+            Object.assign(frame, keyboard.axes)
+        }
         if(this.guidePulse.sample(performance.now()))frame.Nexus=1
         for(const axis of Object.keys(this.virtualAxes))frame[axis]=this.virtualAxes[axis]
         this.virtualReleasePending=false

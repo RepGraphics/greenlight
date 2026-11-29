@@ -29,6 +29,7 @@ import {SessionLifecycle} from '../../../desktop/renderer/lib/sessionlifecycle'
 import {parseSessionBitrate,sessionBitrates,sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {webSessionInputOptions,type WebTouchMode} from '../utils/sessionoptions'
 import ControllerBindings from './controllerbindings'
+import KeyboardBindings from './keyboardbindings'
 import {webControllerPresets,selectWebControllerPreset,parseWebDeadzone,webControllerOptions} from '../utils/controlleroptions'
 import {webMicrophoneSupported,microphoneRequested,toggleWebMicrophone,webMicrophoneResult,type WebMicrophoneState} from '../utils/microphoneoptions'
 import type {communicationHandler} from '@greenlight/player/client'
@@ -37,14 +38,14 @@ const SharedPlayer=dynamic(()=>import('@greenlight/player/client').then(module=>
 type Phase='idle'|'starting'|'playing'|'startFailed'|'stopping'|'stopFailed'
 type EndAction={destination:'browse'|'setup'|'reconnect';nextBitrate?:number}
 const connectionFailureMessage: Record<string,string> = {
-    'sdp-offer': 'Greenlight couldn’t prepare the WebRTC offer.',
+    'sdp-offer': 'StreamCloud couldn’t prepare the WebRTC offer.',
     'sdp-exchange': 'Xbox didn’t complete the WebRTC offer exchange.',
-    'sdp-answer': 'Greenlight couldn’t apply the WebRTC answer from Xbox.',
+    'sdp-answer': 'StreamCloud couldn’t apply the WebRTC answer from Xbox.',
     'ice-exchange': 'Xbox didn’t complete the network route exchange.',
-    'ice-connect': 'Greenlight and Xbox couldn’t establish a working network route.',
+    'ice-connect': 'StreamCloud and Xbox couldn’t establish a working network route.',
     'transport': 'The connection to Xbox was interrupted.',
     'media': 'The stream isn’t delivering new video frames.',
-    'stats': 'Greenlight stopped receiving stream statistics.',
+    'stats': 'StreamCloud stopped receiving stream statistics.',
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
 }
@@ -114,7 +115,8 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
     const [vibration,setVibration]=useState(initial.vibration)
     const [touch,setTouch]=useState<WebTouchMode>(initial.touch)
     const [keyboard,setKeyboard]=useState(initial.keyboard)
-    const inputOptions=webSessionInputOptions(target.type,consolePaired,multipleControllers,touch,keyboard)
+    const [keyboardControls,setKeyboardControls]=useState(initial.keyboardControls??preferences.keyboardControls)
+    const inputOptions=webSessionInputOptions(target.type,consolePaired,multipleControllers,touch,keyboard,keyboardControls)
     const controllerOptions=webControllerOptions(profile,vibration,inputOptions.consoleController)
     const [guide,setGuide]=useState(0)
     const [guideMissing,setGuideMissing]=useState(false)
@@ -241,14 +243,14 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         void savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
         setDefaultsUpdated(true)
     }
-    const currentSetup=():WebSetupPreferences=>({resolution,bitrate,profile,vibration,touch,keyboard,multipleControllers,consolePaired,volume,showStats,filters,videoUpscale})
+    const currentSetup=():WebSetupPreferences=>({resolution,bitrate,profile,vibration,touch,keyboard,keyboardControls,multipleControllers,consolePaired,volume,showStats,filters,videoUpscale})
     const rememberCurrentSetup=()=>{
         rememberSetup(target.type,currentSetup())
         setSetupMessage('Setup remembered for this sign-in only.')
     }
     const applySetup=(next:WebSetupPreferences,custom:boolean)=>{
         setResolution(next.resolution);setBitrate(next.bitrate);setConsolePaired(next.consolePaired);setMultipleControllers(next.multipleControllers)
-        setVolume(next.volume);setShowStats(next.showStats);setFilters(next.filters);setVideoUpscale(next.videoUpscale??preferences.videoUpscale);setProfile(next.profile);setVibration(next.vibration);setTouch(next.touch);setKeyboard(next.keyboard)
+        setVolume(next.volume);setShowStats(next.showStats);setFilters(next.filters);setVideoUpscale(next.videoUpscale??preferences.videoUpscale);setProfile(next.profile);setVibration(next.vibration);setTouch(next.touch);setKeyboard(next.keyboard);setKeyboardControls(next.keyboardControls??preferences.keyboardControls)
         setPreset(custom||customControllerDefaults?'custom':preferences.preset)
         setMuted(preferences.muted);setAdvancedOpen(false);setDefaultsUpdated(false)
     }
@@ -280,7 +282,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         const captureStatus=capture.phase==='recording'?'Recording':capture.phase==='replay'?'Replay active':
             capture.phase==='stopping'||capture.phase==='savingReplay'?'Finishing clip':capture.phase==='ready'?'Capture ready':''
         return <>{captureControls}<main className="v3-stream-page">
-            <Head><title>{target.name} · Greenlight V3</title></Head>
+            <Head><title>{target.name} · StreamCloud V3</title></Head>
             <StreamWorkspace name={target.name} mode={mode} status={connected&&!videoReady?'Waiting for video…':status} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
                     Playback:<>
@@ -299,12 +301,15 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                         {inputOptions.consoleController?<p>Use the controller connected to your Xbox.</p>:<>
                             <label className="v3-setting">Touch input <select className="v3-field" value={touch} onChange={event=>{const value=event.target.value;setTouch(value==='direct'||value==='controller'?value:'off');setGuideMissing(false)}}><option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch (experimental)</option></select></label>
                             <div className="v3-actions">
-                                <button type="button" className={button} aria-pressed={keyboard} onClick={()=>{setKeyboard(value=>!value);setGuideMissing(false)}}>Keyboard controller</button>
+                                <button type="button" className={button} aria-pressed={keyboard} onClick={()=>{setKeyboard(value=>!value);setGuideMissing(false)}}>Keyboard &amp; mouse controller</button>
                                 <button type="button" className={button} disabled={!connected} onClick={()=>{setGuideMissing(false);setGuide(value=>value+1)}}>Xbox guide</button>
                             </div>
                             {guideMissing&&<p role="status">Connect a controller or enable the on-screen or keyboard controller to open the guide.</p>}
                             {inputOptions.directTouch&&<p className="v3-muted">Direct touch requires a compatible Xbox title.</p>}
-                            {inputOptions.keyboardMapping&&<p className="v3-muted">Click the video to play with the keyboard. Arrow keys: D-pad · Enter/Backspace: A/B · X/Y: X/Y · M/V/N: Menu/View/Guide · [ / ]: shoulders · L/R: sticks · - / =: triggers.</p>}
+                            {keyboard&&<>
+                                <p className="v3-muted">Click the video to play. When mouse capture is active, press Escape to release the pointer.</p>
+                                <KeyboardBindings value={keyboardControls} onChange={setKeyboardControls}/>
+                            </>}
                         </>}
                         {micAvailable&&adapter.sendChatSDP?<>
                             <button type="button" className={button} disabled={!connected} aria-pressed={microphoneRequested(mic)} onClick={()=>setMic(previous=>toggleWebMicrophone(previous,micAvailable,phaseRef.current==='playing'&&connected))}>{mic==='requesting'?'Cancel microphone request':mic==='active'?'Disable microphone':'Enable microphone (experimental)'}</button>
@@ -363,7 +368,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         </main></>
     }
     return <>{captureControls}<main className="v3-session" ref={setupScope}>
-        <Head><title>{target.name} · Greenlight V3</title></Head>
+        <Head><title>{target.name} · StreamCloud V3</title></Head>
         <DashboardInput enabled scope={setupScope} keyboardNavigation={false} onBack={phase==='idle'?leaveSetup:undefined}/>
         <header className="v3-page-header v3-session-header">
             <div><p>{mode}</p><h1>{target.name}</h1></div>
@@ -388,7 +393,8 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
             </div>
             {!cloud&&<label className="flex items-center gap-2"><input type="checkbox" checked={consolePaired} onChange={event=>{setConsolePaired(event.target.checked);if(event.target.checked)setAdvancedOpen(false)}}/> Controller connected directly to Xbox</label>}
             {!inputOptions.consoleController&&<label className="flex items-center gap-2"><input type="checkbox" checked={multipleControllers} onChange={event=>setMultipleControllers(event.target.checked)}/> Multiple local controllers (experimental)</label>}
-            {!inputOptions.consoleController&&<label className="flex items-center gap-2"><input type="checkbox" checked={keyboard} onChange={event=>setKeyboard(event.target.checked)}/> Keyboard controller emulation</label>}
+            {!inputOptions.consoleController&&<label className="flex items-center gap-2"><input type="checkbox" checked={keyboard} onChange={event=>setKeyboard(event.target.checked)}/> Keyboard &amp; mouse controller emulation</label>}
+            {!inputOptions.consoleController&&keyboard&&<KeyboardBindings value={keyboardControls} onChange={setKeyboardControls}/>}
             {!inputOptions.consoleController&&<label className="v3-setting">Touch input <select className="v3-field" value={touch} onChange={event=>{const value=event.target.value;setTouch(value==='direct'||value==='controller'?value:'off')}}><option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch (experimental)</option></select></label>}
             {!inputOptions.consoleController&&<details className="w-full rounded border border-white/10 p-3" onToggle={event=>{if(event.target===event.currentTarget)setAdvancedOpen(event.currentTarget.open)}}><summary className="cursor-pointer">Advanced physical controller options</summary><div className="flex flex-wrap gap-3 mt-3 items-center">
                 <label>Preset <select className="bg-[#202020] rounded p-2" value={preset} onChange={event=>{if(event.target.value==='custom')return;setProfile(selectWebControllerPreset(event.target.value));setPreset(event.target.value)}}>{Object.entries(webControllerPresets).map(([id,item])=><option key={id} value={id}>{item.name}</option>)}{preset==='custom'&&<option value="custom">Custom</option>}</select></label>
@@ -442,7 +448,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         {phase==='stopping'&&<section className="v3-panel v3-stream-progress">
             <LoaderCircle size={24} aria-hidden="true"/>
             <div><h2 role="status">{reconnectAfterStop?'Closing the previous Xbox session…':'Waiting for Xbox to end the session…'}</h2>
-                {reconnectAfterStop&&<><p>Greenlight will reconnect after Xbox confirms the previous session has ended.</p>
+                {reconnectAfterStop&&<><p>StreamCloud will reconnect after Xbox confirms the previous session has ended.</p>
                     <button type="button" className={button} onClick={()=>{if(phaseRef.current==='stopping')setEndAction({destination:'setup'})}}>Cancel reconnect</button></>}
             </div>
         </section>}

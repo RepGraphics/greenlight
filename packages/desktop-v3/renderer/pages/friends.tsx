@@ -32,7 +32,7 @@ export default function FriendsPage() {
         return (sort === 'reverse' ? -1 : 1) * a.name.localeCompare(b.name)
     })
     return <DashboardLayout>
-        <Head><title>Greenlight V3 — Friends</title></Head>
+        <Head><title>StreamCloud V3 — Friends</title></Head>
         <header className="v3-page-header">
             <div><h1>Friends</h1><p>See who’s online on Xbox.</p></div>
             <button className="v3-button v3-button-secondary" type="button" disabled={friends.isFetching || !signedIn} onClick={() => {void friends.refetch();void profile.refetch()}}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>

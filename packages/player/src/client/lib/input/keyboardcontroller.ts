@@ -1,0 +1,208 @@
+import {isEditableGamepadTarget, KeyboardGamepadState} from './keyboardstate'
+
+export const keyboardActions = [
+    'A','B','X','Y','LeftShoulder','RightShoulder','LeftTrigger','RightTrigger','LeftThumb','RightThumb',
+    'DPadUp','DPadDown','DPadLeft','DPadRight','Menu','View','Nexus',
+    'LeftUp','LeftDown','LeftLeft','LeftRight','RightUp','RightDown','RightLeft','RightRight',
+] as const
+export type KeyboardAction = typeof keyboardActions[number]
+export type KeyboardController = {
+    bindings: Record<KeyboardAction, string>
+    mouseStick: 'off' | 'right' | 'left'
+    sensitivity: number
+    invertMouseY: boolean
+}
+const defaultBindings: KeyboardController['bindings'] = {
+    A:'Enter',B:'Backspace',X:'KeyX',Y:'KeyY',LeftShoulder:'BracketLeft',RightShoulder:'BracketRight',
+    LeftTrigger:'Minus',RightTrigger:'Equal',LeftThumb:'KeyL',RightThumb:'KeyR',
+    DPadUp:'ArrowUp',DPadDown:'ArrowDown',DPadLeft:'ArrowLeft',DPadRight:'ArrowRight',Menu:'KeyM',View:'KeyV',Nexus:'KeyN',
+    LeftUp:'KeyW',LeftDown:'KeyS',LeftLeft:'KeyA',LeftRight:'KeyD',RightUp:'KeyI',RightDown:'KeyK',RightLeft:'KeyJ',RightRight:'KeyO',
+}
+const bindingPattern = /^(?:Key[A-Z]|Digit[0-9]|Numpad(?:[0-9]|Add|Subtract|Multiply|Divide|Decimal|Enter)|Mouse[0-4]|Wheel(?:Up|Down)|Arrow(?:Up|Down|Left|Right)|Space|Enter|Backspace|Shift(?:Left|Right)|Bracket(?:Left|Right)|Backquote|Backslash|Slash|Minus|Equal|Semicolon|Quote|Comma|Period|Insert|Delete|Home|End|PageUp|PageDown|CapsLock)$/
+export const validControllerBinding = (value: unknown): value is string => typeof value === 'string' && bindingPattern.test(value)
+
+export function normalizeKeyboardController(value: unknown): KeyboardController {
+    const input = value && typeof value === 'object' ? value as Partial<KeyboardController> : {}
+    const bindings = {...defaultBindings}
+    for (const action of keyboardActions) {
+        const code = input.bindings?.[action]
+        if (code === '' || validControllerBinding(code)) bindings[action] = code
+    }
+    return {
+        bindings, mouseStick: input.mouseStick === 'left' || input.mouseStick === 'right' ? input.mouseStick : 'off',
+        sensitivity: typeof input.sensitivity === 'number' && Number.isFinite(input.sensitivity) ? Math.min(4, Math.max(.25, input.sensitivity)) : 1,
+        invertMouseY: input.invertMouseY === true,
+    }
+}
+
+export const mouseKeyboardPreset = () => normalizeKeyboardController({
+    bindings: {A:'Space',B:'KeyC',X:'KeyR',Y:'KeyQ',LeftTrigger:'Mouse2',RightTrigger:'Mouse0',LeftThumb:'ShiftLeft',RightThumb:'Mouse1'},
+    mouseStick:'right',
+})
+
+export function bindKeyboardAction(settings: KeyboardController, action: KeyboardAction, code: string) {
+    if (code !== '' && !validControllerBinding(code)) return settings
+    const bindings = {...settings.bindings}
+    if (code) for (const target of keyboardActions) if (bindings[target] === code) bindings[target] = ''
+    return {...settings, bindings: {...bindings, [action]: code}}
+}
+
+export function controllerVector(x: number, y: number) {
+    const scale = Math.max(1, Math.hypot(x, y))
+    return [x / scale, y / scale] as const
+}
+
+export class MouseStickMotion {
+    private x = 0
+    private y = 0
+    private previous: number | undefined
+    private moving = false
+    get pending() { return this.moving || this.x !== 0 || this.y !== 0 }
+    move(x: number, y: number) {
+        if (Number.isFinite(x)) this.x = Math.max(-4096, Math.min(4096, this.x + x))
+        if (Number.isFinite(y)) this.y = Math.max(-4096, Math.min(4096, this.y + y))
+    }
+    sample(now: number, sensitivity: number, invert: boolean) {
+        const elapsed = Math.min(40, Math.max(8, this.previous === undefined ? 16 : now - this.previous))
+        this.previous = now
+        const scale = sensitivity / (elapsed * 1.4)
+        const vector = controllerVector(this.x * scale, this.y * scale * (invert ? -1 : 1))
+        this.moving = this.x !== 0 || this.y !== 0
+        this.x = 0
+        this.y = 0
+        return vector
+    }
+    clear() { this.x = 0; this.y = 0; this.previous = undefined; this.moving = false }
+}
+
+type Surface = HTMLVideoElement | HTMLCanvasElement
+const mouseOwners = new WeakMap<Surface, KeyboardControllerInput>()
+
+export class KeyboardControllerInput {
+    private readonly state = new KeyboardGamepadState()
+    private readonly motion = new MouseStickMotion()
+    private surface?: Surface
+    private generation = 0
+    private requested = false
+    private releaseFrame = false
+    private readonly usesMouse: boolean
+
+    constructor(private readonly options: KeyboardController, private readonly video: () => Surface | undefined) {
+        this.usesMouse = options.mouseStick !== 'off' || Object.values(options.bindings).some(code => /^(?:Mouse|Wheel)/.test(code))
+    }
+
+    get pending() { return this.state.pending || this.motion.pending || this.releaseFrame }
+
+    private focus = () => Boolean(!document.hidden && document.hasFocus() && this.video() === document.activeElement)
+    private ownsLock = () => Boolean(this.surface && document.pointerLockElement === this.surface && mouseOwners.get(this.surface) === this)
+    private clear = () => {
+        this.releaseFrame ||= this.pending
+        this.state.clear()
+        this.motion.clear()
+    }
+    private unlock = () => {
+        this.generation++
+        this.requested = false
+        this.clear()
+        if (this.ownsLock()) document.exitPointerLock()
+    }
+    private clickVideo = async (event: MouseEvent) => {
+        const surface = this.video()
+        if (event.button !== 0 || !surface || event.target !== surface || document.hidden || !document.hasFocus()) return
+        surface.tabIndex = 0
+        surface.focus({preventScroll: true})
+        if (!this.usesMouse || this.requested || document.pointerLockElement) return
+        this.surface = surface
+        mouseOwners.set(surface, this)
+        const generation = ++this.generation
+        this.requested = true
+        try {
+            await surface.requestPointerLock()
+            const owner = mouseOwners.get(surface)
+            if (generation !== this.generation && document.pointerLockElement === surface && !owner?.requested) document.exitPointerLock()
+        } catch {
+            if (generation === this.generation) this.unlock()
+        }
+    }
+    private onLockChange = () => { if (this.requested && !this.ownsLock()) this.unlock() }
+    private onVisibility = () => { if (document.hidden) this.unlock() }
+    private onFocusOut = (event: FocusEvent) => { if (event.target === this.video()) this.unlock() }
+    private down = (event: KeyboardEvent) => {
+        if (this.focus() && this.state.press(event, this.options.bindings, isEditableGamepadTarget(event.target))) event.preventDefault()
+    }
+    private up = (event: KeyboardEvent) => { if (this.state.release(event)) event.preventDefault() }
+    private mouseMove = (event: MouseEvent) => {
+        if (this.ownsLock() && this.focus() && this.options.mouseStick !== 'off') this.motion.move(event.movementX, event.movementY)
+    }
+    private mouseButton = (event: MouseEvent) => {
+        if (!this.ownsLock() || !this.focus()) return
+        const code = 'Mouse' + event.button
+        if (event.type === 'mousedown') this.state.press({key: code, code}, this.options.bindings)
+        else this.state.release({key: code, code})
+        event.preventDefault()
+    }
+    private wheel = (event: WheelEvent) => {
+        if (!this.ownsLock() || !this.focus() || !event.deltaY) return
+        const code = event.deltaY < 0 ? 'WheelUp' : 'WheelDown'
+        if (this.state.press({key: code, code}, this.options.bindings)) {
+            this.state.release({key: code, code})
+            event.preventDefault()
+        }
+    }
+    private context = (event: MouseEvent) => { if (this.ownsLock()) event.preventDefault() }
+
+    attach() {
+        window.addEventListener('click', this.clickVideo)
+        window.addEventListener('keydown', this.down)
+        window.addEventListener('keyup', this.up)
+        window.addEventListener('blur', this.unlock)
+        window.addEventListener('focusout', this.onFocusOut)
+        document.addEventListener('visibilitychange', this.onVisibility)
+        if (!this.usesMouse) return
+        document.addEventListener('pointerlockchange', this.onLockChange)
+        document.addEventListener('pointerlockerror', this.onLockChange)
+        window.addEventListener('mousemove', this.mouseMove)
+        window.addEventListener('mousedown', this.mouseButton)
+        window.addEventListener('mouseup', this.mouseButton)
+        window.addEventListener('wheel', this.wheel, {passive: false})
+        window.addEventListener('contextmenu', this.context)
+    }
+
+    detach() {
+        this.unlock()
+        if (this.surface && mouseOwners.get(this.surface) === this) mouseOwners.delete(this.surface)
+        window.removeEventListener('click', this.clickVideo)
+        window.removeEventListener('keydown', this.down)
+        window.removeEventListener('keyup', this.up)
+        window.removeEventListener('blur', this.unlock)
+        window.removeEventListener('focusout', this.onFocusOut)
+        document.removeEventListener('visibilitychange', this.onVisibility)
+        if (!this.usesMouse) return
+        document.removeEventListener('pointerlockchange', this.onLockChange)
+        document.removeEventListener('pointerlockerror', this.onLockChange)
+        window.removeEventListener('mousemove', this.mouseMove)
+        window.removeEventListener('mousedown', this.mouseButton)
+        window.removeEventListener('mouseup', this.mouseButton)
+        window.removeEventListener('wheel', this.wheel)
+        window.removeEventListener('contextmenu', this.context)
+    }
+
+    sample(now: number) {
+        const held = new Set(this.state.read())
+        const axes: Record<string, number> = {}
+        const mouse = this.motion.sample(now, this.options.sensitivity, this.options.invertMouseY)
+        for (const side of ['Left', 'Right']) {
+            const on = (direction: string) => Number(held.delete(side + direction))
+            const x = on('Right') - on('Left')
+            const y = on('Down') - on('Up')
+            const [mx,my] = this.options.mouseStick === side.toLowerCase() ? mouse : [0,0]
+            const vector = controllerVector(x + mx,y + my)
+            if (vector[0] || vector[1]) {
+                axes[side + 'ThumbXAxis'] = vector[0]
+                axes[side + 'ThumbYAxis'] = vector[1]
+            }
+        }
+        this.releaseFrame = false
+        return {buttons: held, axes}
+    }
+}

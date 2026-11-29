@@ -28,5 +28,5 @@ export const startFailureDetails: Record<StartFailureReason, {message: string; c
     'start-region': {message: 'Xbox returned no usable default streaming region. Reopen your Xbox account to refresh it.', canReturnToSetup: false},
     'start-conflict': {message: 'Xbox reported a session conflict. End the existing stream before starting another.', canReturnToSetup: false},
     'start-busy': {message: 'Xbox is limiting new requests. Wait a moment, then try again from stream setup.', canReturnToSetup: true},
-    'start-unconfirmed': {message: 'Greenlight couldn’t confirm whether Xbox started a session. Check for an active stream before trying again.', canReturnToSetup: false},
+    'start-unconfirmed': {message: 'StreamCloud couldn’t confirm whether Xbox started a session. Check for an active stream before trying again.', canReturnToSetup: false},
 }

@@ -20,10 +20,10 @@ async function start() {
   const mainWindow = createWindow('main', {
     width: 1000,
     height: 600,
-    title: 'Greenlight V3',
-    backgroundColor: '#0e1713',
+    title: 'StreamCloud V3',
+    backgroundColor: '#111419',
     autoHideMenuBar: true,
-    icon: isProd ? path.join(import.meta.dirname, 'images', 'logo.png') : undefined,
+    icon: isProd ? path.join(import.meta.dirname, 'images', 'streamcloud.png') : undefined,
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.js'),
     },
@@ -46,7 +46,7 @@ async function start() {
   mainWindow.webContents.on('will-prevent-unload', event => {
     const response = dialog.showMessageBoxSync(mainWindow, {
       type: 'warning',
-      title: 'Greenlight V3',
+      title: 'StreamCloud V3',
       message: 'Leave this screen?',
       detail: 'Leaving clears any capture held here. If you’re streaming, end the session first to let Xbox close it.',
       buttons: ['Keep open', 'Leave'],
@@ -77,7 +77,7 @@ async function start() {
 
 if (app.requestSingleInstanceLock()) {
   void start().catch(() => {
-    console.error('Could not start the Greenlight V3 window.')
+    console.error('Could not start the StreamCloud V3 window.')
     app.quit()
   })
 } else {

@@ -8,6 +8,8 @@ import {webRecordingPreferences, webReplayDurations} from './recordingpreference
 import {normalizeTargetSetups,type SavedTargetSetup} from './websetup'
 import {normalizeConsoleAppearances,normalizeProfileAppearances,type ConsoleAppearance,type ProfileAppearance} from './dashboardappearance'
 import {normalizeVideoUpscale,type VideoUpscale} from './upscaling'
+import {normalizeKeyboardController,type KeyboardController} from '../../player/src/client/lib/input/keyboardcontroller'
+import {normalizeAppearance,type appearanceThemes,type appearanceAccents} from '../../desktop/renderer/lib/appearance'
 
 export const preferencesKey = 'greenlight.v3.stream-preferences'
 export const streamLanguages = [
@@ -23,6 +25,9 @@ export interface StreamPreferences {
     recordSessionHistory: boolean
     multipleControllers: boolean
     keyboard: boolean
+    keyboardControls: KeyboardController
+    theme: typeof appearanceThemes[number]
+    accent: typeof appearanceAccents[number]
     vibration: boolean
     preset: WebControllerPreset
     deadzone: number | null
@@ -51,7 +56,7 @@ export interface StreamPreferences {
 
 export const defaultStreamPreferences: StreamPreferences = {
     resolution: 1080, bitrate: 0, showStats: true, recordSessionHistory: false, multipleControllers: true,
-    keyboard: false, vibration: true, preset: 'standard', deadzone: null,
+    keyboard: false, keyboardControls: normalizeKeyboardController(null), ...normalizeAppearance(null,null), vibration: true, preset: 'standard', deadzone: null,
     remoteResolution: null, remoteBitrate: null, gameLanguage: '',
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
@@ -71,6 +76,8 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         recordSessionHistory: value.recordSessionHistory === true,
         multipleControllers: typeof value.multipleControllers === 'boolean' ? value.multipleControllers : defaults.multipleControllers,
         keyboard: typeof value.keyboard === 'boolean' ? value.keyboard : defaults.keyboard,
+        keyboardControls: normalizeKeyboardController(value.keyboardControls),
+        ...normalizeAppearance(value.theme,value.accent),
         vibration: typeof value.vibration === 'boolean' ? value.vibration : defaults.vibration,
         preset: value.preset && Object.prototype.hasOwnProperty.call(controllerPresets, value.preset) ? value.preset : defaults.preset,
         deadzone: typeof value.deadzone === 'number' && value.deadzone >= 0 && value.deadzone <= .5 ? value.deadzone : defaults.deadzone,

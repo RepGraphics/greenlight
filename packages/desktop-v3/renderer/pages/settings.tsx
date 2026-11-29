@@ -1,9 +1,10 @@
 import {useState, type ReactNode} from 'react'
 import Head from 'next/head'
 import DeviceCompatibility from '../components/devicecompatibility'
-import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, Video, Monitor} from 'lucide-react'
+import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, Video, Monitor, Palette} from 'lucide-react'
 import ControllerBindings from '../components/controllerbindings'
 import ControllerCalibration from '../components/controllercalibration'
+import KeyboardBindings from '../components/keyboardbindings'
 import DashboardLayout from '../components/dashboardlayout'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
@@ -16,6 +17,7 @@ import {selectWebVideoPreset, updateWebVideoFilter, webVideoPresets, webVideoSli
 import {webRecordingBitrates, webRecordingDurations, webReplayDurations} from '../utils/webcapture'
 import type {WebTouchMode} from '../utils/sessionoptions'
 import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
+import {appearanceThemes,appearanceAccents} from '../../../desktop/renderer/lib/appearance'
 
 const categories = [
     {id: 'streaming', label: 'Streaming', Icon: Cloud},
@@ -23,11 +25,14 @@ const categories = [
     {id: 'controller', label: 'Controller', Icon: Gamepad2},
     {id: 'captures', label: 'Captures', Icon: Video},
     {id: 'library', label: 'Library', Icon: LayoutGrid},
+    {id: 'appearance', label: 'Appearance', Icon: Palette},
     {id: 'backup', label: 'Backup', Icon: HardDrive},
     {id: 'device', label: 'Compatibility', Icon: Monitor},
 ] as const
 const languageNames = new Intl.DisplayNames(['en'], {type: 'language'})
 const backupFormat = 'greenlight-v3-preferences'
+const themeNames = {graphite:'Graphite',midnight:'Midnight',oled:'OLED',contrast:'High contrast'}
+const accentNames = {green:'Teal',blue:'Blue',violet:'Violet',amber:'Amber',rose:'Rose'}
 
 function Section({title, children}: {title: string; children: ReactNode}) {
     return <section className="v3-preference-section">
@@ -79,19 +84,19 @@ export default function SettingsPage() {
             const data = JSON.parse(await file.text())
             if (data?.format !== backupFormat || data.version !== 1 || !data.preferences
                 || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) throw Error('Invalid backup')
-            if (!window.confirm('Replace your current Greenlight preferences with this backup?')) return
+            if (!window.confirm('Replace your current StreamCloud preferences with this backup?')) return
             const imported = normalizeStreamPreferences(data.preferences)
             const saved = await savePreferences({...imported, targetSetups: preferences.targetSetups, consoleAppearances: preferences.consoleAppearances, profileAppearances: preferences.profileAppearances})
             setBackupError(!saved)
             setBackupStatus(saved ? 'Settings imported.' : 'Imported settings apply until this window closes. Local storage is unavailable.')
         } catch {
             setBackupError(true)
-            setBackupStatus('Couldn’t read this file as a Greenlight V3 settings backup.')
+            setBackupStatus('Couldn’t read this file as a StreamCloud V3 settings backup.')
         }
     }
 
     return <DashboardLayout>
-        <Head><title>Settings · Greenlight V3</title></Head>
+        <Head><title>Settings · StreamCloud V3</title></Head>
         <header className="v3-page-header">
             <div><h1>Settings</h1><p>Preferences are saved on this device.</p></div>
         </header>
@@ -191,7 +196,8 @@ export default function SettingsPage() {
             </Section>
             <Section title="Input modes">
                 <Toggle id="controller-paired" title="Controller connected directly to Xbox" description="Use only the controller paired with your Xbox during Remote Play." checked={preferences.consolePaired} onChange={consolePaired => update({consolePaired})}/>
-                <Toggle id="controller-keyboard" title="Keyboard controller emulation" checked={preferences.keyboard} onChange={keyboard => update({keyboard})}/>
+                <Toggle id="controller-keyboard" title="Keyboard & mouse controller emulation" checked={preferences.keyboard} onChange={keyboard => update({keyboard})}/>
+                <KeyboardBindings value={preferences.keyboardControls} onChange={keyboardControls => void update({keyboardControls})}/>
                 <Row id="controller-touch" title="Touch input">
                     <select id="controller-touch" className="v3-field" value={preferences.touch} onChange={event => update({touch: event.target.value as WebTouchMode})}>
                         <option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch</option>
@@ -234,11 +240,23 @@ export default function SettingsPage() {
             <Toggle id="library-unavailable" title="Show games without cloud access" description="Include games your current Xbox account can’t play." checked={preferences.showUnavailable} onChange={showUnavailable => update({showUnavailable})}/>
         </Section>}
         {category === 'device' && <DeviceCompatibility/>}
+        {category === 'appearance' && <Section title="Application appearance">
+            <Row id="application-theme" title="Theme">
+                <select id="application-theme" className="v3-field" value={preferences.theme} onChange={event=>update({theme:event.target.value as StreamPreferences['theme']})}>
+                    {appearanceThemes.map(theme=><option value={theme} key={theme}>{themeNames[theme]}</option>)}
+                </select>
+            </Row>
+            <Row id="application-accent" title="Accent colour">
+                <select id="application-accent" className="v3-field" value={preferences.accent} onChange={event=>update({accent:event.target.value as StreamPreferences['accent']})}>
+                    {appearanceAccents.map(accent=><option value={accent} key={accent}>{accentNames[accent]}</option>)}
+                </select>
+            </Row>
+        </Section>}
         {category === 'backup' && <Section title="Local preferences">
             <Row title="Export settings" description="Download a JSON backup of your device defaults.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={exportBackup}>Export settings</button>
             </Row>
-            <Row id="preferences-import" title="Import settings" description="Load a Greenlight V3 preferences backup from this device.">
+            <Row id="preferences-import" title="Import settings" description="Load a StreamCloud V3 preferences backup from this device.">
                 <input id="preferences-import" className="v3-input-file" type="file" accept=".json,application/json" onChange={event => {
                     const file = event.target.files?.[0]
                     event.target.value = ''
@@ -247,7 +265,7 @@ export default function SettingsPage() {
             </Row>
             <Row title="Restore defaults" description="Reset device-wide V3 preferences.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => {
-                    if (window.confirm('Restore the Greenlight V3 device defaults?')) {
+                    if (window.confirm('Restore the StreamCloud V3 device defaults?')) {
                         void savePreferences({...defaultStreamPreferences, targetSetups: preferences.targetSetups, consoleAppearances: preferences.consoleAppearances, profileAppearances: preferences.profileAppearances})
                         setBackupError(false)
                         setBackupStatus('Defaults restored.')

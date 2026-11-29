@@ -84,7 +84,7 @@ export default function AuthHome({onBack}: {onBack?: () => void}) {
     return <AuthLayout>
         {state.phase === 'code' ? <>
             <h2 id="auth-heading" ref={heading} tabIndex={-1}>Enter your sign-in code</h2>
-            <p>Open Microsoft sign-in, enter this code, then return to Greenlight. Never enter a code provided by someone else or share your sign-in code.</p>
+            <p>Open Microsoft sign-in, enter this code, then return to StreamCloud. Never enter a code provided by someone else or share your sign-in code.</p>
             <div className="auth-code-row">
                 <code aria-label="Sign-in code">{state.code}</code>
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => void copyCode(state.code)}>Copy code</button>

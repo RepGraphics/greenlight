@@ -9,7 +9,7 @@ export default function AccountAction({compact = false}: {compact?: boolean}) {
     const label = canSwitch ? 'Switch account' : 'Sign out'
 
     function signOut() {
-        if (canSwitch || window.confirm('Sign out of Greenlight?')) {
+        if (canSwitch || window.confirm('Sign out of StreamCloud?')) {
             logout()
             if (canSwitch && router.pathname !== '/home') void router.replace('/home/')
         }

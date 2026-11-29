@@ -14,6 +14,7 @@ import Gamepad from './lib/input/gamepad';
 import { reconcileSlots } from './lib/input/slots';
 import type { ControllerSlot } from './lib/input/slots';
 import MouseKeyboard from './lib/input/mousekeyboard';
+import type {KeyboardController} from './lib/input/keyboardcontroller';
 import Touch from './lib/input/touch';
 
 // export { Gamepad, MouseKeyboard, Touch };
@@ -37,6 +38,7 @@ export interface StreamPlayerProps {
     touchControls?: boolean;
     directTouch?: boolean;
     keyboardMapping?: Record<string, string>;
+    keyboardController?: KeyboardController;
     microphone?: boolean;
     nativeMouseKeyboard?: boolean;
     deadzone?: number;
@@ -73,7 +75,7 @@ export interface communicationHandler {
 export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
     ({
         onStatusChanged,
-        communicationHandler, useWebGpu = true, autoGamepad = false, multiController = false, consoleController = false, vibration = true, videoBitrate = 0, showStats = false, volume = 1, muted = false, codecProfiles = [], touchControls = false, directTouch = false, keyboardMapping, microphone = false, onMicrophoneStatus, nativeMouseKeyboard = false, deadzone = 0.08, invertY = false, swapSticks = false, mouseSensitivity = 1, buttonMapping, onMetrics, keyframeRequest = 0, guideRequest = 0, onGuideUnavailable, onFailureReason
+        communicationHandler, useWebGpu = true, autoGamepad = false, multiController = false, consoleController = false, vibration = true, videoBitrate = 0, showStats = false, volume = 1, muted = false, codecProfiles = [], touchControls = false, directTouch = false, keyboardMapping, keyboardController, microphone = false, onMicrophoneStatus, nativeMouseKeyboard = false, deadzone = 0.08, invertY = false, swapSticks = false, mouseSensitivity = 1, buttonMapping, onMetrics, keyframeRequest = 0, guideRequest = 0, onGuideUnavailable, onFailureReason
     }, ref): ReactElement => {
         const playback=useRef({volume,muted});
         playback.current={volume,muted};
@@ -148,10 +150,10 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             let attached: Gamepad | undefined;
             const sync = () => {
                 const hasPhysical = Array.from(navigator.getGamepads?.() || []).some(pad => pad?.connected);
-                const needed = hasPhysical || touchControls || Boolean(keyboardMapping);
+                const needed = hasPhysical || touchControls || Boolean(keyboardMapping || keyboardController);
                 if (needed && !attached) {
                     const mapping = keyboardMapping ? Object.fromEntries(Object.entries(keyboardMapping).map(([key,button])=>[button,key])) : undefined;
-                    attached = new Gamepad(0,{enable_keyboard:Boolean(mapping),...(mapping?{keyboard_mapping:mapping}:{}),enable_vibration:vibration,gamepad_deadzone:deadzone,gamepad_invert_y:invertY,gamepad_swap_sticks:swapSticks,gamepad_mapping:buttonMapping});
+                    attached = new Gamepad(0,{enable_keyboard:Boolean(mapping)&&!keyboardController,...(mapping?{keyboard_mapping:mapping}:{}),keyboard_controller:keyboardController,enable_vibration:vibration,gamepad_deadzone:deadzone,gamepad_invert_y:invertY,gamepad_swap_sticks:swapSticks,gamepad_mapping:buttonMapping});
                     attached.attach(player); controller.current = attached;
                 } else if (!needed && attached) {
                     attached.detach(); attached=undefined; controller.current=undefined;
@@ -159,7 +161,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             };
             sync(); const timer=setInterval(sync,500);
             return () => { clearInterval(timer); if(attached){releaseTouch();attached.detach()} controller.current=undefined };
-        }, [player,playerState,autoGamepad,consoleController,multiController,touchControls,keyboardMapping,vibration,deadzone,invertY,swapSticks,buttonMapping]);
+        }, [player,playerState,autoGamepad,consoleController,multiController,touchControls,keyboardMapping,keyboardController,vibration,deadzone,invertY,swapSticks,buttonMapping]);
         useEffect(()=>{
             if(!player||playerState!=='Connected'||!autoGamepad||consoleController||!multiController)return;
             let slots:ControllerSlot[]=[];
@@ -167,14 +169,14 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             const mapping=keyboardMapping?Object.fromEntries(Object.entries(keyboardMapping).map(([key,button])=>[button,key])):undefined;
             const sync=()=>{
                 const ids=Array.from(navigator.getGamepads?.()||[]).filter(pad=>pad?.connected).map(pad=>pad!.index);
-                const next=reconcileSlots(slots,ids,touchControls||Boolean(mapping));
+                const next=reconcileSlots(slots,ids,touchControls||Boolean(mapping||keyboardController));
                 for(const old of slots){if(!next.some(item=>item.slot===old.slot&&item.physicalId===old.physicalId)){if(old.slot===0){releaseTouch();controller.current=undefined}attached.get(old.slot)?.detach();attached.delete(old.slot)}}
-                for(const entry of next){if(attached.has(entry.slot))continue;const primary=entry.slot===0;const input=new Gamepad(entry.slot,{enable_gamepad:entry.physicalId!==null,physical_gamepad_id:entry.physicalId??-1,enable_keyboard:primary&&Boolean(mapping),...(primary&&mapping?{keyboard_mapping:mapping}:{}),enable_vibration:vibration,gamepad_deadzone:deadzone,gamepad_invert_y:invertY,gamepad_swap_sticks:swapSticks,gamepad_mapping:buttonMapping});input.attach(player);attached.set(entry.slot,input);if(primary)controller.current=input}
+                for(const entry of next){if(attached.has(entry.slot))continue;const primary=entry.slot===0;const input=new Gamepad(entry.slot,{enable_gamepad:entry.physicalId!==null,physical_gamepad_id:entry.physicalId??-1,enable_keyboard:primary&&Boolean(mapping)&&!keyboardController,...(primary&&mapping?{keyboard_mapping:mapping}:{}),keyboard_controller:primary?keyboardController:undefined,enable_vibration:vibration,gamepad_deadzone:deadzone,gamepad_invert_y:invertY,gamepad_swap_sticks:swapSticks,gamepad_mapping:buttonMapping});input.attach(player);attached.set(entry.slot,input);if(primary)controller.current=input}
                 slots=next;
             };
             sync();const timer=setInterval(sync,500);
             return()=>{clearInterval(timer);releaseTouch();attached.forEach(input=>input.detach());controller.current=undefined};
-        },[player,playerState,autoGamepad,multiController,consoleController,touchControls,keyboardMapping,vibration,deadzone,invertY,swapSticks,buttonMapping]);
+        },[player,playerState,autoGamepad,multiController,consoleController,touchControls,keyboardMapping,keyboardController,vibration,deadzone,invertY,swapSticks,buttonMapping]);
         const micCallback = useRef(onMicrophoneStatus);
         micCallback.current = onMicrophoneStatus;
         useEffect(() => {

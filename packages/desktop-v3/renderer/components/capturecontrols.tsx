@@ -104,7 +104,7 @@ export default function CaptureControls({surface,playing,connected,host,state,se
         }catch(error){
             if(mounted.current)setLibraryError(error instanceof CaptureLibraryFullError
                 ?'The capture library is full. Download this capture or remove an entry from the library.'
-                :'Greenlight couldn’t save this capture to the library. You can still download it.')
+                :'StreamCloud couldn’t save this capture to the library. You can still download it.')
         }finally{
             storeLock.current=false
             if(mounted.current)setStoring(false)

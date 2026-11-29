@@ -189,7 +189,7 @@ export default function AchievementsPage() {
     const account = profile.data ? {...credentials, xuid: profile.data.xuid} : undefined
 
     return <DashboardLayout>
-        <Head><title>Greenlight V3 — Achievements</title></Head>
+        <Head><title>StreamCloud V3 — Achievements</title></Head>
         {account ? (title ? <GameAchievements key={title} account={account} title={title}/> : <Games account={account} search={search} onSearch={setSearch}/>) : <>
             <header className="v3-page-header"><h1>Achievements</h1>
                 {signedIn && <Refresh pending={profile.isFetching} refresh={() => void profile.refetch()}/>}

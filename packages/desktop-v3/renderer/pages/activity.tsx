@@ -45,7 +45,7 @@ function SessionHistory(){
                 <div><h2>Session history</h2><p>Keep the latest 100 sessions on this device. Entries contain timing, mode, outcome and connection metrics.</p></div>
                 <label className="v3-history-toggle"><input className="v3-switch" type="checkbox" role="switch" checked={preferences.recordSessionHistory} onChange={event=>savePreferences({...preferences,recordSessionHistory:event.target.checked})}/> Record session history</label>
             </div>
-            {!storageAvailable&&<p role="alert">Greenlight couldn’t save this setting.</p>}
+            {!storageAvailable&&<p role="alert">StreamCloud couldn’t save this setting.</p>}
             {records&&records.length>0&&<>
                 <div className="v3-activity-controls">
                     <div className="v3-setting"><label htmlFor="history-mode">Mode</label><select id="history-mode" className="v3-field" value={mode} onChange={event=>setMode(event.target.value)}><option value="all">All modes</option><option value="home">Remote Play</option><option value="cloud">Cloud Gaming</option></select></div>
@@ -59,7 +59,7 @@ function SessionHistory(){
                     <p role="alert">Clear all session history on this device?</p>
                     <div className="v3-actions"><button type="button" className={secondary} onClick={()=>setConfirmClear(false)}>Cancel</button><button type="button" className={secondary} onClick={clear}>Clear all entries</button></div>
                 </div>}
-                {clearError&&<p role="alert">Greenlight couldn’t clear the session history.</p>}
+                {clearError&&<p role="alert">StreamCloud couldn’t clear the session history.</p>}
             </>}
         </section>
         {records===null?<p role="status" className="v3-muted">Loading session history…</p>:records.length===0?<section className="v3-panel v3-empty">
@@ -101,7 +101,7 @@ function DiagnosticReports(){
     const summary=attempt?summarizeDiagnostics(attempt.samples):null
     const openReport=async(file:File)=>{
         setLoadError('')
-        if(file.size>diagnosticFileLimit){setLoadError('Choose a Greenlight diagnostics JSON file under 2 MiB.');return}
+        if(file.size>diagnosticFileLimit){setLoadError('Choose a StreamCloud diagnostics JSON file under 2 MiB.');return}
         setLoading(true)
         try{
             const imported=parseDiagnostics(await file.text())
@@ -109,14 +109,14 @@ function DiagnosticReports(){
             setBaselineIndex(null)
             setReport(imported)
         }catch{
-            setLoadError('Greenlight couldn’t open this report. Choose a diagnostics JSON export from Greenlight.')
+            setLoadError('StreamCloud couldn’t open this report. Choose a diagnostics JSON export from StreamCloud.')
         }finally{setLoading(false)}
     }
 
     return <div className="v3-activity-stack">
         <section className="v3-panel v3-settings-panel">
             <h2><FileJson size={21} aria-hidden="true"/> Diagnostics reports</h2>
-            <p className="v3-muted">Open a Classic or V3 diagnostics export to review connection measurements and compare attempts. Greenlight reads the file on this device.</p>
+            <p className="v3-muted">Open a Classic or V3 diagnostics export to review connection measurements and compare attempts. StreamCloud reads the file on this device.</p>
             <div className="v3-activity-controls">
                 <label className="v3-setting">Diagnostics JSON <input className="v3-field v3-input-file" type="file" accept=".json,application/json" disabled={loading} onChange={event=>{
                     const file=event.currentTarget.files?.[0]
@@ -172,7 +172,7 @@ function DiagnosticReports(){
 export default function ActivityPage(){
     const [view,setView]=useState<'history'|'reports'>('history')
     return <DashboardLayout>
-        <Head><title>Activity · Greenlight V3</title></Head>
+        <Head><title>Activity · StreamCloud V3</title></Head>
         <header className="v3-page-header"><div><h1>Activity</h1><p>Review streaming sessions and connection reports.</p></div></header>
         <div className="v3-collections" role="group" aria-label="Activity view">
             <button type="button" aria-pressed={view==='history'} onClick={()=>setView('history')}><Activity size={17} aria-hidden="true"/> Session history</button>

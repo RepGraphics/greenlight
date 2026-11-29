@@ -117,7 +117,7 @@ export default function HomePage(){
     const emptyDescription=filtered?'Change your search or clear the filters.':view==='favorites'?'Select the star on a game to add it here.':view==='recent'?'Games appear here after you open their stream setup.':'Try changing the availability filter.'
     if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'cloud',entitled:selected.entitled}} onExit={()=>setSelected(null)}/>
     return <DashboardLayout>
-        <Head><title>Cloud Gaming · Greenlight V3</title></Head>
+        <Head><title>Cloud Gaming · StreamCloud V3</title></Head>
         <header className="v3-page-header v3-library-heading">
             <h1>Cloud Gaming</h1>
             {token&&refresh}
