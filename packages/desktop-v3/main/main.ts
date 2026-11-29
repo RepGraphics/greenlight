@@ -1,5 +1,5 @@
 import path from 'path'
-import { app, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, dialog, shell, type IpcMainInvokeEvent } from 'electron'
 import serve from 'electron-serve'
 import { createWindow } from './helpers/create-window'
 import { setupTrpcHandler } from './trpc-handler'
@@ -43,6 +43,19 @@ async function start() {
   const accounts = setupDesktopServices(trusted)
   setupTrpcHandler(trusted, (type, token) => accounts.streamRefreshToken(type, token))
   mainWindow.webContents.on('will-navigate', (event, url) => {if (!isAppUrl(url)) event.preventDefault()})
+  mainWindow.webContents.on('will-prevent-unload', event => {
+    const response = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      title: 'Greenlight V3',
+      message: 'Leave this screen?',
+      detail: 'Leaving clears any capture held here. If you’re streaming, end the session first to let Xbox close it.',
+      buttons: ['Keep open', 'Leave'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    if (response === 1) event.preventDefault()
+  })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isDeviceSignInUrl(url)) void shell.openExternal(url).catch(() => {})

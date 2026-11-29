@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState, type ReactNode} from 'react'
+import {useCallback, useEffect, useId, useRef, useState, type ReactNode} from 'react'
 import {Activity, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
 import FullscreenSurface from './fullscreensurface'
 
@@ -29,14 +29,22 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
     const [open,setOpen]=useState(false)
     const [section,setSection]=useState<Section>('Playback')
     const toolsId=useId()
+    const workspace=useRef<HTMLDivElement>(null)
     const toolsButton=useRef<HTMLButtonElement>(null)
     const closeButton=useRef<HTMLButtonElement>(null)
     const connected=status==='Connected'
-    const close=()=>{setOpen(false);toolsButton.current?.focus()}
-    useEffect(()=>{if(open)closeButton.current?.focus()},[open])
-    return <FullscreenSurface>{fullscreen=><div className="v3-playback" onKeyDown={event=>{
-        if(open&&event.key==='Escape'){event.stopPropagation();close()}
-    }}>
+    const close=useCallback(()=>{setOpen(false);toolsButton.current?.focus()},[])
+    useEffect(()=>{
+        if(!open)return
+        const surface=workspace.current
+        closeButton.current?.focus()
+        const onEscape=(event:KeyboardEvent)=>{
+            if(event.key==='Escape'&&!event.defaultPrevented){event.stopPropagation();close()}
+        }
+        surface?.addEventListener('keydown',onEscape)
+        return()=>surface?.removeEventListener('keydown',onEscape)
+    },[open,close])
+    return <FullscreenSurface>{fullscreen=><div className="v3-playback" ref={workspace}>
         <header className="v3-playback-bar v3-playback-header">
             <div className="v3-playback-identity">
                 <span className="v3-playback-icon"><Gamepad2 size={21} aria-hidden="true"/></span>

@@ -4,6 +4,7 @@ import Head from 'next/head'
 import {ArrowLeft, LoaderCircle, Play} from 'lucide-react'
 import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinput'
 import CaptureControls from './capturecontrols'
+import {WebCaptureSession,type WebCaptureState} from '../utils/webcapture'
 import StreamWorkspace from './streamworkspace'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
@@ -66,7 +67,10 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     const [multipleControllers,setMultipleControllers]=useState(initial.multipleControllers)
     const [keyframe,setKeyframe]=useState(0)
     const [muted,setMuted]=useState(preferences.muted)
-    const [captureStatus,setCaptureStatus]=useState('')
+    const [capture,setCapture]=useState<WebCaptureState>({phase:'idle'})
+    const [captureSession]=useState(()=>new WebCaptureSession(setCapture))
+    const [captureHost,setCaptureHost]=useState<HTMLDivElement|null>(null)
+    const [leaveRequested,setLeaveRequested]=useState(false)
     const [micAvailable,setMicAvailable]=useState(false)
     const [mic,setMic]=useState<WebMicrophoneState>('off')
     const [volume,setVolume]=useState(initial.volume)
@@ -98,7 +102,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         mounted.current=true
         setMicAvailable(webMicrophoneSupported(window.isSecureContext,navigator.mediaDevices))
         const warn=(event:BeforeUnloadEvent)=>{
-            if(phaseRef.current==='idle')return
+            if(phaseRef.current==='idle'&&!captureSession.hasRetainedCapture())return
             event.preventDefault();event.returnValue=''
         }
         const hide=()=>{if(document.hidden)setMic('off')}
@@ -108,12 +112,14 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             mounted.current=false
             window.removeEventListener('beforeunload',warn)
             document.removeEventListener('visibilitychange',hide)
+            captureSession.reset()
             if(phaseRef.current!=='idle')void lifecycle.current.end()
         }
-    },[])
+    },[captureSession])
     const start=()=>{
         if(phaseRef.current!=='idle')return
-        diagnosticStart.current=performance.now();setSamples([]);setFailureReason('');setCaptureStatus('')
+        setLeaveRequested(false)
+        diagnosticStart.current=performance.now();setSamples([]);setFailureReason('')
         try{
             const {token,host}=selectStreamCredentials(target,getxHomeToken(),getxCloudToken(),{
                 home:authState?.streamingTokens?.xHomeToken?.data.offeringSettings?.regions,
@@ -148,11 +154,17 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
             })
         }catch(cause){failStart(cause)}
     }
+    const leaveSetup=()=>{
+        if(captureSession.hasRetainedCapture())setLeaveRequested(true)
+        else onExit()
+    }
     const end=async(destination:'browse'|'setup'='browse',nextBitrate?:number)=>{
         if(phaseRef.current==='stopping')return
-        if(phaseRef.current==='idle'){onExit();return}
+        if(phaseRef.current==='idle'){leaveSetup();return}
+        if(destination==='browse'&&captureSession.hasRetainedCapture())destination='setup'
         if(phaseRef.current!=='stopFailed'||destination!==exitDestination.current||nextBitrate!==undefined)pendingSetupBitrate.current=destination==='setup'?nextBitrate:undefined
         exitDestination.current=destination
+        captureSession.suspendLiveCapture()
         transition('stopping');setMic('off');setAdapter(null)
         const stopped=await lifecycle.current.end()
         if(!mounted.current)return
@@ -187,9 +199,13 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
     }
     const button='v3-button v3-button-secondary'
     const diagnostics={samples,type:target.type,status,reason:failureReason,recommendedCap:advice,onApplyRecommendation:applyAdvice}
-    if(phase==='playing'&&adapter&&status!=='Error'){
-        const connected=status==='Connected'
-        return <main className="v3-stream-page">
+    const playing=phase==='playing'&&adapter!==null&&status!=='Error'
+    const connected=playing&&status==='Connected'
+    const captureControls=<CaptureControls playing={playing} connected={connected} host={captureHost} surface={()=>playerSurface.current} state={capture} session={captureSession}/>
+    if(playing&&adapter){
+        const captureStatus=capture.phase==='recording'?'Recording':capture.phase==='replay'?'Replay active':
+            capture.phase==='stopping'||capture.phase==='savingReplay'?'Finishing clip':capture.phase==='ready'?'Capture ready':''
+        return <>{captureControls}<main className="v3-stream-page">
             <Head><title>{target.name} · Greenlight V3</title></Head>
             <StreamWorkspace name={target.name} mode={mode} status={status} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
@@ -219,7 +235,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                             {mic==='failed'&&<p role="alert">Microphone unavailable or disconnected. Check permissions and Xbox chat support before retrying.</p>}
                         </>:<p className="v3-muted">Voice chat is unavailable in this session.</p>}
                     </>,
-                    Captures:<CaptureControls connected={connected} surface={()=>playerSurface.current} onStatusChange={setCaptureStatus}/>,
+                    Captures:<div className="v3-capture-host" ref={setCaptureHost}/>,
                     Connection:<>
                         <div className="v3-actions">
                             <button type="button" className={button} aria-pressed={showStats} onClick={()=>setShowStats(value=>!value)}>Streaming statistics</button>
@@ -236,7 +252,7 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                         onStatusChanged={value=>{
                             if(phaseRef.current!=='playing')return
                             setStatus(value)
-                            if(value!=='Connected')setMic('off')
+                            if(value!=='Connected'){captureSession.suspendLiveCapture();setMic('off')}
                         }}
                         useWebGpu={false}
                         {...inputOptions}
@@ -259,15 +275,23 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
                     />
                 </div>
             </StreamWorkspace>
-        </main>
+        </main></>
     }
-    return <main className="v3-session" ref={setupScope}>
+    return <>{captureControls}<main className="v3-session" ref={setupScope}>
         <Head><title>{target.name} · Greenlight V3</title></Head>
-        <DashboardInput enabled={phase==='idle'} scope={setupScope} keyboardNavigation={false} onBack={onExit}/>
+        <DashboardInput enabled={phase==='idle'} scope={setupScope} keyboardNavigation={false} onBack={leaveSetup}/>
         <header className="v3-page-header v3-session-header">
             <div><p>{mode}</p><h1>{target.name}</h1></div>
-            {phase==='idle'&&<button type="button" className={button} onClick={()=>void end()}><ArrowLeft size={17} aria-hidden="true"/> Back to {cloud?'library':'consoles'}</button>}
+            {phase==='idle'&&<button type="button" className={button} onClick={leaveSetup}><ArrowLeft size={17} aria-hidden="true"/> Back to {cloud?'library':'consoles'}</button>}
         </header>
+        {phase==='idle'&&leaveRequested&&captureSession.hasRetainedCapture()&&<section className="v3-panel v3-start-failure">
+            <p role="alert">Leaving clears the capture from this page. You can save a copy below.</p>
+            <div className="v3-actions">
+                <button type="button" className={button} onClick={()=>setLeaveRequested(false)}>Stay here</button>
+                <button type="button" className={button} onClick={onExit}>Clear capture and leave</button>
+            </div>
+        </section>}
+        {phase==='idle'&&<div className="v3-retained-captures" ref={setCaptureHost}/>}
         {phase==='idle'&&<div className="v3-panel v3-settings-panel v3-session-setup">
             <h2>Stream setup</h2>
             <div className="v3-settings-grid">
@@ -318,10 +342,11 @@ export default function RemotePlay({target,onExit}:{target:WebStreamTarget;onExi
         </section>}
         {phase==='stopping'&&<section className="v3-panel v3-stream-progress"><LoaderCircle size={24} aria-hidden="true"/><h2 role="status">Waiting for Xbox to end the session…</h2></section>}
         {phase==='stopFailed'&&<section className="v3-panel v3-start-failure" role="alert"><div><h2>Xbox hasn’t confirmed the session ended</h2><p>A previous request may still be pending. Retry before leaving.</p></div></section>}
+        {phase!=='idle'&&<div className="v3-retained-captures" ref={setCaptureHost}/>}
         {phase!=='idle'&&<StreamDiagnostics {...diagnostics}/>}
         {phase!=='idle'&&phase!=='startFailed'&&<div className="v3-actions">
             <button type="button" className={button} disabled={phase==='stopping'} onClick={()=>void end(phase==='stopFailed'?exitDestination.current:'browse')}>{phase==='stopFailed'?'Retry ending session':phase==='starting'?'Cancel and end session':'End session'}</button>
             {phase==='playing'&&<button type="button" className={button} onClick={()=>void end('setup')}>End stream and return to setup</button>}
         </div>}
-    </main>
+    </main></>
 }

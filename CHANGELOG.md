@@ -59,6 +59,8 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Changed / fixed
 
+- In the separate V3 Electron and web clients, captures remain available after a disconnect or return to setup. Ending a session finalizes an active clip, and leaving a page with a capture asks for confirmation.
+
 - Testable Classic heartbeat lifecycle with immediate cancellation and recovery from transient keepalive failures; shared IPC permissions and independent regression/coverage workflow.
 
 - Classic sends an immediate non-overlapping keepalive, retries failed requests and shows unexpected channel closures instead of silently navigating away. Explicit disconnect preserves the remote session.

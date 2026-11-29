@@ -83,3 +83,21 @@ test('missing or invalid replay output is not exposed for download',async()=>{
         assert.equal(f.counts().disposals,1)
     }
 })
+
+test('stopping playback discards a rolling buffer and preserves an explicitly requested replay',async()=>{
+    const rolling=fixture()
+    rolling.session.startReplay(video,audio,30)
+    assert.equal(rolling.session.hasRetainedCapture(),false)
+    rolling.session.suspendLiveCapture()
+    assert.equal(rolling.counts().disposals,1)
+    assert.deepEqual(rolling.states.at(-1),{phase:'idle'})
+
+    const saving=fixture()
+    saving.session.startReplay(video,audio,30)
+    const pending=saving.session.saveReplay()
+    assert.equal(saving.session.hasRetainedCapture(),true)
+    saving.session.suspendLiveCapture()
+    saving.finish();await pending
+    assert.equal(saving.states.at(-1)?.blob,clip)
+    assert.equal(saving.counts().disposals,1)
+})

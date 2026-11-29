@@ -23,7 +23,7 @@ function fixture(prepareTrim?:typeof trimClip){
         assert.equal(source,video);shots++
         return await new Promise<Blob>(resolve=>{completeShot=resolve})
     },record,undefined,prepareTrim)
-    return {session,states,counts:()=>({shots,starts,stops}),shot:()=>completeShot(png),finish:(blob:Blob|null=clip,error=false)=>completeRecording(blob,error)}
+    return {session,states,counts:()=>({shots,starts,stops}),shot:(blob=png)=>completeShot(blob),finish:(blob:Blob|null=clip,error=false)=>completeRecording(blob,error)}
 }
 
 test('capture media is scoped to the owned surface and rejects undecoded video',()=>{
@@ -102,6 +102,7 @@ test('only the current WebM capture can be trimmed and failed output keeps the o
     const f=fixture(async()=>{attempts++;return new Blob(['invalid'],{type:'image/png'})})
     const screenshot=f.session.takeScreenshot(video);f.shot();await screenshot
     await f.session.trim(png,video,range)
+    assert.equal(f.session.discard(),true)
     f.session.startRecording(video,audio);f.finish()
     const initial=f.states.at(-1)
     await f.session.trim(trimmed,video,range)
@@ -130,7 +131,7 @@ test('cancelling trim keeps the source and ignores stale progress and completion
     assert.equal(f.states.length,count)
 })
 
-test('discarding a capture or ending playback aborts its pending trim',async()=>{
+test('discarding a capture or leaving its page aborts its pending trim',async()=>{
     for(const end of ['discard','reset'] as const){
         let signal!:AbortSignal
         let finish!:(output:Blob)=>void
@@ -147,4 +148,51 @@ test('discarding a capture or ending playback aborts its pending trim',async()=>
         finish(trimmed);await pending
         assert.equal(f.states.length,count)
     }
+})
+
+test('ending playback finalizes the recording once and protects its result from replacement',async()=>{
+    const f=fixture()
+    f.session.startRecording(video,audio)
+    assert.equal(f.session.hasRetainedCapture(),true)
+    f.session.suspendLiveCapture();f.session.suspendLiveCapture()
+    assert.equal(f.counts().stops,1)
+    assert.equal(f.states.at(-1)?.phase,'stopping')
+    f.finish()
+    f.session.suspendLiveCapture()
+    await f.session.takeScreenshot(video)
+    f.session.startRecording(video,audio)
+    assert.deepEqual(f.counts(),{shots:0,starts:1,stops:1})
+    assert.equal(f.states.at(-1)?.blob,clip)
+    assert.equal(f.session.discard(),true)
+    assert.equal(f.session.hasRetainedCapture(),false)
+    const next=f.session.takeScreenshot(video);f.shot();await next
+    assert.equal(f.states.at(-1)?.blob,png)
+})
+
+test('a copied screenshot frame and local clip trim can finish after playback ends',async()=>{
+    const screenshot=fixture()
+    const pngPending=screenshot.session.takeScreenshot(video)
+    screenshot.session.suspendLiveCapture()
+    screenshot.shot();await pngPending
+    assert.equal(screenshot.states.at(-1)?.blob,png)
+
+    let finish!:(output:Blob)=>void
+    const recording=fixture(()=>new Promise(resolve=>{finish=resolve}))
+    recording.session.startRecording(video,audio);recording.finish()
+    const pending=recording.session.trim(clip,video,range)
+    recording.session.suspendLiveCapture()
+    finish(trimmed);await pending
+    assert.equal(recording.states.at(-1)?.blob,clip)
+    assert.equal(recording.states.at(-1)?.trim?.phase,'ready')
+})
+
+test('invalid media output never becomes a retained capture',async()=>{
+    const f=fixture()
+    const pending=f.session.takeScreenshot(video)
+    f.shot(new Blob(['not a PNG'],{type:'text/plain'}));await pending
+    assert.equal(f.session.hasRetainedCapture(),false)
+    assert.deepEqual(f.states.at(-1),{phase:'failed'})
+    f.session.startRecording(video,audio);f.finish(new Blob([],{type:'video/webm'}))
+    assert.equal(f.session.hasRetainedCapture(),false)
+    assert.deepEqual(f.states.at(-1),{phase:'failed'})
 })
