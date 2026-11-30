@@ -42,12 +42,12 @@ export class WebFullscreen {
         }
         this.owned=this.document.fullscreenElement===this.target
     }
-    setEnabled(enabled:boolean){
-        if(this.disposed)return
+    setEnabled(enabled:boolean):Promise<void>|undefined{
+        if(this.disposed)return undefined
         this.enabled=enabled
-        if(enabled)return
-        if(this.pending){this.releaseOnSettle=true;return}
-        if(this.owned)return this.releaseOwnedFullscreen()
+        if(enabled)return undefined
+        if(this.pending){this.releaseOnSettle=true;return undefined}
+        return this.owned?this.releaseOwnedFullscreen():undefined
     }
     private async releaseOwnedFullscreen(){
         this.pending=true
