@@ -26,8 +26,9 @@ export function normalizeConsoles(response:unknown):ConsoleSummary[]{
 export function consoleReady(item:ConsoleSummary){
     return item.remoteManagementEnabled===true&&item.consoleStreamingEnabled===true
 }
-export function searchConsoles<T extends ConsoleSummary & {originalName?: string}>(items:T[],query:string){
+export function searchConsoles<T extends ConsoleSummary & {originalName?: string}>(items:T[],query:string,pinned?:ReadonlySet<string>){
     const search=query.trim().toLowerCase()
     return items.filter(item=>item.name.toLowerCase().includes(search)||item.originalName?.toLowerCase().includes(search))
-        .sort((a,b)=>Number(consoleReady(b))-Number(consoleReady(a))||a.name.localeCompare(b.name))
+        .sort((a,b)=>Number(pinned?.has(b.id)===true)-Number(pinned?.has(a.id)===true)
+            ||Number(consoleReady(b))-Number(consoleReady(a))||a.name.localeCompare(b.name))
 }

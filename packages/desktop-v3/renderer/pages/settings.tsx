@@ -87,7 +87,8 @@ export default function SettingsPage() {
                 || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) throw Error('Invalid backup')
             if (!window.confirm('Replace your current StreamCloud preferences with this backup?')) return
             const imported = normalizeStreamPreferences(data.preferences)
-            const saved = await savePreferences({...imported, targetSetups: preferences.targetSetups, consoleAppearances: preferences.consoleAppearances, profileAppearances: preferences.profileAppearances})
+            const saved = await savePreferences(previous => ({...imported, targetSetups: previous.targetSetups, consoleAppearances: previous.consoleAppearances,
+                consolePins: previous.consolePins, profileAppearances: previous.profileAppearances}))
             setBackupError(!saved)
             setBackupStatus(saved ? 'Settings imported.' : 'Imported settings apply until this window closes. Local storage is unavailable.')
         } catch {
@@ -268,7 +269,8 @@ export default function SettingsPage() {
             <Row title="Restore defaults" description="Reset device-wide V3 preferences.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => {
                     if (window.confirm('Restore the StreamCloud V3 device defaults?')) {
-                        void savePreferences({...defaultStreamPreferences, targetSetups: preferences.targetSetups, consoleAppearances: preferences.consoleAppearances, profileAppearances: preferences.profileAppearances})
+                        void savePreferences(previous => ({...defaultStreamPreferences, targetSetups: previous.targetSetups, consoleAppearances: previous.consoleAppearances,
+                            consolePins: previous.consolePins, profileAppearances: previous.profileAppearances}))
                         setBackupError(false)
                         setBackupStatus('Defaults restored.')
                     }

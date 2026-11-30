@@ -6,7 +6,7 @@ import type {WebControllerPreset} from '../renderer/utils/controlleroptions'
 import type {WebTouchMode} from '../renderer/utils/sessionoptions'
 import {webRecordingPreferences, webReplayDurations} from './recordingpreferences'
 import {normalizeTargetSetups,type SavedTargetSetup} from './websetup'
-import {normalizeConsoleAppearances,normalizeProfileAppearances,type ConsoleAppearance,type ProfileAppearance} from './dashboardappearance'
+import {normalizeConsoleAppearances,normalizeConsolePins,normalizeProfileAppearances,type ConsoleAppearance,type ConsolePin,type ProfileAppearance} from './dashboardappearance'
 import {normalizeVideoUpscale,type VideoUpscale} from './upscaling'
 import {normalizeKeyboardController,type KeyboardController} from '../../player/src/client/lib/input/keyboardcontroller'
 import {normalizeAppearance,type appearanceThemes,type appearanceAccents} from '../../desktop/renderer/lib/appearance'
@@ -51,6 +51,7 @@ export interface StreamPreferences {
     showUnavailable: boolean
     targetSetups: SavedTargetSetup[]
     consoleAppearances: ConsoleAppearance[]
+    consolePins: ConsolePin[]
     profileAppearances: ProfileAppearance[]
 }
 
@@ -61,7 +62,7 @@ export const defaultStreamPreferences: StreamPreferences = {
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
     clipSeconds: 60, clipBitrate: 3000000, replaySeconds: 30, captureAudio: true,
-    libraryLayout: 'grid', showUnavailable: false, targetSetups: [], consoleAppearances: [], profileAppearances: [],
+    libraryLayout: 'grid', showUnavailable: false, targetSetups: [], consoleAppearances: [], consolePins: [], profileAppearances: [],
 }
 
 export function normalizeStreamPreferences(input: unknown): StreamPreferences {
@@ -102,6 +103,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         showUnavailable: value.showUnavailable === true,
         targetSetups: normalizeTargetSetups(value.targetSetups),
         consoleAppearances: normalizeConsoleAppearances(value.consoleAppearances),
+        consolePins: normalizeConsolePins(value.consolePins),
         profileAppearances: normalizeProfileAppearances(value.profileAppearances),
     }
 }
@@ -118,7 +120,7 @@ export function preferredControllerProfile(preferences: StreamPreferences) {
 }
 
 export function portableStreamPreferences(preferences: StreamPreferences) {
-    const {targetSetups, consoleAppearances, profileAppearances, ...portable} = preferences
+    const {targetSetups, consoleAppearances, consolePins, profileAppearances, ...portable} = preferences
     return portable
 }
 

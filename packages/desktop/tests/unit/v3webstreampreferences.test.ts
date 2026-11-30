@@ -20,6 +20,21 @@ test('console appearance is keyed by account and device and excluded from portab
     assert.equal('profileAppearances' in portableStreamPreferences(preferences),false)
 })
 
+test('pinned consoles keep separate account entries and stay out of portable settings', () => {
+    const saved=normalizeStreamPreferences({consolePins:[
+        {account:'100',id:'pinned-console',extra:'ignore'},
+        {account:'100',id:'pinned-console'},
+        {account:'200',id:'pinned-console'},
+        {account:'invalid',id:'discard'},
+        {account:'100',id:' '},
+        {account:'100',id:'a'.repeat(129)},
+    ]})
+    assert.deepEqual(saved.consolePins,[{account:'100',id:'pinned-console'},{account:'200',id:'pinned-console'}])
+    assert.deepEqual(normalizeStreamPreferences(JSON.parse(JSON.stringify(saved))),saved)
+    assert.equal('consolePins' in portableStreamPreferences(saved),false)
+    assert.equal(JSON.stringify(portableStreamPreferences(saved)).includes('pinned-console'),false)
+})
+
 test('video output scales decoded dimensions without changing the requested stream', () => {
     const preferences = normalizeStreamPreferences({resolution:1080,videoUpscale:'4k'})
     assert.equal(preferences.videoUpscale,'4k')

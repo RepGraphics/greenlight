@@ -17,3 +17,11 @@ test('console search is case-insensitive and prioritizes remote-play-ready devic
     assert.deepEqual(searchConsoles(items,'').map(item=>item.id),['one','three','two'])
     assert.deepEqual(items.map(item=>item.id),['two','one','three'])
 })
+
+test('pinned consoles are sorted first within the search results',()=>{
+    const items=[ready,{...ready,id:'two',name:'Study',originalName:'Attic Xbox',consoleStreamingEnabled:false}]
+    const pinned=new Set(['two','unavailable-console'])
+    assert.deepEqual(searchConsoles(items,'xbox',pinned).map(item=>item.id),['two','one'])
+    assert.deepEqual(searchConsoles(items,'bedroom',pinned).map(item=>item.id),['one'])
+    assert.deepEqual(items.map(item=>item.id),['one','two'])
+})
