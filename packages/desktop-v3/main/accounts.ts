@@ -4,7 +4,7 @@ import {xboxImage} from '../shared/xboxart'
 import {deviceCodeDetails,deviceCodeRemaining} from '../shared/devicesignin'
 import {normalizeLibraryCollections, type LibraryCollections} from '../shared/librarycollections'
 
-export type StoredXboxAccount = XboxAccount & {encryptedRefreshToken: string; libraryCollections?: LibraryCollections}
+export type StoredXboxAccount = XboxAccount & {encryptedRefreshToken: string; libraryCollections?: LibraryCollections; lastUsed?: true}
 type Tokens = Pick<DesktopSession, 'webToken' | 'streamingTokens'> & {refreshToken: string}
 
 export interface AccountServices<UserToken> {
@@ -44,7 +44,9 @@ export class DesktopAccounts<UserToken> {
 
     async list() {
         const available = await this.service.canSave().catch(() => false)
-        return {available, accounts: this.service.read().map(accountSummary)}
+        const entries = this.service.read()
+        const recentAccountId = entries.find(entry => entry.lastUsed === true)?.id ?? null
+        return {available, accounts: entries.map(accountSummary), recentAccountId}
     }
 
     async start() {
@@ -137,10 +139,12 @@ export class DesktopAccounts<UserToken> {
             const entries = this.service.read()
             const index = entries.findIndex(account => account.id === profile.id)
             if (index < 0 && entries.length >= accountLimit) return undefined
-            const entry = {...accountSummary(profile), encryptedRefreshToken, libraryCollections: entries[index]?.libraryCollections}
+            const entry: StoredXboxAccount = {
+                ...accountSummary(profile), encryptedRefreshToken, libraryCollections: entries[index]?.libraryCollections, lastUsed: true,
+            }
             if (index < 0) entries.push(entry)
             else entries[index] = entry
-            this.service.write(entries)
+            this.service.write(entries.map(account => account !== entry && account.lastUsed ? {...account, lastUsed: undefined} : account))
             return entry
         } catch {
             this.expectCurrent(generation)

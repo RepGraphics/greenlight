@@ -92,7 +92,37 @@ test('unavailable secure storage allows a temporary session without writing a pr
     assert.deepEqual(session.libraryCollections,{favorites:[],recent:[]})
     assert.throws(()=>accounts.saveLibraryCollections(session.account!.id,{favorites:['private-game']}),/active saved account/)
     assert.equal(accounts.streamRefreshToken('home','home-101'),'101:1')
-    assert.deepEqual(await accounts.list(),{available:false,accounts:[]})
+    assert.deepEqual(await accounts.list(),{available:false,accounts:[],recentAccountId:null})
+})
+
+test('the last successful account is remembered across restart without reordering saved profiles', async () => {
+    const mock = fixture()
+    const manager = new DesktopAccounts(mock.services)
+    await manager.start()
+    const first = await manager.finish()
+    mock.choose('202')
+    await manager.start()
+    const second = await manager.finish()
+
+    const restarted = new DesktopAccounts(mock.services)
+    const listing = await restarted.list()
+    assert.deepEqual(listing.accounts.map(account => account.name), ['Northstar', 'OrbitPilot'])
+    assert.equal(listing.recentAccountId, second.account?.id)
+    assert.ok(listing.accounts.every(account => !('lastUsed' in account)))
+
+    const invalid = new DesktopAccounts({...mock.services, refresh: async () => '202'})
+    await assert.rejects(invalid.open(first.account!.id), /different Xbox account/)
+    assert.equal((await restarted.list()).recentAccountId, second.account?.id)
+    await restarted.open(first.account!.id)
+    assert.equal((await restarted.list()).recentAccountId, first.account?.id)
+    restarted.remove(first.account!.id)
+    assert.equal((await restarted.list()).recentAccountId, null)
+
+    mock.services.write(mock.read().map(({lastUsed, ...account}) => account))
+    const migrated = new DesktopAccounts(mock.services)
+    assert.equal((await migrated.list()).recentAccountId, null)
+    await migrated.open(second.account!.id)
+    assert.equal((await migrated.list()).recentAccountId, second.account?.id)
 })
 
 test('saved cloud library collections survive account refresh and are removed with their account', async () => {

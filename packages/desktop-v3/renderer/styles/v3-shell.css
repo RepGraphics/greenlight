@@ -356,7 +356,7 @@
 .v3-game-link:hover strong { color: var(--v3-accent-hover); }
 .v3-game-art { position: relative; display: grid; place-items: center; overflow: hidden; background: #252e37; color: #91a0af; }
 .v3-game-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 36%; }
-.v3-game-art-image { position: absolute; inset: 0; }
+.v3-artwork-image { position: absolute; inset: 0; }
 .v3-game-art img[hidden], .v3-avatar img[hidden] { display: none; }
 .v3-game-card-body { display: grid; align-content: start; min-width: 0; min-height: 59px; gap: 4px; padding: 10px 10px 7px; }
 .v3-game-card-body strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: .9rem; font-weight: 650; line-height: 1.22; overflow-wrap: anywhere; }

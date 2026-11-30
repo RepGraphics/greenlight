@@ -5,16 +5,17 @@ import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinp
 import {useAuth} from '../contexts/AuthContext'
 import type {XboxAccount} from '../../shared/desktopcontracts'
 import Brand from './brand'
+import ArtworkImage from './artworkimage'
 
-export function AccountAvatar({account, name}: {account?: XboxAccount | null; name: string}) {
+export function AccountAvatar({account, name, lazy}: {account?: XboxAccount | null; name: string; lazy?: boolean}) {
     return <span className="v3-account-icon" aria-hidden="true">
         {Array.from(name)[0]?.toLocaleUpperCase()}
-        {account?.avatar && <img key={account.avatar} src={account.avatar} alt="" referrerPolicy="no-referrer" onError={event => {event.currentTarget.hidden = true}}/>}
+        {account?.avatar && <ArtworkImage key={account.avatar} source={account.avatar} lazy={lazy}/>}
     </span>
 }
 
 export default function AccountPicker({onAdd}: {onAdd: () => void}) {
-    const {savedAccounts, canSaveAccounts, openAccount, removeAccount, logout} = useAuth()
+    const {savedAccounts, recentAccountId, canSaveAccounts, openAccount, removeAccount, logout} = useAuth()
     const [pending, setPending] = useState<{id: string; opening: boolean} | null>(null)
     const [error, setError] = useState('')
     const [removeTarget, setRemoveTarget] = useState<XboxAccount | null>(null)
@@ -34,7 +35,11 @@ export default function AccountPicker({onAdd}: {onAdd: () => void}) {
         else if (!pending && !manager.current?.open) {
             const target = lastTile.current
             if (target?.isConnected && !target.disabled) target.focus()
-            else rail.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+            else {
+                const initial = rail.current?.querySelector<HTMLButtonElement>('button[data-last-used="true"]:enabled')
+                    ?? rail.current?.querySelector<HTMLButtonElement>('button:enabled')
+                initial?.focus()
+            }
         }
     }, [pending])
     useEffect(() => {
@@ -98,7 +103,7 @@ export default function AccountPicker({onAdd}: {onAdd: () => void}) {
                 {error && <p className="v3-notice" role="alert">{error}</p>}
                 <div ref={rail} className="v3-account-grid" role="group" aria-label="Saved Xbox accounts" aria-busy={pending?.opening || undefined}>
                     {savedAccounts.map(account => <button type="button" className="v3-account-select" key={account.id}
-                        data-opening={opening?.id === account.id} disabled={pending !== null || !canSaveAccounts}
+                        data-opening={opening?.id === account.id} data-last-used={recentAccountId === account.id} disabled={pending !== null || !canSaveAccounts}
                         onClick={event => {lastTile.current = event.currentTarget; void open(account)}}>
                         <AccountAvatar account={account} name={account.name}/>
                         <span className="v3-account-tile-name" title={account.name}>{account.name}</span>
@@ -141,7 +146,7 @@ export default function AccountPicker({onAdd}: {onAdd: () => void}) {
                 </div>
             </> : <ul className="v3-account-manager-list">
                 {savedAccounts.map(account => <li key={account.id}>
-                    <AccountAvatar account={account} name={account.name}/>
+                    <AccountAvatar account={account} name={account.name} lazy/>
                     <span>{account.name}</span>
                     <button type="button" className="v3-button v3-button-secondary" aria-label={'Remove '+account.name} data-remove-account={account.id}
                         disabled={pending !== null} onClick={() => {lastRemovalTarget.current = account.id; setRemoveTarget(account)}}>

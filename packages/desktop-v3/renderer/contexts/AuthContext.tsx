@@ -24,6 +24,7 @@ interface AuthContextType {
   openAccount: (id: string) => Promise<boolean>;
   removeAccount: (id: string) => Promise<void>;
   savedAccounts: XboxAccount[];
+  recentAccountId: string | null;
   activeAccount: XboxAccount | null;
   accountSaved: boolean;
   desktop: boolean;
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [desktop,setDesktop]=useState(false);
   const [canSaveAccounts,setCanSaveAccounts]=useState(false);
   const [savedAccounts,setSavedAccounts]=useState<XboxAccount[]>([]);
+  const [recentAccountId,setRecentAccountId]=useState<string|null>(null);
   const [activeAccount,setActiveAccount]=useState<XboxAccount|null>(null);
   const [accountSaved,setAccountSaved]=useState(false);
   const [libraryCollections,setLibraryCollections]=useState(emptyLibraryCollections);
@@ -81,7 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setDesktop(Boolean(native));
     if (native) {
       void native.accounts.cancel().then(()=>native.accounts.list()).then(result=>{
-        if(current){setSavedAccounts(result.accounts);setCanSaveAccounts(result.available)}
+        if(current){
+          setSavedAccounts(result.accounts);
+          setCanSaveAccounts(result.available);
+          setRecentAccountId(result.recentAccountId);
+        }
       }).catch(()=>{}).finally(()=>{if(current)setIsAuthenticating(false)});
     } else setIsAuthenticating(false);
     return () => { current=false; attempts.current.cancel(); active.current=null; };
@@ -94,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if(!isCurrent())return;
     setSavedAccounts(list.accounts);
     setCanSaveAccounts(list.available);
+    setRecentAccountId(list.recentAccountId);
   };
 
   const resetLibrary=(collections=emptyLibraryCollections())=>{
@@ -132,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccountSaved(session.saved);
     if(session.saved&&session.account){
       const account=session.account;
+      setRecentAccountId(account.id);
       setSavedAccounts(previous=>previous.some(item=>item.id===account.id)
         ?previous.map(item=>item.id===account.id?account:item):[...previous,account]);
     }
@@ -261,6 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         openAccount,
         removeAccount,
         savedAccounts,
+        recentAccountId,
         activeAccount,
         accountSaved,
         desktop,

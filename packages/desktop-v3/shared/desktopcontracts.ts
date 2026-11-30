@@ -36,7 +36,7 @@ export interface DesktopBridge {
         save: (value: StreamPreferences) => Promise<void>
     }
     accounts: {
-        list: () => Promise<{available: boolean; accounts: XboxAccount[]}>
+        list: () => Promise<{available: boolean; accounts: XboxAccount[]; recentAccountId: string | null}>
         start: () => Promise<DeviceCodePrompt>
         finish: () => Promise<DesktopSession>
         open: (id: string) => Promise<DesktopSession>
