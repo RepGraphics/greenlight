@@ -7,6 +7,7 @@ import {diagnosticFileLimit,parseDiagnostics} from '../../../desktop/renderer/li
 import {summarizeDiagnostics} from '../../../desktop/renderer/lib/streamdiagnostics'
 import DashboardLayout from '../components/dashboardlayout'
 import {StreamDiagnosticGraph} from '../components/streamdiagnostics'
+import ConnectionTimeline from '../components/connectiontimeline'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 
 const secondary='v3-button v3-button-secondary'
@@ -143,6 +144,7 @@ function DiagnosticReports(){
                 </div>
             </div>
             {attempt.reason&&<p className="v3-muted">Failure reason <code>{attempt.reason}</code></p>}
+            {attempt.timeline&&<ConnectionTimeline events={attempt.timeline}/>}
             <dl className="v3-activity-metrics">
                 <div><dt>Connection quality</dt><dd>{qualityLabel(summary.quality)}</dd></div>
                 <div><dt>Valid samples</dt><dd>{summary.sampleCount} / {attempt.samples.length}</dd></div>

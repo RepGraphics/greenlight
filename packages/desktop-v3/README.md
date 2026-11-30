@@ -50,7 +50,7 @@ Save to library keeps a screenshot, clip, replay or trimmed copy on this device 
 
 During a connected stream, use Fullscreen to expand the playback surface. The stream controls and on-screen controller remain available. A disconnect releases owned fullscreen, including a request that completes after the disconnect. Use Exit fullscreen or the browser?s exit gesture to return to the window.
 
-Connection history and diagnostics keeps up to five minutes of measurements for the current stream and up to three failed attempts from the same stream page. Open the panel for latency, jitter, FPS and bitrate graphs. Export the JSON before leaving the stream page to keep a copy. It excludes credentials, addresses, game identifiers and account identifiers.
+Connection history and diagnostics shows elapsed time for stages such as Xbox authorization, network route exchange and the first decoded frame. It keeps up to five minutes of measurements for the current stream and up to three failed attempts from the same stream page. Export the JSON before leaving and reopen it from Activity to review each attempt. The report contains numeric measurements and known connection stages and states.
 
 Activity can open Classic and V3 diagnostics files locally and compare attempts in a report. Turn on session history there to keep up to 100 summaries on this device. The history includes start time, connected time, mode, outcome and connection metrics. Filter entries by mode or outcome, export them as CSV, or clear the history from Activity.
 

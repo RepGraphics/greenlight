@@ -1,8 +1,9 @@
 import {sanitizeSample,createDiagnosticReport,streamFailureReasons,type DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {appendGraphSample} from '../../../desktop/renderer/lib/networkgraph'
 import type {StreamMetrics} from '../../../player/src/client/metrics'
+import {readConnectionTimeline,type ConnectionEvent} from '../../../desktop/renderer/lib/connectiontimeline'
 
-export type WebDiagnosticAttempt = {state:string;reason:string;samples:DiagnosticSample[]}
+export type WebDiagnosticAttempt = {state:string;reason:string;samples:DiagnosticSample[];timeline?:ConnectionEvent[]}
 
 export function appendWebDiagnostic(samples:DiagnosticSample[],metrics:StreamMetrics,elapsedSeconds:number){
     if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0)return samples
@@ -20,9 +21,19 @@ const diagnosticStates=['Initializing','Connecting','Negotiated','Connected','Re
 const safeState=(state:string)=>diagnosticStates.includes(state)?state:'Unknown'
 const safeReason=(reason:string)=>streamFailureReasons.includes(reason)?reason:''
 
-export function webDiagnosticReport(samples:DiagnosticSample[],type:'home'|'cloud',status:string,reason:string,previousAttempts:WebDiagnosticAttempt[]=[]){
-    const previous=previousAttempts.slice(-3).map(attempt=>({
+export function webDiagnosticReport(samples:DiagnosticSample[],type:'home'|'cloud',status:string,reason:string,previousAttempts:WebDiagnosticAttempt[]=[],timeline?:ConnectionEvent[]){
+    const previous=previousAttempts.slice(-3)
+    const sanitized=previous.map(attempt=>({
         state:safeState(attempt.state),reason:safeReason(attempt.reason),samples:attempt.samples,
     }))
-    return createDiagnosticReport(samples,type,safeState(status),'video',previous,safeReason(reason))
+    const report=createDiagnosticReport(samples,type,safeState(status),'video',sanitized,safeReason(reason))
+    const events = readConnectionTimeline(timeline)
+    return {
+        ...report,
+        ...(events.length ? {timeline:events} : {}),
+        previousAttempts:report.previousAttempts.map((attempt,index)=>{
+            const priorEvents=readConnectionTimeline(previous[index].timeline)
+            return priorEvents.length ? {...attempt,timeline:priorEvents} : attempt
+        }),
+    }
 }

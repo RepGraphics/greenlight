@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {defaultStreamOrigin,returnedSessionPath,createRemoteSession,selectStreamCredentials,provisioningMessage,type RemoteRpc} from '../../../desktop-v3/renderer/utils/remotesession'
+import {defaultStreamOrigin,returnedSessionPath,createRemoteSession,selectStreamCredentials,xboxProvisioningStage,type RemoteRpc} from '../../../desktop-v3/renderer/utils/remotesession'
 import {SessionLifecycle} from '../../renderer/lib/sessionlifecycle'
 import {startFailureReason} from '../../../desktop-v3/renderer/utils/startfailure'
 const host='https://uks.core.gssv-play-prodxhome.xboxlive.com'
@@ -30,13 +30,15 @@ test('select only the token-provided default Xbox region and validate returned s
     assert.throws(()=>returnedSessionPath({sessionPath:'/v5/sessions/cloud/a'},'home'))
 })
 test('web player adapter sends object ICE candidates and routes signaling through the owned session',async()=>{
-    const f=fixture(),session=createRemoteSession(f.rpc,config,token,{kind:'web',refreshToken:'refresh'})
+    const stages:string[]=[]
+    const f=fixture(),session=createRemoteSession(f.rpc,config,token,{kind:'web',refreshToken:'refresh'},stage=>stages.push(stage))
     const id=await session.start(),player=session.player(id)
     assert.equal(player.getSessionId(),'session-1')
     assert.equal(player.getStreamConfig().resolution,720)
     await player.getStreamStatus();await player.sendSDPOffer({type:'offer',sdp:'offer'})
     await player.sendICECandidates([JSON.stringify({candidate:'candidate:1',sdpMid:'0'})])
     await player.sendMSALToken();await player.sendKeepalive();await session.stop(id)
+    assert.deepEqual(stages,['sdp','ice'])
     assert.deepEqual(f.calls.map(item=>item[0]),['start','status','sdp','ice','connect','keepalive','stop'])
     assert.deepEqual(f.calls[3][1].candidates,[{candidate:'candidate:1',sdpMid:'0'}])
     assert.equal(f.calls[4][1].refreshToken,'refresh')
@@ -139,17 +141,18 @@ test('cloud session adapter reports server queue states and stops its own cloud 
     const session=createRemoteSession(f.rpc,cloudConfig,token,{kind:'web',refreshToken:'refresh'},message=>messages.push(message))
     const id=await session.start(),player=session.player(id)
     await player.getStreamStatus()
-    assert.deepEqual(messages,['Waiting in the Xbox Cloud Gaming queue…'])
+    assert.deepEqual(messages,['queued'])
     assert.equal(player.getStreamConfig().type,'cloud')
     await session.stop(id)
     assert.equal(f.calls.at(-1)?.[1].sessionPath,cloudPath)
     assert.equal(f.calls[0][1].xCloudStreamConfig.id,'title')
 })
-test('provisioning messages expose only known status labels',()=>{
-    assert.equal(provisioningMessage({state:'ReadyToConnect'}),'Authorizing Xbox session…')
-    assert.equal(provisioningMessage({state:'Provisioned'}),'Negotiating stream…')
-    assert.equal(provisioningMessage({state:'secret-token'}),null)
-    assert.equal(provisioningMessage(null),null)
+test('provisioning stages expose only known states and reserve the cloud queue for cloud sessions',()=>{
+    assert.equal(xboxProvisioningStage({state:'ReadyToConnect'},'home'),'authorizing')
+    assert.equal(xboxProvisioningStage({state:'WaitingForResources'},'home'),'provisioning')
+    assert.equal(xboxProvisioningStage({state:'Provisioned'},'home'),null)
+    assert.equal(xboxProvisioningStage({state:'secret-token'},'home'),null)
+    assert.equal(xboxProvisioningStage(null,'home'),null)
 })
 
 test('timed-out signaling drain never races DELETE and retains ownership for retry',async()=>{

@@ -1,8 +1,9 @@
 import { sanitizeSample, streamFailureReasons } from './streamdiagnostics'
 import type { DiagnosticSample } from './streamdiagnostics'
+import {readConnectionTimeline, type ConnectionEvent} from './connectiontimeline'
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
 export const diagnosticFileLimit=2*1024*1024
-export interface ImportedAttempt {state:string;reason:string;samples:DiagnosticSample[]}
+export interface ImportedAttempt {state:string;reason:string;samples:DiagnosticSample[];timeline?:ConnectionEvent[]}
 const states=['Initializing','Connecting','Negotiated','Connected','Reconnecting','Error','Provisioning','Queued','Failed']
 function samples(value:unknown):DiagnosticSample[]{
     if(!Array.isArray(value))return []
@@ -14,7 +15,8 @@ function samples(value:unknown):DiagnosticSample[]{
     }).sort((a,b)=>a.elapsedSeconds-b.elapsedSeconds)
 }
 function attempt(raw:Record<string,unknown>):ImportedAttempt{
-    return {state:typeof raw.state==='string'&&states.includes(raw.state)?raw.state:'Unknown',reason:typeof raw.reason==='string'&&streamFailureReasons.includes(raw.reason)?raw.reason:'',samples:samples(raw.samples)}
+    const timeline=readConnectionTimeline(raw.timeline)
+    return {state:typeof raw.state==='string'&&states.includes(raw.state)?raw.state:'Unknown',reason:typeof raw.reason==='string'&&streamFailureReasons.includes(raw.reason)?raw.reason:'',samples:samples(raw.samples),...(timeline.length?{timeline}:{})}
 }
 export function parseDiagnostics(text:string){
     if(text.length>diagnosticFileLimit||new TextEncoder().encode(text).byteLength>diagnosticFileLimit)throw Error('Diagnostic report too large')

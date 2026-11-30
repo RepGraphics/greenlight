@@ -4,6 +4,7 @@ import {appendWebDiagnostic,webDiagnosticReport} from '../../../desktop-v3/rende
 import {parseDiagnostics} from '../../renderer/lib/diagnosticsimport'
 import {graphData} from '../../renderer/lib/networkgraph'
 import type {DiagnosticSample} from '../../renderer/lib/streamdiagnostics'
+import {appendConnectionEvent,type ConnectionEvent} from '../../renderer/lib/connectiontimeline'
 
 const metrics={width:1920,height:1080,fps:60,bitrate:12,jitter:4,loss:2,rtt:35,statsFresh:true,statsAgeMs:100,peerState:'connected',iceState:'completed',signalingState:'stable'}
 test('web diagnostics retain at most 300 samples and five minutes of history',()=>{
@@ -56,6 +57,36 @@ test('a rejected startup produces an importable report before any metrics arrive
     const report=webDiagnosticReport([],'home','Failed','start-busy')
     const parsed=parseDiagnostics(JSON.stringify(report))
     assert.deepEqual(parsed.attempts,[{state:'Failed',reason:'start-busy',samples:[]}])
+})
+
+test('connection timelines keep the first event, bound transitions, and ignore repeated and invalid events',()=>{
+    let timeline=appendConnectionEvent([],'starting',0)
+    assert.equal(appendConnectionEvent(timeline,'starting',1),timeline)
+    assert.equal(appendConnectionEvent(timeline,'ice',Infinity),timeline)
+    assert.equal(appendConnectionEvent(timeline,'ice',-1),timeline)
+    for(let i=1;i<=40;i++)timeline=appendConnectionEvent(timeline,i%2?'connected':'reconnecting',i)
+    assert.equal(timeline.length,24)
+    assert.deepEqual(timeline[0],{stage:'starting',elapsedSeconds:0})
+    assert.deepEqual(timeline.at(-1),{stage:'reconnecting',elapsedSeconds:40})
+    assert.equal(appendConnectionEvent(timeline,'failed',39),timeline)
+})
+
+test('timelines round-trip current and previous attempts and retain only safe fields',()=>{
+    const events=[
+        {stage:'ice',elapsedSeconds:3,ip:'private-ip'},
+        {stage:'starting',elapsedSeconds:0},
+        {stage:'private-token',elapsedSeconds:1},
+        {stage:'failed',elapsedSeconds:4},
+        {stage:'video',elapsedSeconds:86401},
+    ] as ConnectionEvent[]
+    const report=webDiagnosticReport([],'home','Failed','start-unconfirmed',[
+        {state:'Error',reason:'ice-connect',samples:[],timeline:events},
+    ],events)
+    const expected=[{stage:'starting',elapsedSeconds:0},{stage:'ice',elapsedSeconds:3},{stage:'failed',elapsedSeconds:4}]
+    assert.equal(JSON.stringify(report).includes('private-'),false)
+    assert.deepEqual(parseDiagnostics(JSON.stringify(report)).attempts.map(attempt=>attempt.timeline),[expected,expected])
+    const imported=parseDiagnostics(JSON.stringify({...report,timeline:events}))
+    assert.deepEqual(imported.attempts.at(-1)?.timeline,expected)
 })
 test('reconnect reports retain up to three failed attempts with sanitized history',()=>{
     const samples=Array.from({length:302},(_,elapsedSeconds)=>({...metrics,elapsedSeconds,peerState:'private-address'}))

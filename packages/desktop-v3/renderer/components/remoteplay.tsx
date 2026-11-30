@@ -11,6 +11,7 @@ import StreamDiagnostics from './streamdiagnostics'
 import {webQualityAdvice} from '../utils/webqualityadvice'
 import {appendWebDiagnostic,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
 import type {DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
+import {appendConnectionEvent,connectionStageLabels,type ConnectionEvent,type ConnectionStage} from '../../../desktop/renderer/lib/connectiontimeline'
 import {addSession,makeSessionRecord,type SessionRecord} from '../../../desktop/renderer/lib/sessionhistory'
 import ControllerCalibration from './controllercalibration'
 import PictureInPictureControl from './pictureinpicturecontrol'
@@ -76,6 +77,8 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
     const [videoReady,setVideoReady]=useState(false)
     const [samples,setSamples]=useState<DiagnosticSample[]>([])
     const latestSamples=useRef<DiagnosticSample[]>([])
+    const [timeline,setTimeline]=useState<ConnectionEvent[]>([])
+    const latestTimeline=useRef<ConnectionEvent[]>([])
     const historyAttempt=useRef<{startedAt:number;connectedAt:number;stoppedAt?:number}|null>(null)
     const [previousAttempts,setPreviousAttempts]=useState<WebDiagnosticAttempt[]>([])
     const [failureReason,setFailureReason]=useState('')
@@ -125,6 +128,13 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         endAction.current=action
         setReconnectAfterStop(action.destination==='reconnect')
     }
+    const markConnectionStage=(stage:ConnectionStage)=>{
+        const elapsed=(performance.now()-diagnosticStart.current)/1000
+        const next=appendConnectionEvent(latestTimeline.current,stage,elapsed)
+        if(next===latestTimeline.current)return
+        latestTimeline.current=next
+        setTimeline(next)
+    }
     const recordHistory=useCallback((outcome:SessionRecord['outcome'])=>{
         const attempt=historyAttempt.current
         historyAttempt.current=null
@@ -133,6 +143,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
     },[target.type])
     const failStart=(cause:unknown)=>{
         const reason=startFailureReason(cause)
+        markConnectionStage('failed')
         setStartupFailure(reason)
         setFailureReason(reason)
         setStatus('Failed')
@@ -167,7 +178,9 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         setVideoReady(false)
         historyAttempt.current=preferences.recordSessionHistory?{startedAt:Date.now(),connectedAt:0}:null
         latestSamples.current=[]
+        latestTimeline.current=[]
         diagnosticStart.current=performance.now();setSamples([]);setFailureReason('')
+        markConnectionStage('starting')
         try{
             const {token,host}=selectStreamCredentials(target,getxHomeToken(),getxCloudToken(),{
                 home:authState?.streamingTokens?.xHomeToken?.data.offeringSettings?.regions,
@@ -183,8 +196,11 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                 ice:input=>client.streaming_send_ice_candidates.mutate(input),
                 connect:input=>client.streaming_send_msal_token.mutate(input),
                 keepalive:input=>client.streaming_send_keepalive.mutate(input),
-            },{id:target.id,type:target.type,host,language:preferences.gameLanguage||token.language,resolution},token,authorization,message=>{
-                if(mounted.current&&phaseRef.current==='playing')setStatus(message)
+            },{id:target.id,type:target.type,host,language:preferences.gameLanguage||token.language,resolution},token,authorization,stage=>{
+                if(!mounted.current||phaseRef.current!=='playing')return
+                markConnectionStage(stage)
+                if(stage==='queued')setStatus('Queued')
+                if(stage==='authorizing'||stage==='provisioning')setStatus('Provisioning')
             })
             transition('starting');setStatus('Provisioning')
             lifecycle.current.begin({
@@ -192,6 +208,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                 stop:remote.stop,
                 onSession:path=>{
                     if(!mounted.current||phaseRef.current!=='starting')return
+                    markConnectionStage('assigned')
                     setAdapter(remote.player(path));transition('playing')
                 },
                 onError:(reason,cause)=>{
@@ -227,10 +244,11 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         transition('idle');setStatus('Initializing');setGuideMissing(false)
         if(destination==='browse'){onExit();return}
         if(status==='Error'||status==='Failed'){
-            setPreviousAttempts(attempts=>[...attempts.slice(-2),{state:status,reason:failureReason,samples}])
+            const ended={state:status,reason:failureReason,samples:latestSamples.current,timeline:latestTimeline.current}
+            setPreviousAttempts(attempts=>[...attempts.slice(-2),ended])
         }
         if(destination==='reconnect'){start();return}
-        setSamples([]);setFailureReason('')
+        latestTimeline.current=[];setTimeline([]);setSamples([]);setFailureReason('')
         if(nextBitrate!==undefined)setBitrate(nextBitrate)
     }
     const advice=phase==='playing'&&status==='Connected'?webQualityAdvice(samples,bitrate,Math.max(0,(typeof performance==='undefined'?0:performance.now())-diagnosticStart.current)/1000,status):null
@@ -274,16 +292,19 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         setSetupMessage(saved?success:'This change applies until the window closes. Local storage is unavailable.')
     }
     const button='v3-button v3-button-secondary'
-    const diagnostics={samples,type:target.type,status,reason:failureReason,previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice}
+    const diagnostics={samples,timeline,type:target.type,status,reason:failureReason,previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice}
     const playing=phase==='playing'&&adapter!==null&&status!=='Error'
     const connected=playing&&status==='Connected'
+    const lastStage=timeline.at(-1)?.stage
+    const displayStatus=connected?(videoReady?'Connected':'Waiting for video…')
+        : lastStage&&lastStage!=='video'?connectionStageLabels[lastStage]+'…':'Connecting…'
     const captureControls=<CaptureControls playing={playing} connected={connected} host={captureHost} surface={()=>playerSurface.current} state={capture} session={captureSession}/>
     if(playing&&adapter){
         const captureStatus=capture.phase==='recording'?'Recording':capture.phase==='replay'?'Replay active':
             capture.phase==='stopping'||capture.phase==='savingReplay'?'Finishing clip':capture.phase==='ready'?'Capture ready':''
         return <>{captureControls}<main className="v3-stream-page">
             <Head><title>{target.name} · StreamCloud V3</title></Head>
-            <StreamWorkspace name={target.name} mode={mode} status={connected&&!videoReady?'Waiting for video…':status} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
+            <StreamWorkspace name={target.name} mode={mode} status={displayStatus} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
                     Playback:<>
                         <VideoAppearance value={filters} onChange={setFilters}/>
@@ -330,7 +351,9 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                     </>,
                 }}>
                 <div ref={playerSurface} className="web-remote-player" style={{'--gl-web-video-filter':presentation.filter} as CSSProperties} onLoadedDataCapture={event=>{
-                    if(event.target instanceof HTMLVideoElement&&event.target.videoWidth>0)setVideoReady(true)
+                    if(videoReady||phaseRef.current!=='playing'||!(event.target instanceof HTMLVideoElement)||event.target.videoWidth<=0)return
+                    if(!latestTimeline.current.some(item=>item.stage==='video'))markConnectionStage('video')
+                    setVideoReady(true)
                 }}>
                     {presentation.kernel&&<svg width="0" height="0" aria-hidden="true" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="gl-stream-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order={3} kernelMatrix={presentation.kernel} divisor={1} edgeMode="duplicate" preserveAlpha={true}/></filter></defs></svg>}
                     <SharedPlayer
@@ -339,8 +362,12 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
                             if(phaseRef.current!=='playing')return
                             setStatus(value)
                             const attempt=historyAttempt.current
-                            if(value==='Connected'&&attempt&&!attempt.connectedAt)attempt.connectedAt=Date.now()
-                            if(value==='Error')recordHistory('failed')
+                            if(value==='Connected'){
+                                markConnectionStage('connected')
+                                if(attempt&&!attempt.connectedAt)attempt.connectedAt=Date.now()
+                            }
+                            if(value==='Reconnecting')markConnectionStage('reconnecting')
+                            if(value==='Error'){markConnectionStage('failed');recordHistory('failed')}
                             if(value!=='Connected'){captureSession.suspendLiveCapture();setMic('off')}
                         }}
                         useWebGpu={false}

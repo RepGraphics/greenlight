@@ -35,12 +35,13 @@ export function selectStreamCredentials(target:WebStreamTarget,home:xStreamToken
     try {return {token,host:defaultStreamOrigin(regions[target.type])}}
     catch {throw new StreamStartFailure('start-region')}
 }
-export function provisioningMessage(value:unknown):string|null{
+type RemoteStage = 'provisioning'|'queued'|'authorizing'|'sdp'|'ice'
+
+export function xboxProvisioningStage(value:unknown,type:'home'|'cloud'):RemoteStage|null{
     const state=(value as {state?:unknown}|null)?.state
-    if(state==='WaitingForResources')return 'Waiting in the Xbox Cloud Gaming queue…'
-    if(state==='ReadyToConnect')return 'Authorizing Xbox session…'
-    if(state==='Provisioned')return 'Negotiating stream…'
-    if(state==='Provisioning')return 'Provisioning Xbox session…'
+    if(state==='WaitingForResources'&&type==='cloud')return 'queued'
+    if(state==='ReadyToConnect')return 'authorizing'
+    if(state==='Provisioning'||state==='WaitingForResources')return 'provisioning'
     return null
 }
 // Bound the caller's wait without pretending that an abandoned RPC was
@@ -53,7 +54,7 @@ function waitFor<T>(pending:Promise<T>,milliseconds:number,message:string):Promi
 }
 type StreamAuthorization = {kind:'desktop'} | {kind:'web'; refreshToken:string}
 
-export function createRemoteSession(rpc:RemoteRpc,config:xCloudStreamConfig,token:xStreamToken,authorization:StreamAuthorization,onProvisioning?:(message:string)=>void,deadlines={drainMs:75000,stopMs:25000}){
+export function createRemoteSession(rpc:RemoteRpc,config:xCloudStreamConfig,token:xStreamToken,authorization:StreamAuthorization,onStage?:(stage:RemoteStage)=>void,deadlines={drainMs:75000,stopMs:25000}){
     if(!token.token||(authorization.kind==='web'&&!authorization.refreshToken))throw new StreamStartFailure('start-authorization')
     if(!config.id)throw new StreamStartFailure('start-target')
     const refreshToken=authorization.kind==='web'?authorization.refreshToken:''
@@ -120,11 +121,14 @@ export function createRemoteSession(rpc:RemoteRpc,config:xCloudStreamConfig,toke
                 getStreamConfig:()=>({...request.xCloudStreamConfig}),
                 getStreamStatus:()=>operate(sessionPath,async()=>{
                     const result=await rpc.status(input)
-                    const message=provisioningMessage(result)
-                    if(!closing&&message)onProvisioning?.(message)
+                    const stage=xboxProvisioningStage(result,config.type)
+                    if(!closing&&stage)onStage?.(stage)
                     return result
                 }),
-                sendSDPOffer:sdpOffer=>operate(sessionPath,()=>rpc.sdp({...input,sdpOffer})),
+                sendSDPOffer:sdpOffer=>operate(sessionPath,()=>{
+                    if(!closing)onStage?.('sdp')
+                    return rpc.sdp({...input,sdpOffer})
+                }),
                 ...(rpc.chat?{sendChatSDP:(offer:RTCSessionDescriptionInit)=>operate(sessionPath,async()=>{
                     if(offer.type!=='offer'||typeof offer.sdp!=='string'||!offer.sdp.trim()||offer.sdp.length>262144)throw Error('Invalid chat SDP offer')
                     const answer=await rpc.chat!({...input,offer})
@@ -137,7 +141,10 @@ export function createRemoteSession(rpc:RemoteRpc,config:xCloudStreamConfig,toke
                     if(!value||typeof value!=='object'||typeof value.candidate!=='string')throw Error('Invalid ICE candidate')
                     return value
                     })
-                    return operate(sessionPath,()=>rpc.ice({...input,candidates:parsed}))
+                    return operate(sessionPath,()=>{
+                        if(!closing)onStage?.('ice')
+                        return rpc.ice({...input,candidates:parsed})
+                    })
                 },
                 sendMSALToken:()=>operate(sessionPath,()=>rpc.connect({...input,refreshToken})),
                 sendKeepalive:()=>operate(sessionPath,()=>rpc.keepalive(input)),
