@@ -1,3 +1,5 @@
+import {networkStatsFresh} from '../metrics'
+
 const validTime=(time:number)=>Number.isFinite(time)&&time>=0
 const recoveryDeadline=15000
 
@@ -8,8 +10,7 @@ export function statsExpired(now:number,lastStatsAt:number,connectedAt:number):b
 }
 
 export function videoStatsFresh(now:number,lastStatsAt:number,lastVideoStatsAt:number){
-    const age=now-lastVideoStatsAt
-    return lastVideoStatsAt===lastStatsAt&&lastVideoStatsAt>0&&validTime(age)&&age<5000
+    return lastVideoStatsAt===lastStatsAt&&networkStatsFresh(lastVideoStatsAt,now)
 }
 
 export class VisibleVideoWatchdog{

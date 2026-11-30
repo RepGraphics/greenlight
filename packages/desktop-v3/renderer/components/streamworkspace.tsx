@@ -44,7 +44,7 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
         surface?.addEventListener('keydown',onEscape)
         return()=>surface?.removeEventListener('keydown',onEscape)
     },[open,close])
-    return <FullscreenSurface>{fullscreen=><div className="v3-playback" ref={workspace}>
+    return <FullscreenSurface enabled={connected}>{fullscreen=><div className="v3-playback" ref={workspace}>
         <header className="v3-playback-bar v3-playback-header">
             <div className="v3-playback-identity">
                 <span className="v3-playback-icon"><Gamepad2 size={21} aria-hidden="true"/></span>
@@ -79,7 +79,7 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
                 {captureStatus&&<span role="status"><Video size={16} aria-hidden="true"/> {captureStatus}</span>}
             </div>
             <div className="v3-playback-actions">
-                <button type="button" className="v3-playback-button" title={fullscreen.available?'Fullscreen':'Fullscreen unavailable'} aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} disabled={(!fullscreen.available&&!fullscreen.active)||fullscreen.busy} onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
+                <button type="button" className="v3-playback-button" title={fullscreen.available?'Fullscreen':'Fullscreen unavailable'} aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} disabled={!fullscreen.available||fullscreen.busy} onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
                 <button ref={toolsButton} type="button" className="v3-playback-button" aria-label="Stream controls" aria-controls={toolsId} aria-expanded={open} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
             </div>
         </footer>

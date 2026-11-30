@@ -19,7 +19,7 @@ import Touch from './lib/input/touch';
 
 // export { Gamepad, MouseKeyboard, Touch };
 
-import type {StreamMetrics} from './metrics';
+import {nonnegativeMetric,type StreamMetrics} from './metrics';
 export type {StreamMetrics} from './metrics';
 
 export interface StreamPlayerProps {
@@ -227,11 +227,11 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                     const now=performance.now();
                     const age=stats.lastVideoStatsAt?now-stats.lastVideoStatsAt:0;
                     const fresh=videoStatsFresh(now,stats.lastStatsAt,stats.lastVideoStatsAt);
-                    const measure=(value:number)=>fresh&&Number.isFinite(value)&&value>=0?value:0;
+                    const measure=(value:number)=>fresh?nonnegativeMetric(value):0;
                     const next:StreamMetrics = {
                         width:measure(stats._videoWidth), height:measure(stats._videoHeight), fps:measure(stats._videoFps),
                         bitrate:measure(stats._bitrate), jitter:measure(stats._jitter), loss:measure(stats._packetsLost), rtt:measure(stats._rtt*1000),
-                        statsAgeMs:Number.isFinite(age)?Math.max(0,age):0, statsFresh:fresh,
+                        statsAgeMs:nonnegativeMetric(age), statsFresh:fresh,
                         peerState:player._peerConnection.connectionState, iceState:player._peerConnection.iceConnectionState,
                         signalingState:player._peerConnection.signalingState,
                     };

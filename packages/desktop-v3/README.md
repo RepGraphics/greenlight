@@ -1,30 +1,30 @@
-# Greenlight V3 web client (experimental)
+# StreamCloud V3 preview
 
 This separate V3 frontend supports Xbox Remote Play and Cloud Gaming through the shared player and an experimental RPC backend. It is not the default desktop installer or a production-ready public service.
 
 ## Features
 
 - Microsoft device-code sign-in. The Windows Electron preview can save and switch between Xbox accounts.
-- Console discovery, cloud game artwork and details, entitlement filtering and session launch.
+- Console discovery, local console names and images, cloud game artwork, and library filters.
 - Xbox profile, Gamerscore, paginated achievement history, friends and presence. Open the profile using the sidebar account tile.
-- Controller dashboard navigation and local streaming defaults.
+- Controller dashboard navigation, local streaming defaults, application themes and accent colours.
 - 720p/1080p resolution preferences and requested bitrate caps.
 - Save a stream setup for a specific Xbox or cloud game. It applies before the sign-in preset and device defaults and is stored on this device. To revert, choose Clear saved setup on that stream's setup screen. Device-default settings backups omit saved console and game setups.
-- Physical and on-screen controllers, keyboard controller emulation, experimental direct touchscreen input and multiple-controller support, plus Remote Play console-paired mode.
+- Physical and on-screen controllers, remappable keyboard and mouse controller inputs, experimental direct touch and multiple-controller support, and Remote Play console-paired mode.
 - Physical controller presets, stick deadzone, Y-axis inversion, stick swapping and optional vibration.
 - Audio mute and volume, Xbox guide, toggleable streaming statistics, video refresh requests and acknowledged session termination.
 - Experimental local PNG screenshots, bounded WebM clips and non-destructive clip trimming in compatible browsers.
-- Live video appearance presets, brightness, contrast, saturation and experimental sharpening.
+- Local video appearance controls and optional GPU upscaling to 1440p or 4K.
 - Experimental opt-in microphone voice chat in secure, compatible browsers.
 - Browser-native picture-in-picture playback where supported.
 
-During playback, choose either the on-screen controller or experimental direct touch for compatible Xbox titles. Keyboard controller emulation uses arrow keys for the D-pad, Enter/Backspace for A/B and the remaining bindings shown in the player. It is opt-in and is not native mouse/keyboard support. Console-paired mode disables local input.
+In **Settings ? Controller**, enable keyboard and mouse controller emulation. Choose the WASD + mouse preset for movement, right-stick aim and mouse-button triggers, or bind individual actions to keys, mouse buttons and wheel directions. Click the stream to give it input focus. Press Escape to release mouse capture. You can save bindings in a per-console or per-game setup. Console-paired mode routes input through the controller connected to your Xbox.
 
 Local captures contain decoded game video, not the desktop or web UI. WebM clips use available remote audio and are limited to the selected 1, 3 or 5 minute duration or the shared 128 MiB recorder size limit. Choose 1.5, 3 or 6 Mbps recording video bitrate; higher quality may hit the size limit earlier. Preview screenshots and clips locally before saving, or discard the current capture. Preview media URLs are released when hidden or removed. Save the capture explicitly before leaving, reconnecting or starting another capture. Nothing is uploaded. Android WebView does not currently support saving these downloads.
 
 Before starting a session, expand Advanced physical controller options to select Standard, Southpaw, Inverted or Alternate face buttons and adjust the deadzone and axes. Changes in stream setup apply to the selected session; use Settings to save reusable defaults. Console-paired mode bypasses local controller input. During playback, adjust volume independently of mute or toggle streaming statistics. Browser and hardware support determine vibration availability. Expand Custom button mappings to assign any supported Xbox button to a physical button index (0–63), or listen for a press on a selected connected controller. Listening requires focus and ends after ten seconds; held or simultaneous presses require release before capture. Confirm with Apply mapping. Mappings apply to all local physical controllers for the session; defaults saved in Settings can be reused.
 
-During playback, expand Video appearance to choose a desktop-compatible preset or adjust the individual SDR filters. Neutral restores the default appearance. These adjustments affect only the displayed video and do not change the remote stream, touch coordinates or saved captures. Sharpening requires browser SVG filter support and may increase rendering cost. Appearance is session-local, not HDR processing.
+During playback, use **Video appearance** to adjust SDR brightness, contrast, saturation and sharpening. Choose Neutral to reset the filters. **GPU upscaling** renders the decoded picture at up to 1440p or 4K on a supported GPU. The incoming Xbox stream keeps its negotiated resolution, and saved captures use the decoded source video.
 
 During a connected stream, choose Enable microphone (experimental) to request browser permission and negotiate Xbox voice chat. The microphone starts disabled, is independent of playback mute, and is never enabled automatically after disconnection. Cancel a pending microphone request or disable active capture at any time. Actual voice transmission depends on the Xbox service, browser permissions and hardware. Compatible Android Private V3 companion builds also require explicit native consent and Android microphone permission. Actual Xbox voice chat and background media behavior still require device testing.
 
@@ -46,7 +46,7 @@ Instant replay is opt-in during a connected session. Choose 15, 30 or 60 second 
 
 Save to library keeps a screenshot, clip, replay or trimmed copy on this device across app restarts. Open Captures to search, preview, rename, download or delete saved items. The library holds up to 200 captures and 512 MiB. Download stays available when the library reaches its limit.
 
-During a connected stream, select Fullscreen to expand the shared playback surface, including its on-screen controller and performance HUD. The video keeps its existing aspect ratio and direct-touch coordinate handling. Use Exit fullscreen or the browser's exit gesture to return to the rest of the controls. Fullscreen opened by this control is released when the stream ends or disconnects. Browser support varies; the Android companion retains its separate native fullscreen control. This does not renegotiate the video stream or implement native Android fullscreen APIs in the web client.
+During a connected stream, use Fullscreen to expand the playback surface. The stream controls and on-screen controller remain available. A disconnect releases owned fullscreen, including a request that completes after the disconnect. Use Exit fullscreen or the browser?s exit gesture to return to the window.
 
 Connection history and diagnostics keeps up to five minutes of measurements for the current stream and up to three failed attempts from the same stream page. Open the panel for latency, jitter, FPS and bitrate graphs. Export the JSON before leaving the stream page to keep a copy. It excludes credentials, addresses, game identifiers and account identifiers.
 
@@ -63,6 +63,10 @@ With a standard-mapped controller and the browser tab focused, use the D-pad or 
 Settings includes a Compatibility category with local API and H.264 receiver capability checks and a shareable credential-free report. Where the browser supports file sharing, Share capture and Share trimmed copy use the native chooser; no application upload service is used. Android WebView support varies.
 
 Use Remember setup for this sign-in to override the device defaults independently for Remote Play and Cloud Gaming, including controller mappings, touch, volume, stats and appearance. Restore device defaults clears that mode’s override. Sign-out, account switches and reload discard both overrides. Mute remains a separate playback/device preference and microphone permission is never remembered. Hiding the page disables requested voice chat without automatically reenabling it.
+
+Completed captures, requested replay saves, and local trims can survive ending a stream and returning to setup. Active recordings stop for finalization. Use Save to library to keep a capture across app restarts. Setup prompts before leaving with an unsaved capture.
+
+The V3 watchdog monitors video report freshness and decoded-frame progress independently of audio. It uses inbound video bytes when the browser omits decoded-frame counters. Hidden pages and reconnecting transports receive a fresh recovery window. Diagnostics distinguish stale statistics from stalled video.
 
 ## Development
 
