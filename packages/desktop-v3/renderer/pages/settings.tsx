@@ -5,6 +5,7 @@ import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, Video, Monitor, Pale
 import ControllerBindings from '../components/controllerbindings'
 import ControllerCalibration from '../components/controllercalibration'
 import KeyboardBindings from '../components/keyboardbindings'
+import KeyboardInputTest from '../components/keyboardinputtest'
 import DashboardLayout from '../components/dashboardlayout'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
@@ -198,6 +199,7 @@ export default function SettingsPage() {
                 <Toggle id="controller-paired" title="Controller connected directly to Xbox" description="Use only the controller paired with your Xbox during Remote Play." checked={preferences.consolePaired} onChange={consolePaired => update({consolePaired})}/>
                 <Toggle id="controller-keyboard" title="Keyboard & mouse controller emulation" checked={preferences.keyboard} onChange={keyboard => update({keyboard})}/>
                 <KeyboardBindings value={preferences.keyboardControls} onChange={keyboardControls => void update({keyboardControls})}/>
+                <KeyboardInputTest bindings={preferences.keyboardControls}/>
                 <Row id="controller-touch" title="Touch input">
                     <select id="controller-touch" className="v3-field" value={preferences.touch} onChange={event => update({touch: event.target.value as WebTouchMode})}>
                         <option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch</option>

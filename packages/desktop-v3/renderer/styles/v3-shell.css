@@ -210,6 +210,20 @@
 .v3-keyboard-map dt { color: var(--v3-muted); font-size: .76rem; }
 .v3-keyboard-map dd { font-size: .88rem; font-weight: 650; overflow-wrap: anywhere; }
 .v3-mouse-capture { justify-self: start; border-style: dashed; border-color: var(--v3-accent); }
+.v3-input-test { scroll-margin-block: 7rem 12px; }
+.v3-input-test-area { display: grid; justify-items: center; gap: 6px; padding: 18px 12px; border: 1px dashed var(--v3-border); border-radius: 9px; background: var(--v3-background); cursor: crosshair; text-align: center; }
+.v3-input-test-area > * { pointer-events: none; }
+.v3-input-test-area svg { color: var(--v3-accent); }
+.v3-input-test-area small { color: var(--v3-muted); }
+.v3-input-test-area:focus { border-color: var(--v3-accent); outline: 1px solid var(--v3-accent); }
+.v3-input-test-readout { display: flex; flex-wrap: wrap; gap: 8px; }
+.v3-input-stick, .v3-input-button-readout { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--v3-border); border-radius: 8px; font-size: .85rem; }
+.v3-input-stick { flex: 1 1 110px; justify-items: center; font-variant-numeric: tabular-nums; }
+.v3-input-stick-plot { position: relative; display: block; width: 64px; aspect-ratio: 1; border: 1px solid var(--v3-border); border-radius: 50%; background: linear-gradient(var(--v3-border),var(--v3-border)) center / 1px 100% no-repeat, linear-gradient(var(--v3-border),var(--v3-border)) center / 100% 1px no-repeat; }
+.v3-input-stick-plot > span { position: absolute; width: 9px; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%,-50%); background: var(--v3-accent); }
+.v3-input-button-readout { flex: 2 1 150px; align-content: center; }
+.v3-input-button-readout dt { color: var(--v3-muted); }
+.v3-input-button-readout dd { overflow-wrap: anywhere; font-weight: 650; }
 .v3-muted { color: var(--v3-muted); }
 .v3-panel { min-width: 0; border: 1px solid var(--v3-border); border-radius: 9px; background: var(--v3-surface); }
 .v3-empty { display: grid; justify-items: start; gap: 10px; padding: clamp(20px, 5vw, 40px); }

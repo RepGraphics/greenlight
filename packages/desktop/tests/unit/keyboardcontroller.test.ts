@@ -52,7 +52,9 @@ test('video focus gates WASD and pointer lock gates mouse triggers and stick mot
     const globals = {window:Object.getOwnPropertyDescriptor(globalThis,'window'),document:Object.getOwnPropertyDescriptor(globalThis,'document')}
     Object.defineProperty(globalThis,'window',{value:windowTarget,configurable:true})
     Object.defineProperty(globalThis,'document',{value:documentTarget,configurable:true})
-    const input = new KeyboardControllerInput(mouseKeyboardPreset(), () => video as unknown as HTMLVideoElement)
+    const preset = mouseKeyboardPreset()
+    const bindings = {...preset.bindings, A:'Enter', B:'NumpadEnter', X:'End', Y:'Numpad1'}
+    const input = new KeyboardControllerInput({...preset, bindings}, () => video as unknown as HTMLVideoElement)
     const emit=(name:string,values:Record<string,unknown>)=>{
         const event=Object.assign(new Event(name,{cancelable:true}),values)
         return windowTarget.dispatchEvent(event)
@@ -70,6 +72,14 @@ test('video focus gates WASD and pointer lock gates mouse triggers and stick mot
         emit('keyup',{code:'KeyW',key:'Z'})
         emit('keyup',{code:'KeyD',key:'D'})
         assert.deepEqual(input.sample(32).axes,{})
+
+        // Num Lock can change the label while the physical numpad code stays the same.
+        for (const [code,key,button] of [['NumpadEnter','Enter','B'],['Enter','Enter','A'],['Numpad1','End','Y'],['End','End','X']]) {
+            emit('keydown',{code,key})
+            assert.deepEqual([...input.sample(34).buttons],[button])
+            emit('keyup',{code,key})
+            assert.equal(input.sample(36).buttons.size,0)
+        }
 
         emit('mousedown',{button:0})
         assert.equal(input.pending,false)

@@ -1,13 +1,8 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {bindKeyboardAction, keyboardActions, mouseKeyboardPreset, normalizeKeyboardController, validControllerBinding,
     type KeyboardAction, type KeyboardController} from '../../../player/src/client/lib/input/keyboardcontroller'
+import {keyboardActionLabel} from '../utils/keyboardlabels'
 
-const labels: Partial<Record<KeyboardAction, string>> = {
-    LeftShoulder:'LB',RightShoulder:'RB',LeftTrigger:'LT',RightTrigger:'RT',LeftThumb:'Left stick click',RightThumb:'Right stick click',
-    DPadUp:'D-pad up',DPadDown:'D-pad down',DPadLeft:'D-pad left',DPadRight:'D-pad right',Nexus:'Xbox guide',
-    LeftUp:'Left stick up',LeftDown:'Left stick down',LeftLeft:'Left stick left',LeftRight:'Left stick right',
-    RightUp:'Right stick up',RightDown:'Right stick down',RightLeft:'Right stick left',RightRight:'Right stick right',
-}
 const mouseLabels = ['Left click','Middle click','Right click','Mouse back','Mouse forward']
 const showBinding = (code: string) => code.startsWith('Mouse') ? mouseLabels[Number(code.slice(5))]
     : code.replace(/^(Key|Digit)/, '').replace(/([a-z])([A-Z])/g, '$1 $2') || 'Unbound'
@@ -16,6 +11,7 @@ export default function KeyboardBindings({value,onChange}: {value: KeyboardContr
     const [target,setTarget]=useState<KeyboardAction>('A')
     const [listening,setListening]=useState(false)
     const [message,setMessage]=useState('')
+    const mouseArea=useRef<HTMLButtonElement>(null)
     const assign=(code:string)=>{
         if (!validControllerBinding(code)) {
             setMessage('That key is reserved or unavailable. Choose another key.')
@@ -23,7 +19,7 @@ export default function KeyboardBindings({value,onChange}: {value: KeyboardContr
         }
         onChange(bindKeyboardAction(value,target,code))
         setListening(false)
-        setMessage((labels[target]??target)+' is bound to '+showBinding(code)+'.')
+        setMessage(keyboardActionLabel(target)+' is bound to '+showBinding(code)+'.')
     }
     useEffect(()=>{
         if(!listening)return
@@ -33,10 +29,21 @@ export default function KeyboardBindings({value,onChange}: {value: KeyboardContr
             if(event.code==='Escape'){setListening(false);setMessage('Binding cancelled.');return}
             if(!event.repeat&&!event.isComposing&&!event.ctrlKey&&!event.metaKey&&!event.altKey)assign(event.code)
         }
+        const wheel=(event:WheelEvent)=>{
+            if(!event.deltaY)return
+            event.preventDefault()
+            assign(event.deltaY<0?'WheelUp':'WheelDown')
+        }
+        const area=mouseArea.current
         const cancel=()=>setListening(false)
         window.addEventListener('keydown',key,true)
         window.addEventListener('blur',cancel)
-        return()=>{window.removeEventListener('keydown',key,true);window.removeEventListener('blur',cancel)}
+        area?.addEventListener('wheel',wheel,{passive:false})
+        return()=>{
+            window.removeEventListener('keydown',key,true)
+            window.removeEventListener('blur',cancel)
+            area?.removeEventListener('wheel',wheel)
+        }
     },[listening,target,value,onChange])
 
     return <details className="v3-keyboard-editor" onToggle={event=>{if(!event.currentTarget.open)setListening(false)}}>
@@ -56,16 +63,16 @@ export default function KeyboardBindings({value,onChange}: {value: KeyboardContr
                 <label className="v3-setting"><span><input type="checkbox" checked={value.invertMouseY} onChange={event=>onChange({...value,invertMouseY:event.target.checked})}/> Invert mouse vertical axis</span></label>
             </>}
             <label className="v3-setting">Controller action <select className="v3-field" value={target} onChange={event=>{setTarget(event.target.value as KeyboardAction);setListening(false)}}>
-                {keyboardActions.map(action=><option key={action} value={action}>{labels[action]??action}</option>)}
+                {keyboardActions.map(action=><option key={action} value={action}>{keyboardActionLabel(action)}</option>)}
             </select></label>
             <div className="v3-actions">
                 <button className="v3-button v3-button-primary" type="button" aria-pressed={listening} onClick={()=>{setListening(!listening);setMessage('')}}>{listening?'Cancel capture':'Bind input'}</button>
                 <button className="v3-button v3-button-secondary" type="button" onClick={()=>{onChange(bindKeyboardAction(value,target,''));setListening(false);setMessage('Binding cleared.')}}>Unbind selected action</button>
             </div>
-            {listening&&<button type="button" className="v3-button v3-button-secondary v3-mouse-capture" onMouseDown={event=>{event.preventDefault();assign('Mouse'+event.button)}}
-                onContextMenu={event=>event.preventDefault()} onWheel={event=>{if(event.deltaY)assign(event.deltaY<0?'WheelUp':'WheelDown')}}>Click or scroll here to bind the mouse</button>}
+            {listening&&<button ref={mouseArea} type="button" className="v3-button v3-button-secondary v3-mouse-capture" onMouseDown={event=>{event.preventDefault();assign('Mouse'+event.button)}}
+                onContextMenu={event=>event.preventDefault()}>Click or scroll here to bind the mouse</button>}
             {listening?<p role="status">Press a key or use the mouse capture area. Escape cancels.</p>:message?<p role="status">{message}</p>:null}
-            <dl className="v3-keyboard-map">{keyboardActions.map(action=><div key={action}><dt>{labels[action]??action}</dt><dd>{showBinding(value.bindings[action])}</dd></div>)}</dl>
+            <dl className="v3-keyboard-map">{keyboardActions.map(action=><div key={action}><dt>{keyboardActionLabel(action)}</dt><dd>{showBinding(value.bindings[action])}</dd></div>)}</dl>
         </div>
     </details>
 }

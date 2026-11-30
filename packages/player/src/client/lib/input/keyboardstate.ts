@@ -11,13 +11,16 @@ export class KeyboardGamepadState{
     private held=new Map<string,{buttons:string[];sampled:boolean}>()
     private queuedTaps=new Set<string>()
     private releasePending=false
+    constructor(private readonly bindingSource: 'key-or-code' | 'code' = 'key-or-code') {}
+
     get pending(){return this.held.size>0||this.queuedTaps.size>0||this.releasePending}
     press(event:KeyInput,mapping:Record<string,string>,editable=false){
         const id=identity(event)
         if(!id)return false
         if(this.held.has(id))return true
         if(editable||event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return false
-        const buttons=Object.entries(mapping).filter(([,key])=>Boolean(key)&&(key===event.key||key===event.code)).map(([button])=>button)
+        const key=this.bindingSource==='code'?event.code:event.key
+        const buttons=Object.entries(mapping).filter(([,binding])=>Boolean(binding)&&(binding===key||binding===event.code)).map(([button])=>button)
         if(!buttons.length)return false
         this.held.set(id,{buttons,sampled:false})
         return true

@@ -75,26 +75,25 @@ export class MouseStickMotion {
     clear() { this.x = 0; this.y = 0; this.previous = undefined; this.moving = false }
 }
 
-type Surface = HTMLVideoElement | HTMLCanvasElement
-const mouseOwners = new WeakMap<Surface, KeyboardControllerInput>()
+const mouseOwners = new WeakMap<HTMLElement, KeyboardControllerInput>()
 
 export class KeyboardControllerInput {
-    private readonly state = new KeyboardGamepadState()
+    private readonly state = new KeyboardGamepadState('code')
     private readonly motion = new MouseStickMotion()
-    private surface?: Surface
+    private lockedSurface?: HTMLElement
     private generation = 0
     private requested = false
     private releaseFrame = false
-    private readonly usesMouse: boolean
+    readonly usesMouse: boolean
 
-    constructor(private readonly options: KeyboardController, private readonly video: () => Surface | undefined) {
+    constructor(private readonly options: KeyboardController, private readonly surface: () => HTMLElement | undefined) {
         this.usesMouse = options.mouseStick !== 'off' || Object.values(options.bindings).some(code => /^(?:Mouse|Wheel)/.test(code))
     }
 
     get pending() { return this.state.pending || this.motion.pending || this.releaseFrame }
 
-    private focus = () => Boolean(!document.hidden && document.hasFocus() && this.video() === document.activeElement)
-    private ownsLock = () => Boolean(this.surface && document.pointerLockElement === this.surface && mouseOwners.get(this.surface) === this)
+    private focus = () => Boolean(!document.hidden && document.hasFocus() && this.surface() === document.activeElement)
+    private ownsLock = () => Boolean(this.lockedSurface && document.pointerLockElement === this.lockedSurface && mouseOwners.get(this.lockedSurface) === this)
     private clear = () => {
         this.releaseFrame ||= this.pending
         this.state.clear()
@@ -106,13 +105,13 @@ export class KeyboardControllerInput {
         this.clear()
         if (this.ownsLock()) document.exitPointerLock()
     }
-    private clickVideo = async (event: MouseEvent) => {
-        const surface = this.video()
+    private clickSurface = async (event: MouseEvent) => {
+        const surface = this.surface()
         if (event.button !== 0 || !surface || event.target !== surface || document.hidden || !document.hasFocus()) return
         surface.tabIndex = 0
         surface.focus({preventScroll: true})
         if (!this.usesMouse || this.requested || document.pointerLockElement) return
-        this.surface = surface
+        this.lockedSurface = surface
         mouseOwners.set(surface, this)
         const generation = ++this.generation
         this.requested = true
@@ -126,7 +125,7 @@ export class KeyboardControllerInput {
     }
     private onLockChange = () => { if (this.requested && !this.ownsLock()) this.unlock() }
     private onVisibility = () => { if (document.hidden) this.unlock() }
-    private onFocusOut = (event: FocusEvent) => { if (event.target === this.video()) this.unlock() }
+    private onFocusOut = (event: FocusEvent) => { if (event.target === this.surface()) this.unlock() }
     private down = (event: KeyboardEvent) => {
         if (this.focus() && this.state.press(event, this.options.bindings, isEditableGamepadTarget(event.target))) event.preventDefault()
     }
@@ -152,7 +151,7 @@ export class KeyboardControllerInput {
     private context = (event: MouseEvent) => { if (this.ownsLock()) event.preventDefault() }
 
     attach() {
-        window.addEventListener('click', this.clickVideo)
+        window.addEventListener('click', this.clickSurface)
         window.addEventListener('keydown', this.down)
         window.addEventListener('keyup', this.up)
         window.addEventListener('blur', this.unlock)
@@ -170,8 +169,8 @@ export class KeyboardControllerInput {
 
     detach() {
         this.unlock()
-        if (this.surface && mouseOwners.get(this.surface) === this) mouseOwners.delete(this.surface)
-        window.removeEventListener('click', this.clickVideo)
+        if (this.lockedSurface && mouseOwners.get(this.lockedSurface) === this) mouseOwners.delete(this.lockedSurface)
+        window.removeEventListener('click', this.clickSurface)
         window.removeEventListener('keydown', this.down)
         window.removeEventListener('keyup', this.up)
         window.removeEventListener('blur', this.unlock)
