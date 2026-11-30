@@ -2,8 +2,8 @@ export interface ConsoleSummary {
     id:string
     name:string
     powerState:string
-    remoteManagementEnabled:boolean
-    consoleStreamingEnabled:boolean
+    remoteManagementEnabled:boolean|null
+    consoleStreamingEnabled:boolean|null
 }
 export function normalizeConsoles(response:unknown):ConsoleSummary[]{
     const envelope=response as {data?:{result?:unknown}}|null
@@ -17,14 +17,14 @@ export function normalizeConsoles(response:unknown):ConsoleSummary[]{
             id:item.id,
             name:typeof item.name==='string'&&item.name.trim()?item.name.slice(0,128):'Xbox console',
             powerState:typeof item.powerState==='string'&&item.powerState.trim()?item.powerState.slice(0,64):'Unknown',
-            remoteManagementEnabled:item.remoteManagementEnabled===true,
-            consoleStreamingEnabled:item.consoleStreamingEnabled===true,
+            remoteManagementEnabled:typeof item.remoteManagementEnabled==='boolean'?item.remoteManagementEnabled:null,
+            consoleStreamingEnabled:typeof item.consoleStreamingEnabled==='boolean'?item.consoleStreamingEnabled:null,
         })
     }
     return consoles
 }
 export function consoleReady(item:ConsoleSummary){
-    return item.remoteManagementEnabled&&item.consoleStreamingEnabled
+    return item.remoteManagementEnabled===true&&item.consoleStreamingEnabled===true
 }
 export function searchConsoles<T extends ConsoleSummary & {originalName?: string}>(items:T[],query:string){
     const search=query.trim().toLowerCase()

@@ -410,6 +410,17 @@
 .v3-console-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .v3-console-art img[hidden] { display: none; }
 .v3-console-power { position: absolute; inset: 10px 10px auto auto; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 5px 9px; border: 1px solid #ffffff38; border-radius: 6px; color: #f5faf8; background: #12181bea; font-size: .8rem; overflow-wrap: anywhere; }
+.v3-console-check { width: min(calc(100% - 24px), 640px); }
+.v3-console-check-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.v3-console-check-header > div { min-width: 0; overflow-wrap: anywhere; }
+.v3-console-check-header > button { flex: none; }
+.v3-console-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 8px; }
+.v3-console-check-grid > div { padding: 8px 10px; border: 1px solid var(--v3-border); border-radius: 7px; background: var(--v3-background); font-size: .87rem; }
+.v3-console-check-grid dt { color: var(--v3-muted); }
+.v3-console-check-grid dd:first-of-type { margin-top: 2px; font-weight: 650; }
+.v3-console-check-grid dd + dd { margin-top: 4px; }
+.v3-console-check-grid [data-status='available'] dd:first-of-type { color: var(--v3-accent); }
+.v3-console-check-grid [data-status='attention'] dd:first-of-type { color: #f0c08d; }
 .v3-console-card-content { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; }
 .v3-console-card-content > p { font-size: .85rem; overflow-wrap: anywhere; }
 .v3-console-card-content .v3-actions { margin-top: auto; padding-top: 5px; }

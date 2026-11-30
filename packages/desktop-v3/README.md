@@ -34,6 +34,8 @@ During a connected session, Picture-in-picture opens the decoded game video in a
 
 Resolution and bitrate are negotiated when connecting, not guaranteed or adjusted live. Xbox services, browser support and individual games determine actual compatibility.
 
+In **My Consoles**, choose **Check Remote Play** to refresh the selected Xbox’s reported power and remote features, and review account authorization, the streaming region, WebRTC and advertised H.264 support. Download the results to share those checks. Start a session to verify the network route and playback. [Xbox Remote Play requirements](https://www.xbox.com/en-GB/consoles/remote-play)
+
 The Cloud Gaming library offers Favourites and Recently opened collections. On Windows, a saved Xbox account keeps its own lists across restarts. Removing the saved account also removes its lists from this device. Temporary sign-ins and the web preview keep the lists for the current sign-in only. Recently opened tracks when you open stream setup. Both collections use the current Xbox catalog and availability filter, and you can clear each list from its own view.
 
 Settings saves streaming quality by mode, preferred game language, video filters, audio, controller mappings, capture defaults, and library layout on this device. Export or import these preferences from Backup. The backup contains only settings. Changes made in stream setup apply to that session. Recording and replay still start only when you enable them during playback.

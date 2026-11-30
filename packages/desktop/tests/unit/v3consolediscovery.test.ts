@@ -4,7 +4,7 @@ import {normalizeConsoles,searchConsoles,consoleReady} from '../../../desktop-v3
 const ready={id:'one',name:'Bedroom Xbox',powerState:'ConnectedStandby',remoteManagementEnabled:true,consoleStreamingEnabled:true}
 test('V3 console discovery accepts the existing Xbox response shape and only exposes required fields',()=>{
     const result=normalizeConsoles({data:{result:[{...ready,secret:'ignored'},null,{...ready,name:'duplicate'},{id:'two',remoteManagementEnabled:'true',consoleStreamingEnabled:true},{id:''}]}})
-    assert.deepEqual(result,[ready,{id:'two',name:'Xbox console',powerState:'Unknown',remoteManagementEnabled:false,consoleStreamingEnabled:true}])
+    assert.deepEqual(result,[ready,{id:'two',name:'Xbox console',powerState:'Unknown',remoteManagementEnabled:null,consoleStreamingEnabled:true}])
     assert.equal(consoleReady(result[0]),true);assert.equal(consoleReady(result[1]),false)
 })
 test('malformed discovery is distinct from a valid empty account',()=>{
