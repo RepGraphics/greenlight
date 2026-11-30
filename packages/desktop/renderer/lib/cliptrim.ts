@@ -8,8 +8,9 @@ export function trimRange(start:unknown,end:unknown,duration:unknown){
 }
 export type ClipTrimRange={start:number;end:number}
 type CapturableVideo=HTMLVideoElement&{captureStream?:()=>MediaStream;mozCaptureStream?:()=>MediaStream}
+const captureMethod=(video:CapturableVideo)=>typeof video.captureStream==='function'?video.captureStream:video.mozCaptureStream
 export function supportsClipTrim(video:CapturableVideo){
-    return Boolean((video.captureStream||video.mozCaptureStream)&&recordingMimeType())
+    return Boolean(captureMethod(video)&&recordingMimeType())
 }
 // Seek before starting the recorder. Bound both the seek and recording phases,
 // never reuse the original file, and release every capture track on all exits.
@@ -34,11 +35,12 @@ function seek(video:HTMLVideoElement,time:number,signal:AbortSignal){
 }
 export async function trimClip(video:CapturableVideo,range:ClipTrimRange,signal:AbortSignal,onProgress:(percent:number)=>void=()=>{}){
     const valid=trimRange(range.start,range.end,video.duration),mime=recordingMimeType()
-    if(!valid||!mime||!(video.captureStream||video.mozCaptureStream))throw Error('Unsupported clip or range')
+    const capture=captureMethod(video)
+    if(!valid||!mime||!capture)throw Error('Unsupported clip or range')
     video.pause()
     await seek(video,valid.start,signal)
     if(signal.aborted)throw Error('Trim cancelled')
-    const stream=(video.captureStream||video.mozCaptureStream)!.call(video)
+    const stream=capture.call(video)
     const release=()=>stream.getTracks().forEach(track=>track.stop())
     let recorder:MediaRecorder
     try{
