@@ -21,7 +21,7 @@ const collections = [
 ] as const
 
 export default function HomePage(){
-    const {getxCloudToken,isAuthenticated,libraryCollections,toggleLibraryFavorite,rememberLibraryTitle,clearLibraryCollections}=useAuth()
+    const {getxCloudToken,isAuthenticated,libraryCollections,librarySaveFailed,toggleLibraryFavorite,rememberLibraryTitle,clearLibraryCollection,retryLibrarySave}=useAuth()
     const {preferences,savePreferences}=useStreamPreferences()
     const client=useTRPCClient()
     const {token,market,language}=getxCloudToken()
@@ -177,9 +177,13 @@ export default function HomePage(){
                 <p role="status">{loading?'Loading Xbox catalog…':failed&&!titles.length?'':visible.length+' '+(visible.length===1?'game':'games')+(refreshing?' · Updating catalog…':'')}</p>
                 <div className="v3-library-summary-actions">
                     {filtered&&<button type="button" className="v3-text-button" onClick={()=>{setSearch('');setGenre('');setPublisher('');setPage(0)}}>Clear search and filters</button>}
-                    {view!=='all'&&(libraryCollections.favorites.length>0||libraryCollections.recent.length>0)&&<button type="button" className="v3-text-button" onClick={()=>{if(window.confirm('Clear your favourites and recently opened games?')){clearLibraryCollections();setPage(0)}}}>Clear collections</button>}
+                    {view!=='all'&&libraryCollections[view].length>0&&<button type="button" className="v3-text-button" onClick={()=>{
+                        const label=view==='favorites'?'favourites':'recently opened games'
+                        if(window.confirm(`Clear your ${label}?`)){clearLibraryCollection(view);setPage(0)}
+                    }}>{view==='favorites'?'Clear favourites':'Clear recently opened'}</button>}
                 </div>
             </div>
+            {librarySaveFailed&&<p className="v3-notice" role="alert">Couldn’t save your library collections on this device. <button type="button" className="v3-text-button" onClick={retryLibrarySave}>Retry save</button></p>}
             {failed&&(titles.length?<p className="v3-notice" role="alert">Couldn’t refresh the Xbox catalog. You can still browse the last loaded games.</p>:<section className="v3-empty v3-panel" role="alert"><h2>Couldn’t load the Xbox catalog</h2><p>Check your connection and refresh to try again.</p></section>)}
             {metadataFailed&&!refreshing&&<p role="status" className="v3-notice">Some titles are missing names or artwork. Refresh to try again.</p>}
             {!loading&&!refreshing&&!failed&&visible.length===0&&<section className="v3-empty v3-panel">

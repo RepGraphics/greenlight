@@ -1,4 +1,5 @@
 import type {StreamPreferences} from './streampreferences'
+import type {LibraryCollections} from './librarycollections'
 import type {RouterOutputs} from '../renderer/utils/trpc'
 
 export interface XboxAccount {
@@ -10,6 +11,7 @@ export interface XboxAccount {
 export interface DesktopSession {
     account: XboxAccount | null
     saved: boolean
+    libraryCollections: LibraryCollections
     webToken: RouterOutputs['auth_get_webtoken']
     streamingTokens: RouterOutputs['auth_get_streamingtokens'] | null
 }
@@ -38,6 +40,7 @@ export interface DesktopBridge {
         start: () => Promise<DeviceCodePrompt>
         finish: () => Promise<DesktopSession>
         open: (id: string) => Promise<DesktopSession>
+        saveLibraryCollections: (id: string, collections: LibraryCollections) => Promise<void>
         remove: (id: string) => Promise<void>
         cancel: () => Promise<void>
     }

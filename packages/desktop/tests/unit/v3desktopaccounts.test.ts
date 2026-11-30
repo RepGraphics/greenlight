@@ -89,8 +89,44 @@ test('unavailable secure storage allows a temporary session without writing a pr
     await accounts.start()
     const session=await accounts.finish()
     assert.equal(session.saved,false)
+    assert.deepEqual(session.libraryCollections,{favorites:[],recent:[]})
+    assert.throws(()=>accounts.saveLibraryCollections(session.account!.id,{favorites:['private-game']}),/active saved account/)
     assert.equal(accounts.streamRefreshToken('home','home-101'),'101:1')
     assert.deepEqual(await accounts.list(),{available:false,accounts:[]})
+})
+
+test('saved cloud library collections survive account refresh and are removed with their account', async () => {
+    const mock = fixture()
+    const accounts = new DesktopAccounts(mock.services)
+    await accounts.start()
+    const first = await accounts.finish()
+    const firstId = first.account!.id
+    const library = {favorites:['first-game'],recent:['recent-game']}
+    const before = mock.read()[0].encryptedRefreshToken
+    accounts.saveLibraryCollections(firstId,library)
+    assert.equal(mock.read()[0].encryptedRefreshToken,before)
+    assert.equal('libraryCollections' in (await accounts.list()).accounts[0],false)
+
+    accounts.cancel()
+    assert.throws(()=>accounts.saveLibraryCollections(firstId,{}),/active saved account/)
+    mock.choose('202')
+    await accounts.start()
+    const second = await accounts.finish()
+    assert.deepEqual(second.libraryCollections,{favorites:[],recent:[]})
+    assert.throws(()=>accounts.saveLibraryCollections(firstId,{}),/active saved account/)
+    accounts.saveLibraryCollections(second.account!.id,{favorites:['second-game']})
+
+    const reopened = new DesktopAccounts(mock.services)
+    assert.deepEqual((await reopened.open(firstId)).libraryCollections,library)
+    assert.notEqual(mock.read()[0].encryptedRefreshToken,before)
+    reopened.saveLibraryCollections(firstId,{...library,recent:[]})
+    assert.deepEqual((await reopened.open(second.account!.id)).libraryCollections,{favorites:['second-game'],recent:[]})
+    assert.deepEqual((await reopened.open(firstId)).libraryCollections,{favorites:['first-game'],recent:[]})
+    reopened.remove(firstId)
+    assert.equal(mock.read().some(account=>account.id===firstId),false)
+    mock.choose('101')
+    await reopened.start()
+    assert.deepEqual((await reopened.finish()).libraryCollections,{favorites:[],recent:[]})
 })
 
 test('saved accounts must verify identity before activating or replacing a credential',async()=>{

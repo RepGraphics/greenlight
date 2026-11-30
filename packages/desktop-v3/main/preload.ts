@@ -20,6 +20,7 @@ const desktop: DesktopBridge = {
     start: () => ipcRenderer.invoke('desktop:accounts:start'),
     finish: () => ipcRenderer.invoke('desktop:accounts:finish'),
     open: id => ipcRenderer.invoke('desktop:accounts:open', id),
+    saveLibraryCollections: (id, collections) => ipcRenderer.invoke('desktop:accounts:save-library', {id, collections}),
     remove: id => ipcRenderer.invoke('desktop:accounts:remove', id),
     cancel: () => ipcRenderer.invoke('desktop:accounts:cancel'),
   },

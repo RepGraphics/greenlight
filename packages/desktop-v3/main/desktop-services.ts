@@ -61,6 +61,10 @@ export function setupDesktopServices(trusted: TrustedFrame) {
     handle('desktop:accounts:start', () => manager.start())
     handle('desktop:accounts:finish', () => manager.finish())
     handle('desktop:accounts:open', value => manager.open(id(value)))
+    handle('desktop:accounts:save-library', value => {
+        if (!value || typeof value !== 'object' || !('id' in value) || !('collections' in value)) throw Error('Invalid Xbox library.')
+        manager.saveLibraryCollections(id(value.id), value.collections)
+    })
     handle('desktop:accounts:remove', value => manager.remove(id(value)))
     handle('desktop:accounts:cancel', () => manager.cancel())
     return manager

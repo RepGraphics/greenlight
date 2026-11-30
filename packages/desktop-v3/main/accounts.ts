@@ -2,8 +2,9 @@ import {createHash} from 'node:crypto'
 import type {DesktopSession, DeviceCodePrompt, XboxAccount} from '../shared/desktopcontracts'
 import {xboxImage} from '../shared/xboxart'
 import {deviceCodeDetails,deviceCodeRemaining} from '../shared/devicesignin'
+import {normalizeLibraryCollections, type LibraryCollections} from '../shared/librarycollections'
 
-export type StoredXboxAccount = XboxAccount & {encryptedRefreshToken: string}
+export type StoredXboxAccount = XboxAccount & {encryptedRefreshToken: string; libraryCollections?: LibraryCollections}
 type Tokens = Pick<DesktopSession, 'webToken' | 'streamingTokens'> & {refreshToken: string}
 
 export interface AccountServices<UserToken> {
@@ -27,7 +28,7 @@ const accountSummary = ({id, name, avatar}: XboxAccount): XboxAccount => ({id, n
 export class DesktopAccounts<UserToken> {
     private generation = 0
     private device?: {code: string; generation: number; deadline:number}
-    private active?: Tokens
+    private active?: Tokens & {savedAccountId?: string}
 
     constructor(private readonly service: AccountServices<UserToken>,private readonly now=()=>performance.now()) {}
 
@@ -85,6 +86,15 @@ export class DesktopAccounts<UserToken> {
         this.service.write(entries.filter(account => account.id !== id))
     }
 
+    saveLibraryCollections(id: string, value: unknown) {
+        if (this.active?.savedAccountId !== id) throw Error('Xbox library does not match the active saved account.')
+        const entries = this.service.read()
+        const index = entries.findIndex(account => account.id === id)
+        if (index < 0) throw Error('Saved Xbox account is unavailable.')
+        entries[index] = {...entries[index], libraryCollections: normalizeLibraryCollections(value)}
+        this.service.write(entries)
+    }
+
     streamRefreshToken(type: 'home' | 'cloud', streamToken: string) {
         const active = this.active
         const authorized = type === 'cloud' ? active?.streamingTokens?.xCloudToken : active?.streamingTokens?.xHomeToken
@@ -107,28 +117,34 @@ export class DesktopAccounts<UserToken> {
             id: verifiedId, name: typeof identity.name==='string'?identity.name.trim().slice(0,64)||'Xbox account':'Xbox account',
             avatar: xboxImage(identity.avatar),
         } : previous ? accountSummary(previous) : null
-        const saved = profile ? await this.save(profile, tokens.refreshToken, generation) : false
+        const savedAccount = profile ? await this.save(profile, tokens.refreshToken, generation) : undefined
         this.expectCurrent(generation)
-        this.active = tokens
-        return {account: profile, saved, webToken: tokens.webToken, streamingTokens: tokens.streamingTokens}
+        this.active = {...tokens, savedAccountId: savedAccount?.id}
+        return {
+            account: profile,
+            saved: Boolean(savedAccount),
+            libraryCollections: normalizeLibraryCollections(savedAccount?.libraryCollections),
+            webToken: tokens.webToken,
+            streamingTokens: tokens.streamingTokens,
+        }
     }
 
-    private async save(profile: XboxAccount, refreshToken: string, generation: number) {
-        if (!refreshToken || !await this.service.canSave().catch(() => false)) return false
+    private async save(profile: XboxAccount, refreshToken: string, generation: number): Promise<StoredXboxAccount | undefined> {
+        if (!refreshToken || !await this.service.canSave().catch(() => false)) return undefined
         try {
             const encryptedRefreshToken = await this.service.encrypt(refreshToken)
             this.expectCurrent(generation)
             const entries = this.service.read()
             const index = entries.findIndex(account => account.id === profile.id)
-            if (index < 0 && entries.length >= accountLimit) return false
-            const entry = {...accountSummary(profile), encryptedRefreshToken}
+            if (index < 0 && entries.length >= accountLimit) return undefined
+            const entry = {...accountSummary(profile), encryptedRefreshToken, libraryCollections: entries[index]?.libraryCollections}
             if (index < 0) entries.push(entry)
             else entries[index] = entry
             this.service.write(entries)
-            return true
+            return entry
         } catch {
             this.expectCurrent(generation)
-            return false
+            return undefined
         }
     }
 }
