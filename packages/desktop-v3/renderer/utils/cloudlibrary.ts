@@ -40,10 +40,10 @@ export function normalizeCloudTitles(response:unknown):CloudTitle[]{
     }
     return titles
 }
-export function catalogBatches(titles:CloudTitle[], playableOnly=false){
+export function catalogBatches(titles:CloudTitle[], playableOnly=false, loaded?:ReadonlySet<string>){
     const ordered=filterCloudTitles(titles,'',playableOnly,'az')
         .sort((a,b)=>Number(b.entitled)-Number(a.entitled))
-    const ids=[...new Set(ordered.map(title=>title.productId).filter(Boolean))]
+    const ids=[...new Set(ordered.map(title=>title.productId).filter(id=>id&&!loaded?.has(id)))]
     const batches:string[][]=[]
     for(let offset=0;offset<ids.length;offset+=24)batches.push(ids.slice(offset,offset+24))
     return batches

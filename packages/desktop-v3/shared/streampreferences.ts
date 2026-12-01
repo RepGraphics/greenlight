@@ -4,6 +4,7 @@ import {controllerPresets} from '../../desktop/renderer/lib/controllerprofiles'
 import {validateButtonMapping} from '../../player/src/client/lib/input/mapping'
 import type {WebControllerPreset} from '../renderer/utils/controlleroptions'
 import type {WebTouchMode} from '../renderer/utils/sessionoptions'
+import type {CloudSort} from '../renderer/utils/cloudlibrary'
 import {webRecordingPreferences, webReplayDurations} from './recordingpreferences'
 import {normalizeTargetSetups,type SavedTargetSetup} from './websetup'
 import {normalizeConsoleAppearances,normalizeConsoleReferences,normalizeProfileAppearances,type ConsoleAppearance,type ConsoleReference,type ProfileAppearance} from './dashboardappearance'
@@ -50,6 +51,7 @@ export interface StreamPreferences {
     replaySeconds: number
     captureAudio: boolean
     libraryLayout: 'grid' | 'list'
+    librarySort: CloudSort
     showUnavailable: boolean
     targetSetups: SavedTargetSetup[]
     consoleAppearances: ConsoleAppearance[]
@@ -65,7 +67,7 @@ export const defaultStreamPreferences: StreamPreferences = {
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
     clipSeconds: 60, clipBitrate: 3000000, replaySeconds: 30, captureAudio: true,
-    libraryLayout: 'grid', showUnavailable: false, targetSetups: [], consoleAppearances: [], consolePins: [], lastPlayedConsoles: [], profileAppearances: [],
+    libraryLayout: 'grid', librarySort: 'az', showUnavailable: false, targetSetups: [], consoleAppearances: [], consolePins: [], lastPlayedConsoles: [], profileAppearances: [],
 }
 
 export function normalizeStreamPreferences(input: unknown): StreamPreferences {
@@ -105,6 +107,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         replaySeconds: webReplayDurations.find(seconds => seconds === value.replaySeconds) ?? defaults.replaySeconds,
         captureAudio: value.captureAudio !== false,
         libraryLayout: value.libraryLayout === 'list' ? 'list' : 'grid',
+        librarySort: value.librarySort === 'za' || value.librarySort === 'publisher' || value.librarySort === 'recent' ? value.librarySort : defaults.librarySort,
         showUnavailable: value.showUnavailable === true,
         targetSetups: normalizeTargetSetups(value.targetSetups),
         consoleAppearances: normalizeConsoleAppearances(value.consoleAppearances),

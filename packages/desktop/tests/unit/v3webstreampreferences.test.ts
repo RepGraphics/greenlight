@@ -74,7 +74,7 @@ test('stream preferences preserve valid settings and default missing, invalid or
         resolution:720,bitrate:4096,showStats:false,keyboard:true,preset:'southpaw',deadzone:0,token:'ignored',
     }),{...defaultStreamPreferences,resolution:720,bitrate:4096,showStats:false,keyboard:true,preset:'southpaw',deadzone:0})
     assert.deepEqual(normalizeStreamPreferences({
-        resolution:'720',bitrate:4000,showStats:'false',recordSessionHistory:'true',multipleControllers:2,vibration:null,preset:'__proto__',deadzone:2,
+        resolution:'720',bitrate:4000,showStats:'false',recordSessionHistory:'true',multipleControllers:2,vibration:null,preset:'__proto__',deadzone:2,librarySort:'price',
     }),defaultStreamPreferences)
 })
 
@@ -83,7 +83,7 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
         resolution:720,bitrate:4096,remoteResolution:1080,remoteBitrate:0,gameLanguage:'en-GB',
         volume:.45,muted:true,videoFilters:{contrast:115},touch:'controller',consolePaired:true,
         preset:'southpaw',invertY:true,swapSticks:false,buttonMapping:{A:'9',B:'99'},
-        clipSeconds:180,clipBitrate:6000000,replaySeconds:15,captureAudio:false,libraryLayout:'list',showUnavailable:true,
+        clipSeconds:180,clipBitrate:6000000,replaySeconds:15,captureAudio:false,libraryLayout:'list',librarySort:'publisher',showUnavailable:true,
         recordSessionHistory:true,startPage:'consoles',
     })
     assert.deepEqual(normalizeStreamPreferences(JSON.parse(JSON.stringify(saved))),saved)
@@ -96,6 +96,8 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
     assert.equal(profile.v3_button_mapping.B,'1')
     assert.equal(saved.videoFilters.contrast,115)
     assert.equal(saved.captureAudio,false)
+    assert.equal(portableStreamPreferences(saved).librarySort,'publisher')
+    assert.equal(portableStreamPreferences(saved).showUnavailable,true)
     assert.equal(saved.recordSessionHistory,true)
     assert.equal(saved.startPage,'consoles')
     assert.equal(portableStreamPreferences(saved).startPage,'consoles')

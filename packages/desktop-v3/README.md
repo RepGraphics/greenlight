@@ -44,6 +44,8 @@ The Cloud Gaming library offers Favourites and Recently opened collections. On W
 
 Settings saves streaming quality by mode, preferred game language, video filters, audio, controller mappings, capture defaults, and library layout on this device. Export or import these preferences from Backup. The backup contains only settings. Changes made in stream setup apply to that session. Recording and replay still start only when you enable them during playback.
 
+The Cloud Gaming library remembers your availability filter and sort order on this device. Changing availability uses the current catalog and fetches any remaining game details in the background. Choose **Refresh** to check for catalog and access changes from Xbox.
+
 Use Save stream defaults in setup to reuse the selected resolution and bitrate for that mode. For Remote Play, it also saves the console-paired controller choice. After a connection failure, Back to stream setup waits for Xbox to acknowledge termination and retains your choices. Startup failures can be exported to diagnostics before any video metrics arrive.
 
 Open the Windows preview with the same local app profile to keep settings and saved accounts between launches. The first launch with native settings imports any preferences already saved in that profile. On startup, the picker focuses your last successfully opened Xbox profile. Use the D-pad or arrow keys to move and select with A or Enter. Saved gamerpics use the local artwork cache when available. Add account opens Microsoft sign-in. Use the account control in the sidebar to return to the picker. Open Manage accounts to remove a saved profile and its Cloud Gaming lists from this device. The web preview signs in again after a reload.

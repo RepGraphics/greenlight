@@ -22,6 +22,9 @@ test('metadata prioritizes playable games over thousands of unavailable titles',
     const all=catalogBatches(titles).flat()
     assert.deepEqual(all.slice(0,2),['DUPLICATE','PLAYABLE'])
     assert.equal(all.length,2802)
+    const loaded=new Set(['DUPLICATE','PLAYABLE'])
+    assert.deepEqual(catalogBatches(titles,true,loaded),[])
+    assert.deepEqual(catalogBatches(titles,false,loaded).flat(),all.slice(2))
 })
 test('metadata hydration preserves entitlement and never introduces undiscovered titles',()=>{
     const titles=normalizeCloudTitles({data:{results:[row('one','A',true),row('two','B')]}})
