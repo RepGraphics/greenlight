@@ -44,8 +44,10 @@ export default function ArtworkImage({source, lazy = false, onUnavailable}: {
 
     return <span ref={anchor} className="v3-artwork-image">
         {url && <img key={url} src={url} alt="" loading={lazy ? 'lazy' : 'eager'} referrerPolicy="no-referrer" onError={event => {
-            if (url !== source) setUrl(source)
-            else {
+            if (url !== source) {
+                URL.revokeObjectURL(url)
+                setUrl(source)
+            } else {
                 event.currentTarget.hidden = true
                 onUnavailable?.()
             }

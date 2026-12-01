@@ -100,12 +100,12 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
         <ul className="v3-achievement-grid">
             {games.map(game => {
                 const sources = [game.displayImage, ...(artByTitle.get(game.titleId) ?? [])]
-                const [image, fallback] = [...new Set(sources.map(url => xboxStoreArtwork(url, 112)).filter(Boolean))]
+                const images = sources.map(url => xboxStoreArtwork(url, 112))
                 const max = game.maxGamerscore
                 const score = game.currentGamerscore
                 return <li key={game.titleId}>
                     <Link className="v3-achievement-tile v3-panel" href={{pathname: '/achievements/', query: {title: game.titleId}}} shallow>
-                        <span className="v3-achievement-icon" aria-hidden="true"><GameArt src={image} fallback={fallback} revision={artwork.dataUpdatedAt}/></span>
+                        <span className="v3-achievement-icon" aria-hidden="true"><GameArt sources={images} revision={artwork.dataUpdatedAt}/></span>
                         <div className="v3-achievement-copy">
                             <h2>{game.name}</h2>
                             {game.earnedAchievements !== undefined && <p>{game.earnedAchievements} unlocked</p>}

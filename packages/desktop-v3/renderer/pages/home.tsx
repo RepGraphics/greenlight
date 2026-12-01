@@ -141,7 +141,7 @@ export default function HomePage(){
             <Link href="/consoles/" className="v3-button v3-button-primary">Open My Consoles</Link>
         </section>:<>
             {featured&&<section className="v3-library-feature" aria-label="Featured game">
-                <GameArt src={featured.hero} fallback={featured.cover} lazy={false} revision={artworkRevision}/>
+                <GameArt sources={[featured.hero, featured.cover, featured.tile]} lazy={false} revision={artworkRevision}/>
                 <div className="v3-library-feature-body">
                     {libraryCollections.recent.includes(featured.id)&&<p className="v3-library-feature-context">Recently opened</p>}
                     <h2>{featured.name}</h2>
@@ -213,7 +213,7 @@ export default function HomePage(){
                     const favorite=libraryCollections.favorites.includes(title.id)
                     return <article key={title.id} className="v3-game-card">
                         <button type="button" className="v3-game-link" aria-label={title.name+' details'} onClick={()=>setDetailsId(title.id)}>
-                            <GameArt src={title.cover??title.hero} fallback={title.tile===title.cover?title.hero:title.tile??title.hero} revision={artworkRevision}/>
+                            <GameArt sources={[title.cover, title.tile, title.hero]} revision={artworkRevision}/>
                             <span className="v3-game-card-body">
                                 <strong title={title.name}>{title.name}</strong>
                                 {(!title.entitled||title.publisher||title.genres?.[0])&&<small>{title.entitled?title.publisher||title.genres?.[0]:'Cloud access unavailable'}</small>}

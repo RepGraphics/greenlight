@@ -20,7 +20,7 @@ export default function GameDetails({title, favorite, onFavorite, onPlay, onClos
 
     return <dialog ref={dialog} className="v3-game-dialog" onClose={() => {if (!dialog.current?.open) onClose()}} aria-labelledby="v3-game-title">
         <div className="v3-game-dialog-visual">
-            <GameArt src={title.hero ?? title.cover} fallback={title.hero ? title.cover : title.tile} lazy={false}/>
+            <GameArt sources={[title.hero, title.cover, title.tile]} lazy={false}/>
             <button type="button" className="v3-button v3-button-secondary v3-icon-button" aria-label="Close game details" onClick={() => dialog.current?.close()}><X size={21} aria-hidden="true"/></button>
         </div>
         <div className="v3-game-dialog-body">
