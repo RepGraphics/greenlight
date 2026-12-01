@@ -38,6 +38,8 @@ In **My Consoles**, choose **Check Remote Play** to refresh the selected Xbox’
 
 Use the pin next to a console name to keep that Xbox at the top of **My Consoles**. **Pinned only** works with console search and availability filters. Each Xbox account keeps its own pins on this device.
 
+**Last played console** appears after a Remote Play session connects and decodes its first frame. The shortcut opens stream setup for that Xbox when it is still listed on the signed-in account. Each account keeps one shortcut on this device. Use the clear button to remove it.
+
 The Cloud Gaming library offers Favourites and Recently opened collections. On Windows, a saved Xbox account keeps its own lists across restarts. Removing the saved account also removes its lists from this device. Temporary sign-ins and the web preview keep the lists for the current sign-in only. Recently opened tracks when you open stream setup. Both collections use the current Xbox catalog and availability filter, and you can clear each list from its own view.
 
 Settings saves streaming quality by mode, preferred game language, video filters, audio, controller mappings, capture defaults, and library layout on this device. Export or import these preferences from Backup. The backup contains only settings. Changes made in stream setup apply to that session. Recording and replay still start only when you enable them during playback.

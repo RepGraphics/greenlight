@@ -11,7 +11,7 @@ import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {parseWebDeadzone, parseWebVolume, webControllerPresets, type WebControllerPreset} from '../utils/controlleroptions'
 import {
-    defaultStreamPreferences, normalizeStreamPreferences, portableStreamPreferences, preferredControllerProfile,
+    applyPortableStreamPreferences, defaultStreamPreferences, normalizeStreamPreferences, portableStreamPreferences, preferredControllerProfile,
     streamLanguages, type StreamPreferences,
 } from '../../shared/streampreferences'
 import {selectWebVideoPreset, updateWebVideoFilter, webVideoPresets, webVideoSliders} from '../utils/videoappearance'
@@ -87,8 +87,7 @@ export default function SettingsPage() {
                 || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) throw Error('Invalid backup')
             if (!window.confirm('Replace your current StreamCloud preferences with this backup?')) return
             const imported = normalizeStreamPreferences(data.preferences)
-            const saved = await savePreferences(previous => ({...imported, targetSetups: previous.targetSetups, consoleAppearances: previous.consoleAppearances,
-                consolePins: previous.consolePins, profileAppearances: previous.profileAppearances}))
+            const saved = await savePreferences(previous => applyPortableStreamPreferences(imported, previous))
             setBackupError(!saved)
             setBackupStatus(saved ? 'Settings imported.' : 'Imported settings apply until this window closes. Local storage is unavailable.')
         } catch {
@@ -269,8 +268,7 @@ export default function SettingsPage() {
             <Row title="Restore defaults" description="Reset device-wide V3 preferences.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => {
                     if (window.confirm('Restore the StreamCloud V3 device defaults?')) {
-                        void savePreferences(previous => ({...defaultStreamPreferences, targetSetups: previous.targetSetups, consoleAppearances: previous.consoleAppearances,
-                            consolePins: previous.consolePins, profileAppearances: previous.profileAppearances}))
+                        void savePreferences(previous => applyPortableStreamPreferences(defaultStreamPreferences, previous))
                         setBackupError(false)
                         setBackupStatus('Defaults restored.')
                     }

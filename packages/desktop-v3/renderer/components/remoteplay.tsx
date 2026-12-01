@@ -50,7 +50,7 @@ const connectionFailureMessage: Record<string,string> = {
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
 }
-type RemotePlayProps={target:WebStreamTarget;onExit:()=>void}
+type RemotePlayProps={target:WebStreamTarget;onExit:()=>void;onPlaybackReady?:()=>void}
 
 export default function RemotePlay(props:RemotePlayProps){
     const {ready}=useStreamPreferences()
@@ -58,7 +58,7 @@ export default function RemotePlay(props:RemotePlayProps){
     return <RemotePlaySession key={props.target.type+':'+props.target.id} {...props}/>
 }
 
-function RemotePlaySession({target,onExit}:RemotePlayProps){
+function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
     const {getxHomeToken,getxCloudToken,getUserRefreshToken,authState,desktop,setupPresets,rememberSetup,forgetSetup}=useAuth()
     const {preferences,savePreferences,storageAvailable}=useStreamPreferences()
     const cloud=target.type==='cloud'
@@ -75,6 +75,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
     const [phase,setPhase]=useState<Phase>('idle')
     const [status,setStatus]=useState('Initializing')
     const [videoReady,setVideoReady]=useState(false)
+    const reportedPlayback=useRef(false)
     const [samples,setSamples]=useState<DiagnosticSample[]>([])
     const latestSamples=useRef<DiagnosticSample[]>([])
     const [timeline,setTimeline]=useState<ConnectionEvent[]>([])
@@ -176,6 +177,7 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
         if(phaseRef.current!=='idle')return
         setLeaveRequested(false)
         setVideoReady(false)
+        reportedPlayback.current=false
         historyAttempt.current=preferences.recordSessionHistory?{startedAt:Date.now(),connectedAt:0}:null
         latestSamples.current=[]
         latestTimeline.current=[]
@@ -295,6 +297,11 @@ function RemotePlaySession({target,onExit}:RemotePlayProps){
     const diagnostics={samples,timeline,type:target.type,status,reason:failureReason,previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice}
     const playing=phase==='playing'&&adapter!==null&&status!=='Error'
     const connected=playing&&status==='Connected'
+    useEffect(()=>{
+        if(!onPlaybackReady||!connected||!videoReady||phaseRef.current!=='playing'||reportedPlayback.current)return
+        reportedPlayback.current=true
+        onPlaybackReady()
+    },[onPlaybackReady,connected,videoReady])
     const lastStage=timeline.at(-1)?.stage
     const displayStatus=connected?(videoReady?'Connected':'Waiting for video…')
         : lastStage&&lastStage!=='video'?connectionStageLabels[lastStage]+'…':'Connecting…'

@@ -403,6 +403,11 @@
 .v3-browse-count { margin-block: 10px; color: var(--v3-muted); font-size: .85rem; }
 .v3-friend-star { display: inline-block; margin-inline-start: 6px; color: var(--v3-accent); vertical-align: -.06em; }
 .v3-consoles-header { padding: clamp(17px, 3vw, 26px); border: 1px solid var(--v3-border); border-radius: 14px; background: linear-gradient(115deg, #243a34, var(--v3-surface) 70%); }
+.v3-console-shortcut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; }
+.v3-console-shortcut-name { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.v3-console-shortcut-name .v3-console-icon { width: 40px; height: 40px; color: var(--v3-accent); }
+.v3-console-shortcut-name h2 { color: var(--v3-muted); font-size: .79rem; }
+.v3-console-shortcut-name p { font-size: 1.02rem; font-weight: 670; overflow-wrap: anywhere; }
 .v3-console-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr)); }
 .v3-console-device { display: grid; grid-template-rows: auto 1fr; overflow: hidden; padding: 0; border-radius: 14px; }
 .v3-console-device[data-pinned='true'] { border-color: color-mix(in srgb, var(--v3-accent) 43%, var(--v3-border)); }

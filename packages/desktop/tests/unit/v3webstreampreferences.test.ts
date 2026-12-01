@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {defaultStreamPreferences,normalizeStreamPreferences,portableStreamPreferences,preferredControllerProfile,preferredStreamQuality} from '../../../desktop-v3/shared/streampreferences'
+import {applyPortableStreamPreferences,defaultStreamPreferences,normalizeStreamPreferences,portableStreamPreferences,preferredControllerProfile,preferredStreamQuality} from '../../../desktop-v3/shared/streampreferences'
 import {upscaledSize} from '../../../desktop-v3/shared/upscaling'
 
 test('console appearance is keyed by account and device and excluded from portable settings', () => {
@@ -33,6 +33,28 @@ test('pinned consoles keep separate account entries and stay out of portable set
     assert.deepEqual(normalizeStreamPreferences(JSON.parse(JSON.stringify(saved))),saved)
     assert.equal('consolePins' in portableStreamPreferences(saved),false)
     assert.equal(JSON.stringify(portableStreamPreferences(saved)).includes('pinned-console'),false)
+})
+
+test('the last played console is unique per account and stays local during import and reset', () => {
+    const local = normalizeStreamPreferences({
+        lastPlayedConsoles: [
+            {account:'100',id:'latest-console',token:'discard'},
+            {account:'100',id:'older-console'},
+            {account:'200',id:'latest-console'},
+            {account:'invalid',id:'discard'},
+            {account:'200',id:' '.repeat(128)},
+        ],
+        consolePins: [{account:'100',id:'latest-console'}],
+    })
+    assert.deepEqual(local.lastPlayedConsoles,[{account:'100',id:'latest-console'},{account:'200',id:'latest-console'}])
+    assert.equal(JSON.stringify(portableStreamPreferences(local)).includes('latest-console'),false)
+
+    const imported = normalizeStreamPreferences({resolution:720,lastPlayedConsoles:[{account:'100',id:'imported-console'}]})
+    const updated = applyPortableStreamPreferences(imported, local)
+    assert.equal(updated.resolution,720)
+    assert.deepEqual(updated.lastPlayedConsoles,local.lastPlayedConsoles)
+    assert.deepEqual(updated.consolePins,local.consolePins)
+    assert.deepEqual(applyPortableStreamPreferences(defaultStreamPreferences, updated).lastPlayedConsoles,local.lastPlayedConsoles)
 })
 
 test('video output scales decoded dimensions without changing the requested stream', () => {

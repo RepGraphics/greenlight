@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import Head from 'next/head'
-import {ArrowRight, Gamepad2, Palette, Pin, Power, RefreshCw, Search, Stethoscope} from 'lucide-react'
+import {ArrowRight, Gamepad2, History, Palette, Pin, Power, RefreshCw, Search, Stethoscope, X} from 'lucide-react'
 import DashboardLayout from '../components/dashboardlayout'
 import RemotePlay from '../components/remoteplay'
 import {useAuth} from '../contexts/AuthContext'
@@ -11,7 +11,7 @@ import {normalizeConsoles,searchConsoles,consoleReady,type ConsoleSummary} from 
 import EditConsoleAppearance, {ConsoleArt} from '../components/consoleappearance'
 import ConsolePlayCheck from '../components/consoleplaycheck'
 import {consolePowerCheck,hasRemotePlayRegion,type ConsoleLookup} from '../utils/remoteplaycheck'
-import type {ConsolePin} from '../../shared/dashboardappearance'
+import type {ConsoleReference} from '../../shared/dashboardappearance'
 
 export default function ConsolesPage(){
     const {getWebToken,getxHomeToken,getUserRefreshToken,isAuthenticated,desktop,authState}=useAuth()
@@ -33,6 +33,7 @@ export default function ConsolesPage(){
     const locked=useRef(false)
     const pinFocus=useRef<HTMLButtonElement|null>(null)
     const pinFilter=useRef<HTMLButtonElement>(null)
+    const consoleSearch=useRef<HTMLInputElement>(null)
     // Never put bearer tokens into a query-cache key or browser storage.
     const load=async()=>{
         if(locked.current||!isAuthenticated||!token||!uhs)return
@@ -66,7 +67,7 @@ export default function ConsolesPage(){
         if(!preferencesReady)return
         pinFocus.current=button
         void savePreferences(previous=>{
-            const matches=(pin:ConsolePin)=>pin.account===uhs&&pin.id===id
+            const matches=(pin:ConsoleReference)=>pin.account===uhs&&pin.id===id
             const consolePins=previous.consolePins.some(matches)
                 ?previous.consolePins.filter(pin=>!matches(pin))
                 :[{account:uhs,id},...previous.consolePins]
@@ -76,20 +77,46 @@ export default function ConsolesPage(){
     const appearances=new Map(preferences.consoleAppearances.filter(entry=>entry.account===uhs).map(entry=>[entry.id,entry]))
     const pinned=new Set(preferences.consolePins.filter(entry=>entry.account===uhs).map(entry=>entry.id))
     const consoleNames=items.map(item=>({...item,name:appearances.get(item.id)?.name??item.name,originalName:item.name}))
+    const lastPlayedId=preferences.lastPlayedConsoles.find(entry=>entry.account===uhs)?.id
+    const lastPlayed=consoleNames.find(item=>item.id===lastPlayedId)
+    const canStart=authorized&&region&&!loading&&!failed
     const visible=searchConsoles(consoleNames.filter(item=>(!readyOnly||consoleReady(item))&&(!pinnedOnly||pinned.has(item.id))),search,pinned)
     const hasDiscoveredPins=items.some(item=>pinned.has(item.id))
     const checkedConsole=checking?consoleNames.find(item=>item.id===checking.id):undefined
     const lookup:ConsoleLookup=failed?{state:'unavailable'}:checkedConsole?{state:'found',console:checkedConsole}:{state:'missing'}
-    if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'home'}} onExit={()=>setSelected(null)}/>
+    const rememberConsole=(id:string|null)=>{
+        if(!uhs||lastPlayedId===(id??undefined))return
+        void savePreferences(previous=>{
+            const others=previous.lastPlayedConsoles.filter(entry=>entry.account!==uhs)
+            return {...previous,lastPlayedConsoles:id?[{account:uhs,id},...others]:others}
+        })
+    }
+    if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'home'}}
+        onExit={()=>setSelected(null)} onPlaybackReady={()=>rememberConsole(selected.id)}/>
     return <DashboardLayout>
         <Head><title>StreamCloud — My Consoles</title></Head>
         <header className="v3-page-header v3-consoles-header">
             <div><h1>My Consoles</h1><p>Stream games from your own Xbox with Remote Play.</p></div>
             <button type="button" className="v3-button v3-button-secondary" disabled={loading||!token||!uhs} onClick={()=>void load()}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>
         </header>
+        {lastPlayed&&<section className="v3-panel v3-console-shortcut" aria-labelledby="v3-last-console-title">
+            <div className="v3-console-shortcut-name">
+                <span className="v3-console-icon"><History size={21} aria-hidden="true"/></span>
+                <div><h2 id="v3-last-console-title">Last played console</h2><p>{lastPlayed.name}</p></div>
+            </div>
+            <div className="v3-actions">
+                <button type="button" disabled={!canStart||!consoleReady(lastPlayed)} className="v3-button v3-button-primary"
+                    aria-label={'Open stream setup for '+lastPlayed.name} onClick={()=>setSelected(lastPlayed)}>
+                    Open stream setup <ArrowRight size={16} aria-hidden="true"/>
+                </button>
+                <button type="button" className="v3-button v3-button-secondary v3-icon-button" aria-label="Clear last played console" title="Clear last played console" onClick={()=>{
+                    consoleSearch.current?.focus();rememberConsole(null)
+                }}><X size={17} aria-hidden="true"/></button>
+            </div>
+        </section>}
         <div className="v3-filters v3-section-spacing v3-browse-filters">
             <label className="v3-search"><Search size={17} aria-hidden="true"/>
-                <input type="search" className="v3-field" aria-label="Search consoles" placeholder="Search consoles" maxLength={100} value={search} onChange={event=>setSearch(event.target.value)}/>
+                <input ref={consoleSearch} type="search" className="v3-field" aria-label="Search consoles" placeholder="Search consoles" maxLength={100} value={search} onChange={event=>setSearch(event.target.value)}/>
             </label>
             <select className="v3-field" aria-label="Console availability" value={readyOnly?'ready':'all'} onChange={event=>setReadyOnly(event.target.value==='ready')}>
                 <option value="all">All consoles</option><option value="ready">Remote Play enabled</option>
@@ -129,7 +156,7 @@ export default function ConsolesPage(){
                             {item.originalName!==item.name&&<p className="v3-muted">Xbox name · {item.originalName}</p>}
                             <p className={ready?'v3-console-ready':'v3-muted'}>{ready?'Remote Play enabled':'Check this Xbox’s Remote Play setup.'}</p>
                             <div className="v3-actions">
-                                <button type="button" disabled={!ready||!authorized||!region||loading||failed} className="v3-button v3-button-primary" onClick={()=>setSelected(item)}>Remote Play <ArrowRight size={16} aria-hidden="true"/></button>
+                                <button type="button" disabled={!ready||!canStart} className="v3-button v3-button-primary" onClick={()=>setSelected(item)}>Remote Play <ArrowRight size={16} aria-hidden="true"/></button>
                                 <button type="button" className="v3-button v3-button-secondary" aria-label={'Check Remote Play for '+item.name} onClick={()=>{setChecking(item);void load()}}><Stethoscope size={16} aria-hidden="true"/> Check Remote Play</button>
                                 <button type="button" disabled={!preferencesReady} className="v3-button v3-button-secondary" aria-label={'Personalize '+item.name} onClick={()=>setEditing({...item,name:item.originalName})}><Palette size={16} aria-hidden="true"/> Personalize</button>
                             </div>

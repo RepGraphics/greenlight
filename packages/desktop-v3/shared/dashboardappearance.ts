@@ -1,6 +1,6 @@
 export const consoleIcons = ['console', 'controller', 'screen', 'portable'] as const
 export type ConsoleIcon = typeof consoleIcons[number]
-export type ConsolePin = {account: string; id: string}
+export type ConsoleReference = {account: string; id: string}
 export type ConsoleAppearance = {account: string; id: string; name?: string; icon: ConsoleIcon; image?: string}
 export type ProfileAppearance = {account: string; image: string}
 
@@ -8,18 +8,18 @@ const validAccount = (value: unknown): value is string => typeof value === 'stri
 const validConsoleId = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 128
 const validImage = (value: unknown): value is string => typeof value === 'string' && value.length <= 180000 && /^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(value)
 
-export function normalizeConsolePins(value: unknown): ConsolePin[] {
+export function normalizeConsoleReferences(value: unknown, onePerAccount = false): ConsoleReference[] {
     if (!Array.isArray(value)) return []
-    const pins: ConsolePin[] = []
+    const entries: ConsoleReference[] = []
     const seen = new Set<string>()
     for (const row of value) {
         if (!row || !validAccount(row.account) || !validConsoleId(row.id)) continue
-        const key = `${row.account}:${row.id}`
+        const key = onePerAccount ? row.account : `${row.account}:${row.id}`
         if (seen.has(key)) continue
         seen.add(key)
-        pins.push({account: row.account, id: row.id})
+        entries.push({account: row.account, id: row.id})
     }
-    return pins
+    return entries
 }
 
 export function normalizeConsoleAppearances(value: unknown): ConsoleAppearance[] {
