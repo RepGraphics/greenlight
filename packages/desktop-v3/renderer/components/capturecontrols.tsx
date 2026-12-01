@@ -51,6 +51,7 @@ export default function CaptureControls({surface,playing,connected,host,state,se
     useEffect(()=>{
         setPreview(false)
         setLibraryError('')
+        setError(false)
     },[blob])
     useEffect(()=>{
         setShareResult(null)
@@ -67,16 +68,11 @@ export default function CaptureControls({surface,playing,connected,host,state,se
     const captureActive=['capturing','recording','stopping'].includes(state.phase)
     const busy=captureActive||replayActive||trim?.phase==='running'||sharing||storing
     const canCapture=connected&&!busy&&state.phase!=='ready'
+    const showRecordingOptions=connected&&state.phase!=='capturing'&&state.phase!=='ready'
     const stored=Boolean(blob&&session.isStored(blob))
     const trimmedStored=Boolean(trimmedCopy&&session.isStored(trimmedCopy.blob))
     const safeToClear=state.phase==='ready'&&!session.hasUnsavedCapture()
     const button='rounded border border-white/20 px-4 py-2 disabled:opacity-50'
-    const screenshot=()=>{
-        setError(false)
-        const {video}=webCaptureMedia(surface())
-        if(!video){setError(true);return}
-        void session.takeScreenshot(video)
-    }
     const record=()=>{
         setError(false)
         const {video,audio}=webCaptureMedia(surface())
@@ -124,13 +120,13 @@ export default function CaptureControls({surface,playing,connected,host,state,se
     return createPortal(<section aria-label="Local game captures" className="v3-capture-panel rounded border border-white/10 p-3">
         <h2 className="font-semibold">{playing?'Game captures (experimental)':'Game capture'}</h2>
         {playing&&!connected&&state.phase==='idle'&&!error&&<p className="text-sm text-white/60 my-2">Capture controls will be available when the stream connects.</p>}
-        {connected&&<p className="text-sm text-white/60 my-2">{preferences.captureAudio?'Captures include game audio when available.':'Captures use video only.'} Manual clips stop at the selected duration or the 128 MiB limit.</p>}
+        {showRecordingOptions&&<p className="text-sm text-white/60 my-2">{preferences.captureAudio?'Captures include game audio when available.':'Captures use video only.'} Manual clips stop at the selected duration or the 128 MiB limit.</p>}
         {!connected&&state.phase==='ready'&&<p className="text-sm text-white/60 my-2">{safeToClear?'This capture is available from Captures in the sidebar.':'Your capture is still available. Save a copy before leaving this page.'}</p>}
-        {connected&&supported&&<div className="flex flex-wrap gap-3 my-3">
+        {showRecordingOptions&&supported&&<div className="flex flex-wrap gap-3 my-3">
             <label>Maximum clip duration <select className="bg-[#202020] rounded p-2" disabled={busy} value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>{webRecordingDurations.map(value=><option key={value} value={value}>{value/60} min</option>)}</select></label>
             <label>Recording video bitrate <select className="bg-[#202020] rounded p-2" disabled={busy} value={bitrate} onChange={event=>setBitrate(Number(event.target.value))}>{webRecordingBitrates.map(value=><option key={value} value={value}>{value/1000000} Mbps</option>)}</select></label>
         </div>}
-        {(connected||replayActive)&&supported&&<div className="my-3 rounded border border-white/10 p-3">
+        {(showRecordingOptions||replayActive)&&supported&&<div className="my-3 rounded border border-white/10 p-3">
             <h3 className="font-semibold">Instant replay (experimental)</h3>
             <p className="text-sm text-white/60 my-2">Opt in to recording short rolling game-video segments in memory. Replay saves the current or most recent completed segment, not an exact continuous history. Saving stops the buffer. No microphone capture or uploads.</p>
             <div className="flex flex-wrap gap-2 items-center">
@@ -144,8 +140,7 @@ export default function CaptureControls({surface,playing,connected,host,state,se
         </div>}
         {state.phase==='ready'&&blob&&<p role="status" className="my-2 text-sm break-words text-white/75">{filename} · {(blob.size/1048576).toFixed(2)} MiB</p>}
         <div className="flex flex-wrap gap-2">
-            {connected&&<button type="button" className={button} disabled={!canCapture} onClick={screenshot}>Take screenshot</button>}
-            {connected&&supported&&<button type="button" className={button} disabled={!canCapture} onClick={record}>Record clip</button>}
+            {showRecordingOptions&&supported&&<button type="button" className={button} disabled={!canCapture} onClick={record}>Record clip</button>}
             {state.phase==='recording'&&<button type="button" className={button} onClick={()=>session.stop()}>Stop recording</button>}
             {state.phase==='ready'&&blob&&filename&&<>
                 <button type="button" className="v3-button v3-button-primary" disabled={busy||stored} onClick={()=>void saveToLibrary(blob,filename)}>{stored?'Saved to library':'Save to library'}</button>

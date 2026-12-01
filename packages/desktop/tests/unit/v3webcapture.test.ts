@@ -43,6 +43,17 @@ test('screenshots are single flight and become explicitly saveable without auto-
     assert.equal(f.states.at(-1)?.phase,'ready');assert.equal(f.states.at(-1)?.blob,png)
     assert.match(f.states.at(-1)?.filename??'',/\.png$/)
 })
+test('a screenshot without a decoded frame reports a recoverable failure',async()=>{
+    const f=fixture()
+    await f.session.takeScreenshot(null)
+    assert.deepEqual(f.states,[{phase:'failed'}])
+    assert.equal(f.counts().shots,0)
+    const pending=f.session.takeScreenshot(video)
+    f.shot();await pending
+    assert.equal(f.states.at(-1)?.blob,png)
+    await f.session.takeScreenshot(null)
+    assert.equal(f.states.at(-1)?.blob,png)
+})
 test('recordings use bounded preferences, preserve explicit stop and expose a clip',()=>{
     const f=fixture()
     f.session.startRecording(video,audio);f.session.startRecording(video,audio)

@@ -4,7 +4,7 @@ import Head from 'next/head'
 import {ArrowLeft, LoaderCircle, Play, RotateCcw} from 'lucide-react'
 import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinput'
 import CaptureControls from './capturecontrols'
-import {WebCaptureSession,type WebCaptureState} from '../utils/webcapture'
+import {WebCaptureSession,webCaptureMedia,type WebCaptureState} from '../utils/webcapture'
 import StreamWorkspace from './streamworkspace'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
@@ -330,6 +330,8 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             <Head><title>{target.name} · StreamCloud V3</title></Head>
             <StreamWorkspace name={target.name} mode={mode} status={displayStatus} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()}
+                screenshotReady={capture.phase==='idle'||capture.phase==='failed'}
+                onScreenshot={()=>void captureSession.takeScreenshot(webCaptureMedia(playerSurface.current).video)}
                 guideUnavailable={connected&&guideMissing} onGuide={inputOptions.consoleController?undefined:()=>{
                     setGuideMissing(false)
                     const video=keyboard?playerSurface.current?.querySelector('video'):null

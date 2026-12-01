@@ -46,7 +46,8 @@ export class WebCaptureSession{
         return !blob||!this.isStored(blob)||trim?.phase==='running'||(trim?.phase==='ready'&&!this.isStored(trim.blob))
     }
     async takeScreenshot(video:HTMLVideoElement|null){
-        if(!this.available()||!canCapture(video))return
+        if(!this.available())return
+        if(!canCapture(video)){this.publish({phase:'failed'});return}
         const generation=++this.generation
         this.publish({phase:'capturing'})
         try{

@@ -583,6 +583,8 @@
 .v3-playback-notice { padding: 7px 11px; border: 1px solid #593b3d; border-radius: 6px; background: #312527; color: #ffd0ca; }
 @media (max-width: 520px) {
   .v3-playback-bar { gap: 7px; }
+  .v3-playback-footer { flex-wrap: wrap; }
+  .v3-playback-actions { margin-inline-start: auto; }
   .v3-playback-icon { display: none; }
   .v3-playback-state { max-width: 28%; }
   .v3-playback-tools { border-left: none; }

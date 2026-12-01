@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useId, useRef, useState, type ReactNode} from 'react'
-import {Activity, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
+import {Activity, Camera, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
 import FullscreenSurface from './fullscreensurface'
 
 const sections = [
@@ -22,12 +22,14 @@ type Props = {
     onVolume: (volume: number) => void
     onGuide?: () => void
     guideUnavailable: boolean
+    screenshotReady: boolean
+    onScreenshot: () => void
     onEnd: () => void
     tools: Record<Section, ReactNode>
     children: ReactNode
 }
 
-export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,onEnd,tools,children}:Props){
+export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,screenshotReady,onScreenshot,onEnd,tools,children}:Props){
     const [open,setOpen]=useState(false)
     const [section,setSection]=useState<Section>('Playback')
     const toolsId=useId()
@@ -86,6 +88,12 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
             <div className="v3-playback-actions">
                 {onGuide&&<button type="button" className="v3-playback-button" title="Xbox guide" aria-label="Xbox guide" disabled={!connected}
                     onClick={onGuide}><PanelTop size={19} aria-hidden="true"/><span>Guide</span></button>}
+                <button type="button" className="v3-playback-button" title="Take screenshot" aria-label="Take screenshot" disabled={!connected||!screenshotReady} onClick={()=>{
+                    onScreenshot()
+                    setSection('Captures')
+                    if(open)closeButton.current?.focus()
+                    else setOpen(true)
+                }}><Camera size={19} aria-hidden="true"/></button>
                 <button type="button" className="v3-playback-button" title={fullscreen.available?'Fullscreen':'Fullscreen unavailable'} aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} disabled={!fullscreen.available||fullscreen.busy} onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
                 <button ref={toolsButton} type="button" className="v3-playback-button" aria-label="Stream controls" aria-controls={toolsId} aria-expanded={open} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
             </div>
