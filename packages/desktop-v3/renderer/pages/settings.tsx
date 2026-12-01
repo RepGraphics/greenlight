@@ -136,6 +136,9 @@ export default function SettingsPage() {
                         <option value="">Same as Cloud Gaming</option>{bitrateChoices}
                     </select>
                 </Row>
+                <Toggle id="remote-auto-reconnect" title="Automatically reconnect Remote Play" checked={preferences.remoteAutoReconnect}
+                    description="Retry once after an interrupted stream that was already playing video."
+                    onChange={remoteAutoReconnect => update({remoteAutoReconnect})}/>
             </Section>
             <Section title="Session">
                 <Row id="stream-language" title="Preferred game language" description="Requested for new sessions where Xbox and the game support it.">

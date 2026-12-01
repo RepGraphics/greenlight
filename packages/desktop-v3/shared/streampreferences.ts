@@ -33,6 +33,7 @@ export interface StreamPreferences {
     deadzone: number | null
     remoteResolution: 720 | 1080 | null
     remoteBitrate: number | null
+    remoteAutoReconnect: boolean
     gameLanguage: string
     volume: number
     muted: boolean
@@ -59,7 +60,7 @@ export interface StreamPreferences {
 export const defaultStreamPreferences: StreamPreferences = {
     resolution: 1080, bitrate: 0, showStats: true, recordSessionHistory: false, multipleControllers: true,
     keyboard: false, keyboardControls: normalizeKeyboardController(null), ...normalizeAppearance(null,null), vibration: true, preset: 'standard', deadzone: null,
-    remoteResolution: null, remoteBitrate: null, gameLanguage: '',
+    remoteResolution: null, remoteBitrate: null, remoteAutoReconnect: false, gameLanguage: '',
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
     clipSeconds: 60, clipBitrate: 3000000, replaySeconds: 30, captureAudio: true,
@@ -85,6 +86,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         deadzone: typeof value.deadzone === 'number' && value.deadzone >= 0 && value.deadzone <= .5 ? value.deadzone : defaults.deadzone,
         remoteResolution: value.remoteResolution === 720 || value.remoteResolution === 1080 ? value.remoteResolution : null,
         remoteBitrate: validSessionBitrate(value.remoteBitrate) ? value.remoteBitrate : null,
+        remoteAutoReconnect: value.remoteAutoReconnect === true,
         gameLanguage: streamLanguages.find(language => language === value.gameLanguage) ?? '',
         volume: typeof value.volume === 'number' && value.volume >= 0 && value.volume <= 1 ? value.volume : defaults.volume,
         muted: value.muted === true,

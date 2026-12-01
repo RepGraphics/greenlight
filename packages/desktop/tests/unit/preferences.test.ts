@@ -90,8 +90,16 @@ test('recording uses bounded clip targets and portable filenames',()=>{assert.eq
 import { requestedDisplay } from '../../main/helpers/streamresolution'
 test('requested display sizes accept only supported presets',()=>{assert.deepEqual(requestedDisplay(720),{widthInPixels:1280,heightInPixels:720});assert.deepEqual(requestedDisplay(1080),{widthInPixels:1920,heightInPixels:1080});assert.deepEqual(requestedDisplay(2160),requestedDisplay(1080));assert.deepEqual(requestedDisplay('720'),requestedDisplay(1080))})
 
-import { recoveryDelay } from '../../renderer/lib/sessionrecovery'
+import { playbackRecoveryDelay, recoveryDelay } from '../../renderer/lib/sessionrecovery'
 test('automatic recovery is opt-in, limited to established Remote Play and bounded',()=>{assert.equal(recoveryDelay(true,false,true,0),3000);assert.equal(recoveryDelay(true,false,true,1),8000);assert.equal(recoveryDelay(true,false,true,2),null);assert.equal(recoveryDelay(true,true,true,0),null);assert.equal(recoveryDelay(false,false,true,0),null);assert.equal(recoveryDelay(true,false,false,0),null)})
+
+test('V3 playback recovery requires displayed video and a recoverable Remote Play failure',()=>{
+    for(const reason of ['transport','media','stats','heartbeat'])assert.equal(playbackRecoveryDelay(true,false,true,reason),3000)
+    for(const reason of ['server','start-busy','sdp-offer','ice-connect',''])assert.equal(playbackRecoveryDelay(true,false,true,reason),null)
+    assert.equal(playbackRecoveryDelay(false,false,true,'media'),null)
+    assert.equal(playbackRecoveryDelay(true,true,true,'media'),null)
+    assert.equal(playbackRecoveryDelay(true,false,false,'media'),null)
+})
 
 import { MediaStallMonitor } from '../../../player/src/client/lib/mediastall'
 test('media stalls require established inbound traffic and sustained inactivity',()=>{const monitor=new MediaStallMonitor();assert.equal(monitor.sample(0,[{id:'v',bytes:10}],true),false);for(let t=1000;t<15000;t+=1000)assert.equal(monitor.sample(t,[{id:'v',bytes:10}],true),false);assert.equal(monitor.sample(15000,[{id:'v',bytes:10}],true),true);assert.equal(monitor.sample(16000,[{id:'v',bytes:11}],true),false);assert.equal(monitor.sample(17000,[],false),false)})
