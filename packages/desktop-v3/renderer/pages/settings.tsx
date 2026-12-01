@@ -1,12 +1,13 @@
 import {useState, type ReactNode} from 'react'
 import Head from 'next/head'
 import DeviceCompatibility from '../components/devicecompatibility'
-import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, Video, Monitor, Palette} from 'lucide-react'
+import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, ListChecks, Video, Monitor, Palette} from 'lucide-react'
 import ControllerBindings from '../components/controllerbindings'
 import ControllerCalibration from '../components/controllercalibration'
 import KeyboardBindings from '../components/keyboardbindings'
 import KeyboardInputTest from '../components/keyboardinputtest'
 import DashboardLayout from '../components/dashboardlayout'
+import SavedStreamSetups from '../components/savedstreamsetups'
 import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
@@ -23,6 +24,7 @@ import {appearanceThemes,appearanceAccents} from '../../../desktop/renderer/lib/
 
 const categories = [
     {id: 'streaming', label: 'Streaming', Icon: Cloud},
+    {id: 'setups', label: 'Saved setups', Icon: ListChecks},
     {id: 'playback', label: 'Video & audio', Icon: AudioLines},
     {id: 'controller', label: 'Controller', Icon: Gamepad2},
     {id: 'captures', label: 'Captures', Icon: Video},
@@ -160,6 +162,7 @@ export default function SettingsPage() {
                 <Toggle id="stream-stats" title="Show performance statistics" description="Show the connection overlay when playback starts." checked={preferences.showStats} onChange={showStats => update({showStats})}/>
             </Section>
         </>}
+        {category === 'setups' && <SavedStreamSetups/>}
         {category === 'playback' && <>
             <Section title="Audio">
                 <Row id="playback-volume" title="Default volume">

@@ -11,7 +11,7 @@ export type WebSetupPreferences={
     touch:WebTouchMode;keyboard:boolean;keyboardControls?:KeyboardController;multipleControllers:boolean;consolePaired:boolean;
     volume:number;showStats:boolean;filters:VideoFilters;videoUpscale?:VideoUpscale
 }
-export type SavedTargetSetup={type:WebSetupMode;id:string;setup:WebSetupPreferences}
+export type SavedTargetSetup={type:WebSetupMode;id:string;name?:string;setup:WebSetupPreferences}
 const targetLimit=100
 
 export function snapshotWebSetup(mode:WebSetupMode,input:unknown):WebSetupPreferences{
@@ -41,7 +41,8 @@ export function normalizeTargetSetups(value:unknown):SavedTargetSetup[]{
         if(!raw||(raw.type!=='home'&&raw.type!=='cloud')||typeof raw.id!=='string'||!raw.id.trim()||raw.id.length>160
             ||!raw.setup||typeof raw.setup!=='object'||Array.isArray(raw.setup))continue
         if(findTargetSetup(entries,raw.type,raw.id))continue
-        entries.push({type:raw.type,id:raw.id,setup:snapshotWebSetup(raw.type,raw.setup)})
+        const name=typeof raw.name==='string'?raw.name.trim().slice(0,128).trimEnd():''
+        entries.push({type:raw.type,id:raw.id,...(name?{name}:{}),setup:snapshotWebSetup(raw.type,raw.setup)})
     }
     return entries
 }
@@ -50,7 +51,7 @@ export function findTargetSetup(entries:SavedTargetSetup[],type:WebSetupMode,id:
     return entries.find(entry=>entry.type===type&&entry.id===id)?.setup
 }
 
-export function updateTargetSetup(entries:SavedTargetSetup[],type:WebSetupMode,id:string,setup:WebSetupPreferences|null){
+export function updateTargetSetup(entries:SavedTargetSetup[],type:WebSetupMode,id:string,setup:WebSetupPreferences|null,name?:string){
     const remaining=entries.filter(entry=>entry.type!==type||entry.id!==id)
-    return normalizeTargetSetups(setup?[{type,id,setup},...remaining]:remaining)
+    return normalizeTargetSetups(setup?[{type,id,name,setup},...remaining]:remaining)
 }

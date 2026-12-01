@@ -63,10 +63,11 @@ test('remembered setups override only the chosen mode while preserving device de
 
 test('saved setups survive a preference round-trip and outrank only the matching target',()=>{
     const home=snapshotWebSetup('home',{resolution:720,bitrate:4096,consolePaired:true,volume:.5})
-    let targetSetups=updateTargetSetup([],'home','same-id',home)
-    targetSetups=updateTargetSetup(targetSetups,'cloud','same-id',snapshotWebSetup('cloud',{bitrate:8192,touch:'controller'}))
+    let targetSetups=updateTargetSetup([],'home','same-id',home,'  Living Room Xbox  ')
+    targetSetups=updateTargetSetup(targetSetups,'cloud','same-id',snapshotWebSetup('cloud',{bitrate:8192,touch:'controller'}),'Orbit Circuit')
     const preferences=normalizeStreamPreferences(JSON.parse(JSON.stringify({bitrate:1024,targetSetups})))
     const remembered=rememberWebSetup(emptyWebSetupPresets(),'home',{bitrate:2048})
+    assert.deepEqual(preferences.targetSetups.map(entry=>entry.name),['Orbit Circuit','Living Room Xbox'])
     assert.equal(resolveWebSetup('home',preferences,remembered,'same-id').consolePaired,true)
     assert.equal(resolveWebSetup('home',preferences,remembered,'same-id').volume,.5)
     assert.equal(resolveWebSetup('home',preferences,remembered,'other-id').bitrate,2048)
@@ -75,7 +76,9 @@ test('saved setups survive a preference round-trip and outrank only the matching
     const cleared={...preferences,targetSetups:updateTargetSetup(preferences.targetSetups,'home','same-id',null)}
     assert.equal(resolveWebSetup('home',cleared,remembered,'same-id').bitrate,2048)
     assert.equal(resolveWebSetup('cloud',cleared,remembered,'same-id').bitrate,8192)
-    assert.equal(JSON.stringify(portableStreamPreferences(preferences)).includes('same-id'),false)
+    assert.equal(cleared.targetSetups[0].name,'Orbit Circuit')
+    const backup=JSON.stringify(portableStreamPreferences(preferences))
+    for(const value of ['same-id','Orbit Circuit','Living Room Xbox'])assert.equal(backup.includes(value),false)
 })
 
 test('target setups are validated, de-duplicated and capped at the newest 100 saves',()=>{
@@ -90,6 +93,7 @@ test('target setups are validated, de-duplicated and capped at the newest 100 sa
     assert.equal(entries.length,1)
     assert.equal(entries[0].setup.consolePaired,false)
     assert.equal(entries[0].setup.bitrate,1024)
+    assert.equal(entries[0].name,undefined)
     assert.equal(JSON.stringify(entries).includes('private-token'),false)
     assert.equal('muted' in entries[0].setup,false)
 
@@ -97,8 +101,9 @@ test('target setups are validated, de-duplicated and capped at the newest 100 sa
     assert.equal(entries.length,100)
     assert.equal(entries[0].id,'99')
     assert.equal(findTargetSetup(entries,'cloud','alpha'),undefined)
-    entries=updateTargetSetup(entries,'home','30',{...setup,bitrate:2048})
+    entries=updateTargetSetup(entries,'home','30',{...setup,bitrate:2048},'x'.repeat(200))
     assert.equal(entries.length,100)
     assert.equal(entries[0].id,'30')
     assert.equal(entries[0].setup.bitrate,2048)
+    assert.equal(entries[0].name,'x'.repeat(128))
 })

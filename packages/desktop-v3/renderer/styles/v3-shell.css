@@ -502,6 +502,10 @@
 .v3-input-file::file-selector-button { margin-right: 7px; padding: 5px 8px; border: 1px solid var(--v3-border); border-radius: 6px; background: var(--v3-control); color: var(--v3-text); cursor: pointer; }
 .v3-preference-message { margin: 0 15px 12px; color: var(--v3-accent); font-size: .85rem; }
 .v3-preference-message[role='alert'] { color: #ffbcae; }
+.v3-saved-setup-group h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .9rem; font-weight: 600; }
+.v3-saved-setup-group h3 svg { color: var(--v3-accent); }
+.v3-saved-setup-row { grid-template-columns: minmax(0, 1fr) auto; }
+.v3-saved-setup-row > div:first-child { overflow-wrap: anywhere; }
 .v3-session { height: 100dvh; }
 .v3-session-header p { margin: 0 0 7px; }
 .v3-session-setup { width: min(100%, 920px); }

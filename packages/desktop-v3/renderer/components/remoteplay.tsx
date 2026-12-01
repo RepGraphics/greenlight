@@ -301,7 +301,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
         savingTarget.current=true
         setTargetPending(true)
         setSetupMessage('')
-        const updated={...preferences,targetSetups:updateTargetSetup(preferences.targetSetups,target.type,target.id,remove?null:currentSetup())}
+        const updated={...preferences,targetSetups:updateTargetSetup(preferences.targetSetups,target.type,target.id,remove?null:currentSetup(),target.name)}
         if(remove)applySetup(resolveWebSetup(target.type,updated,setupPresets,target.id),Boolean(setupPresets[target.type]))
         const saved=await savePreferences(updated)
         savingTarget.current=false
