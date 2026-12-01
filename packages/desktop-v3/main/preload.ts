@@ -15,6 +15,9 @@ const desktop: DesktopBridge = {
     load: () => ipcRenderer.invoke('desktop:preferences:load'),
     save: value => ipcRenderer.invoke('desktop:preferences:save', value),
   },
+  consoles: {
+    wake: id => ipcRenderer.invoke('desktop:consoles:wake', id),
+  },
   accounts: {
     list: () => ipcRenderer.invoke('desktop:accounts:list'),
     start: () => ipcRenderer.invoke('desktop:accounts:start'),

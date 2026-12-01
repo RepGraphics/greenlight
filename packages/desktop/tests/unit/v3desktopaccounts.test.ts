@@ -33,6 +33,20 @@ function fixture() {
         disableStorage: () => {available=false}, read: () => structuredClone(entries)}
 }
 
+test('console authorization becomes stale when the same saved Xbox account is reopened', async () => {
+    const mock = fixture()
+    const accounts = new DesktopAccounts(mock.services)
+    assert.throws(() => accounts.consoleAuthorization())
+    await accounts.start()
+    const session = await accounts.finish()
+    const authorization = accounts.consoleAuthorization()
+    assert.deepEqual(authorization.credentials, {token: 'web-101', uhs: '101'})
+    assert.equal(authorization.isCurrent(), true)
+    await accounts.open(session.account!.id)
+    assert.equal(authorization.isCurrent(), false)
+    assert.equal(accounts.consoleAuthorization().isCurrent(), true)
+})
+
 test('desktop accounts deduplicate profiles, open a saved account on restart, and isolate stream credentials', async () => {
     const mock = fixture()
     const accounts = new DesktopAccounts(mock.services)

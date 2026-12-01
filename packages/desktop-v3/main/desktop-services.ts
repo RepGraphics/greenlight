@@ -1,10 +1,11 @@
 import {app, ipcMain, safeStorage, type IpcMainInvokeEvent} from 'electron'
 import {join} from 'node:path'
 import Store from 'electron-store'
-import {appRouter, createCallerFactory, XboxAuthController} from '@greenlight/platform'
+import {appRouter, createCallerFactory, SmartglassController, XboxAuthController} from '@greenlight/platform'
 import {DesktopAccounts, type StoredXboxAccount} from './accounts'
 import {ArtworkCache} from './artworkcache'
 import {normalizeStreamPreferences, type StreamPreferences} from '../shared/streampreferences'
+import type {ConsoleWakeResult} from '../shared/desktopcontracts'
 
 export type TrustedFrame = (event: IpcMainInvokeEvent) => boolean
 
@@ -13,6 +14,8 @@ export function setupDesktopServices(trusted: TrustedFrame) {
     const settings = new Store<{preferences: StreamPreferences}>({name: 'v3-preferences'})
     const accounts = new Store<{accounts: StoredXboxAccount[]}>({name: 'v3-accounts'})
     const xboxAuth = new XboxAuthController()
+    const smartglass = new SmartglassController()
+    const waking = new Set<string>()
     const xbox = createCallerFactory(appRouter)({})
     const manager = new DesktopAccounts<Awaited<ReturnType<XboxAuthController['refreshSavedAccount']>>>({
         start: () => xboxAuth.startMsalAuth(),
@@ -57,6 +60,25 @@ export function setupDesktopServices(trusted: TrustedFrame) {
     handle('desktop:artwork:load', source => artwork.load(source))
     handle('desktop:preferences:load', () => settings.has('preferences') ? normalizeStreamPreferences(settings.get('preferences')) : null)
     handle('desktop:preferences:save', value => settings.set('preferences', normalizeStreamPreferences(value)))
+    handle('desktop:consoles:wake', async (id): Promise<ConsoleWakeResult> => {
+        if (typeof id !== 'string' || !id.trim() || id.length > 128 || waking.has(id)) {
+            throw Error('Xbox wake request is unavailable.')
+        }
+        const {credentials, isCurrent} = manager.consoleAuthorization()
+        waking.add(id)
+        try {
+            const {data} = await smartglass.getConsolesList(credentials)
+            if (!isCurrent()) throw Error('The Xbox account changed.')
+            if (!Array.isArray(data?.result)) throw Error('Xbox console list is unavailable.')
+            const target = data.result.find(console => console?.id === id)
+            if (target?.remoteManagementEnabled !== true) return 'unavailable'
+            if (typeof target.powerState === 'string' && target.powerState.trim().toLowerCase() === 'on') return 'already-on'
+            await smartglass.wakeConsole(credentials, id)
+            return 'sent'
+        } finally {
+            waking.delete(id)
+        }
+    })
     handle('desktop:accounts:list', () => manager.list())
     handle('desktop:accounts:start', () => manager.start())
     handle('desktop:accounts:finish', () => manager.finish())

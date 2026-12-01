@@ -27,6 +27,8 @@ export interface CachedArtwork {
     data: ArrayBuffer
 }
 
+export type ConsoleWakeResult = 'sent' | 'already-on' | 'unavailable'
+
 export interface DesktopBridge {
     artwork: {
         load: (source: string) => Promise<CachedArtwork | null>
@@ -34,6 +36,9 @@ export interface DesktopBridge {
     preferences: {
         load: () => Promise<StreamPreferences | null>
         save: (value: StreamPreferences) => Promise<void>
+    }
+    consoles: {
+        wake: (id: string) => Promise<ConsoleWakeResult>
     }
     accounts: {
         list: () => Promise<{available: boolean; accounts: XboxAccount[]; recentAccountId: string | null}>

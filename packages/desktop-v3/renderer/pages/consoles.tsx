@@ -167,6 +167,7 @@ export default function ConsolesPage(){
         </section>
         {checking&&<ConsolePlayCheck name={checkedConsole?.name??checking.name} lookup={lookup} loading={loading}
             account={{authorized,region}} onRefresh={()=>void load()} onClose={()=>setChecking(null)}
+            onWake={desktop?window.greenlightDesktop?.consoles?.wake:undefined}
             onOpenSetup={()=>{if(checkedConsole){setChecking(null);setSelected(checkedConsole)}}}/>}
         {editing&&<EditConsoleAppearance key={editing.id} originalName={editing.name}
             value={appearances.get(editing.id)??{account:uhs,id:editing.id,icon:'console'}}

@@ -106,6 +106,14 @@ export class DesktopAccounts<UserToken> {
         return active.refreshToken
     }
 
+    consoleAuthorization() {
+        const active = this.active
+        const token = active?.webToken.data.Token
+        const uhs = active?.webToken.data.DisplayClaims?.xui?.[0]?.uhs
+        if (!token || !uhs) throw Error('Xbox console authorization is unavailable.')
+        return {credentials: {token, uhs}, isCurrent: () => this.active === active}
+    }
+
     private async activate(token: UserToken, generation: number, previous?: StoredXboxAccount): Promise<DesktopSession> {
         const tokens = await this.service.session(token)
         this.expectCurrent(generation)
