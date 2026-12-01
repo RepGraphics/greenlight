@@ -4,7 +4,7 @@ import { AuthProvider } from '../contexts/AuthContext'
 import { StreamPreferencesProvider, useStreamPreferences } from '../contexts/StreamPreferencesContext'
 import Head from 'next/head'
 import type {ReactNode} from 'react'
-import App from './app'
+import SignInGate from '../components/signingate'
 
 
 import '../styles/globals.css'
@@ -24,9 +24,9 @@ function StreamCloudDesktop({ Component, pageProps }: AppProps) {
     <TrpcProviderComponent>
       <AuthProvider>
         <StreamPreferencesProvider>
-          <Appearance><App>
+          <Appearance><SignInGate>
               <Component {...pageProps} />
-          </App></Appearance>
+          </SignInGate></Appearance>
         </StreamPreferencesProvider>
       </AuthProvider>
     </TrpcProviderComponent>

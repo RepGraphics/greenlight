@@ -7,6 +7,7 @@ import ControllerCalibration from '../components/controllercalibration'
 import KeyboardBindings from '../components/keyboardbindings'
 import KeyboardInputTest from '../components/keyboardinputtest'
 import DashboardLayout from '../components/dashboardlayout'
+import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {parseWebDeadzone, parseWebVolume, webControllerPresets, type WebControllerPreset} from '../utils/controlleroptions'
@@ -62,12 +63,13 @@ function Toggle({id, title, description, checked, onChange}: {
 const bitrateChoices = sessionBitrates.map(cap => <option value={cap} key={cap}>{sessionBitrateLabel(cap, 'Automatic')}</option>)
 
 export default function SettingsPage() {
-    const {preferences, savePreferences, storageAvailable} = useStreamPreferences()
+    const {desktop} = useAuth()
+    const {preferences, savePreferences, ready, storageAvailable} = useStreamPreferences()
     const [category, setCategory] = useState<(typeof categories)[number]['id']>('streaming')
     const [backupStatus, setBackupStatus] = useState('')
     const [backupError, setBackupError] = useState(false)
     const profile = preferredControllerProfile(preferences)
-    const update = (changes: Partial<StreamPreferences>) => savePreferences({...preferences, ...changes})
+    const update = (changes: Partial<StreamPreferences>) => savePreferences(previous => ({...previous, ...changes}))
 
     const exportBackup = () => {
         const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences: portableStreamPreferences(preferences)}, null, 2)], {type: 'application/json'})
@@ -111,6 +113,14 @@ export default function SettingsPage() {
             </button>)}
         </nav>
         {category === 'streaming' && <>
+            {desktop && <Section title="Startup">
+                <Row id="start-page" title="Open after sign-in" description="Choose where StreamCloud opens after you select an Xbox account.">
+                    <select id="start-page" className="v3-field" value={preferences.startPage} disabled={!ready}
+                        onChange={event => void update({startPage: event.target.value === 'consoles' ? 'consoles' : 'cloud'})}>
+                        <option value="cloud">Cloud Gaming</option><option value="consoles">My Consoles</option>
+                    </select>
+                </Row>
+            </Section>}
             <Section title="Cloud Gaming">
                 <Row id="cloud-resolution" title="Resolution" description="Requested video resolution for new cloud sessions.">
                     <select id="cloud-resolution" className="v3-field" value={preferences.resolution} onChange={event => update({resolution: event.target.value === '720' ? 720 : 1080})}>

@@ -84,7 +84,7 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
         volume:.45,muted:true,videoFilters:{contrast:115},touch:'controller',consolePaired:true,
         preset:'southpaw',invertY:true,swapSticks:false,buttonMapping:{A:'9',B:'99'},
         clipSeconds:180,clipBitrate:6000000,replaySeconds:15,captureAudio:false,libraryLayout:'list',showUnavailable:true,
-        recordSessionHistory:true,
+        recordSessionHistory:true,startPage:'consoles',
     })
     assert.deepEqual(normalizeStreamPreferences(JSON.parse(JSON.stringify(saved))),saved)
     assert.deepEqual(preferredStreamQuality(saved,'cloud'),{resolution:720,bitrate:4096})
@@ -97,6 +97,9 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
     assert.equal(saved.videoFilters.contrast,115)
     assert.equal(saved.captureAudio,false)
     assert.equal(saved.recordSessionHistory,true)
+    assert.equal(saved.startPage,'consoles')
+    assert.equal(portableStreamPreferences(saved).startPage,'consoles')
+    assert.equal(normalizeStreamPreferences({startPage:'https://example.com'}).startPage,'cloud')
     assert.equal(normalizeStreamPreferences({gameLanguage:'arbitrary',volume:4,touch:'bogus',clipSeconds:600,replaySeconds:40}).gameLanguage,'')
 })
 

@@ -11,7 +11,7 @@ export default function AccountAction({compact = false}: {compact?: boolean}) {
     function signOut() {
         if (canSwitch || window.confirm('Sign out of StreamCloud?')) {
             logout()
-            if (canSwitch && router.pathname !== '/home') void router.replace('/home/')
+            if (desktop && router.pathname !== '/app') void router.replace('/app/')
         }
     }
 

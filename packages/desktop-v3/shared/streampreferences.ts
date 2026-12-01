@@ -22,6 +22,7 @@ export interface StreamPreferences {
     resolution: 720 | 1080
     bitrate: number
     showStats: boolean
+    startPage: 'cloud' | 'consoles'
     recordSessionHistory: boolean
     multipleControllers: boolean
     keyboard: boolean
@@ -58,7 +59,7 @@ export interface StreamPreferences {
 }
 
 export const defaultStreamPreferences: StreamPreferences = {
-    resolution: 1080, bitrate: 0, showStats: true, recordSessionHistory: false, multipleControllers: true,
+    resolution: 1080, bitrate: 0, showStats: true, startPage: 'cloud', recordSessionHistory: false, multipleControllers: true,
     keyboard: false, keyboardControls: normalizeKeyboardController(null), ...normalizeAppearance(null,null), vibration: true, preset: 'standard', deadzone: null,
     remoteResolution: null, remoteBitrate: null, remoteAutoReconnect: false, gameLanguage: '',
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
@@ -76,6 +77,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         resolution: value.resolution === 720 ? 720 : defaults.resolution,
         bitrate: validSessionBitrate(value.bitrate) ? value.bitrate : defaults.bitrate,
         showStats: typeof value.showStats === 'boolean' ? value.showStats : defaults.showStats,
+        startPage: value.startPage === 'consoles' ? 'consoles' : defaults.startPage,
         recordSessionHistory: value.recordSessionHistory === true,
         multipleControllers: typeof value.multipleControllers === 'boolean' ? value.multipleControllers : defaults.multipleControllers,
         keyboard: typeof value.keyboard === 'boolean' ? value.keyboard : defaults.keyboard,

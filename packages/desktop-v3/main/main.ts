@@ -63,9 +63,9 @@ async function start() {
   })
 
   if (isProd) {
-    await mainWindow.loadURL('app://./home')
+    await mainWindow.loadURL('app://./app')
   } else {
-    await mainWindow.loadURL(`http://localhost:${port}/home`)
+    await mainWindow.loadURL(`http://localhost:${port}/app`)
     mainWindow.webContents.openDevTools()
   }
   app.on('second-instance', () => {

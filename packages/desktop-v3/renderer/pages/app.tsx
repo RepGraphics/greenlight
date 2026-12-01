@@ -1,17 +1,30 @@
-import React, {useEffect, useState} from 'react'
+import {useEffect, useState} from 'react'
+import Link from 'next/link'
+import {useRouter} from 'next/router'
+import AuthLayout from '../components/authlayout'
+import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 
-import { useAuth } from '../contexts/AuthContext'
-import AuthHome from './auth/home'
-import AuthLoading from './auth/loading'
-import AccountPicker from '../components/accountpicker'
+export default function StartupPage() {
+    const router = useRouter()
+    const {preferences, ready} = useStreamPreferences()
+    const [failed, setFailed] = useState(false)
+    const path = preferences.startPage === 'consoles' ? '/consoles/' : '/home/'
+    const name = preferences.startPage === 'consoles' ? 'My Consoles' : 'Cloud Gaming'
 
-export default function App({ children }: { children: React.ReactNode }) {
-  const {isAuthenticated, isAuthenticating, desktop, savedAccounts} = useAuth()
-  const [adding, setAdding] = useState(false)
-  useEffect(() => {if (isAuthenticated) setAdding(false)}, [isAuthenticated])
-  if (isAuthenticated) return <>{children}</>
-  if (isAuthenticating) return <AuthLoading/>
-  const hasAccounts = desktop && savedAccounts.length > 0
-  if (hasAccounts && !adding) return <AccountPicker onAdd={() => setAdding(true)}/>
-  return <AuthHome onBack={hasAccounts ? () => setAdding(false) : undefined}/>
+    useEffect(() => {
+        if (!ready || !router.isReady) return
+        let current = true
+        const showFailure = () => {if (current) setFailed(true)}
+        void router.replace(path).then(opened => {if (!opened) showFailure()}, showFailure)
+        return () => {current = false}
+    }, [ready, router, path])
+
+    return <AuthLayout>
+        <h2 id="auth-heading">Opening StreamCloud</h2>
+        {failed ? <>
+            <p role="alert">Couldn’t open {name} automatically.</p>
+            <Link href={path} className="v3-button v3-button-primary">Open {name}</Link>
+        </> : <p className="auth-status" role="status"><span className="auth-spinner" aria-hidden="true"/>
+            {ready ? `Opening ${name}…` : 'Loading preferences…'}</p>}
+    </AuthLayout>
 }
