@@ -6,6 +6,9 @@ import {consolePowerCheck, remotePlayChecks, remotePlayCheckReport, type Console
 import {downloadWebCapture} from '../utils/webcapture'
 import type {ConsoleWakeResult} from '../../shared/desktopcontracts'
 
+const wakeCheckIntervalMs = 2_000
+const wakeCheckWindowMs = 12_000
+
 export default function ConsolePlayCheck({name, lookup, loading, account, onRefresh, onWake, onOpenSetup, onClose}: {
     name: string
     lookup: ConsoleLookup
@@ -19,7 +22,7 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
     const dialog = useRef<HTMLDialogElement>(null)
     const [device, setDevice] = useState<DeviceCapabilities | null>(null)
     const [downloadFailed, setDownloadFailed] = useState(false)
-    const [wake, setWake] = useState<ConsoleWakeResult | 'pending' | 'failed' | null>(null)
+    const [wake, setWake] = useState<ConsoleWakeResult | 'pending' | 'failed' | 'confirmed' | 'unconfirmed' | null>(null)
 
     useEffect(() => {
         const element = dialog.current
@@ -28,15 +31,30 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
         return () => {if (element?.open) element.close()}
     }, [])
 
-    const checks = !loading && device ? remotePlayChecks(lookup, account, device) : null
     const console = lookup.state === 'found' ? lookup.console : null
     const powerOn = consolePowerCheck(console?.powerState).value === 'On'
+    const checkingPower = wake === 'sent' || wake === 'already-on'
+    const checks = (!loading || checkingPower) && device ? remotePlayChecks(lookup, account, device) : null
     const canWake = Boolean(onWake && console?.remoteManagementEnabled === true && !powerOn)
     const openSetup = Boolean(checks && console && consoleReady(console) && account.authorized && account.region && device?.webrtc)
     const featuresDisabled = console?.remoteManagementEnabled === false || console?.consoleStreamingEnabled === false
 
+    useEffect(() => {
+        if (!checkingPower) return
+        if (powerOn) {
+            setWake('confirmed')
+            return
+        }
+        const interval = setInterval(onRefresh, wakeCheckIntervalMs)
+        const deadline = setTimeout(() => {
+            clearInterval(interval)
+            setWake('unconfirmed')
+        }, wakeCheckWindowMs)
+        return () => {clearInterval(interval);clearTimeout(deadline)}
+    }, [checkingPower, onRefresh, powerOn])
+
     const requestWake = async () => {
-        if (!onWake || !console || !canWake || loading || wake === 'pending') return
+        if (!onWake || !console || !canWake || loading || checkingPower || wake === 'pending') return
         setWake('pending')
         try {
             setWake(await onWake(console.id))
@@ -63,13 +81,13 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
                 <p className="v3-muted">Start a session to test the network route and video playback.</p>
             </>}
             <div className="v3-actions">
-                {openSetup && <button type="button" className="v3-button v3-button-primary" disabled={wake === 'pending'} onClick={onOpenSetup}>Open stream setup</button>}
-                {canWake && <button type="button" className="v3-button v3-button-secondary" disabled={loading || wake === 'pending'}
+                {openSetup && <button type="button" className="v3-button v3-button-primary" disabled={loading || wake === 'pending'} onClick={onOpenSetup}>Open stream setup</button>}
+                {canWake && <button type="button" className="v3-button v3-button-secondary" disabled={loading || checkingPower || wake === 'pending'}
                     onClick={() => void requestWake()}><Power size={16} aria-hidden="true"/> Wake Xbox</button>}
                 <button type="button" className="v3-button v3-button-secondary" disabled={loading || wake === 'pending'} onClick={() => {
                     setDevice(detectDeviceCapabilities()); setDownloadFailed(false); onRefresh()
                 }}><RefreshCw size={16} aria-hidden="true"/> Recheck</button>
-                <button type="button" className="v3-button v3-button-secondary" disabled={!checks} onClick={() => {
+                <button type="button" className="v3-button v3-button-secondary" disabled={!checks || loading} onClick={() => {
                     if (!checks) return
                     try {
                         downloadWebCapture(new Blob([remotePlayCheckReport(checks)], {type: 'text/plain'}), 'streamcloud-remote-play-check.txt')
@@ -78,10 +96,9 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
                 }}><Download size={16} aria-hidden="true"/> Download report</button>
             </div>
             {wake === 'pending' && <p role="status">Asking Xbox to wake this console…</p>}
-            {(wake === 'sent' || wake === 'already-on') && <p role="status">{powerOn
-                ? 'This Xbox is on.'
-                : wake === 'sent' ? 'Wake request sent. Select Recheck after a moment to see whether the Xbox is on.'
-                    : 'Xbox reported that this console is already on. Select Recheck to update its status.'}</p>}
+            {checkingPower && !powerOn && <p role="status">{wake === 'sent' ? 'Wake request sent. Checking console power…' : 'Xbox reported that this console is on. Checking its status…'}</p>}
+            {(wake === 'confirmed' || wake === 'unconfirmed') && powerOn && <p role="status">This Xbox is on.</p>}
+            {wake === 'unconfirmed' && !powerOn && <p role="status">Xbox hasn’t reported that the console is on yet. Select Recheck to update its status.</p>}
             {wake === 'unavailable' && <p role="alert">This Xbox is unavailable for remote management. Select Recheck to update its status.</p>}
             {wake === 'failed' && <p role="alert">Couldn’t confirm the wake request. Select Recheck to check console power before retrying.</p>}
             {downloadFailed && <p role="alert">Couldn’t download the Remote Play check.</p>}

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import Head from 'next/head'
 import {ArrowRight, Gamepad2, History, Palette, Pin, Power, RefreshCw, Search, Stethoscope, X} from 'lucide-react'
 import DashboardLayout from '../components/dashboardlayout'
@@ -12,6 +12,8 @@ import EditConsoleAppearance, {ConsoleArt} from '../components/consoleappearance
 import ConsolePlayCheck from '../components/consoleplaycheck'
 import {consolePowerCheck,hasRemotePlayRegion,type ConsoleLookup} from '../utils/remoteplaycheck'
 import type {ConsoleReference} from '../../shared/dashboardappearance'
+
+const lookupTimeoutMs = 8_000
 
 export default function ConsolesPage(){
     const {getWebToken,getxHomeToken,getUserRefreshToken,isAuthenticated,desktop,authState}=useAuth()
@@ -35,26 +37,34 @@ export default function ConsolesPage(){
     const pinFilter=useRef<HTMLButtonElement>(null)
     const consoleSearch=useRef<HTMLInputElement>(null)
     // Never put bearer tokens into a query-cache key or browser storage.
-    const load=async()=>{
+    const load=useCallback(async()=>{
         if(locked.current||!isAuthenticated||!token||!uhs)return
         locked.current=true
         const attempt=attempts.current.begin()
         setLoading(true);setFailed(false)
+        const timeout=setTimeout(()=>{
+            if(!attempt.current())return
+            attempts.current.cancel()
+            locked.current=false
+            setFailed(true);setLoading(false)
+        },lookupTimeoutMs)
+        attempt.signal.addEventListener('abort',()=>clearTimeout(timeout),{once:true})
         try{
             const response=await client.smartglass_consoles_list.query({uhs,token},{signal:attempt.signal})
             if(attempt.current())setItems(normalizeConsoles(response))
         }catch{
             if(attempt.current())setFailed(true)
         }finally{
+            clearTimeout(timeout)
             if(attempt.current()){locked.current=false;setLoading(false)}
         }
-    }
+    },[client,isAuthenticated,uhs,token])
     useEffect(()=>{
         setItems([]);setFailed(false);setEditing(null);setSelected(null);setChecking(null)
         if(isAuthenticated&&token&&uhs)void load()
         else setLoading(false)
         return()=>{attempts.current.cancel();locked.current=false}
-    },[client,isAuthenticated,uhs,token])
+    },[load,isAuthenticated,uhs,token])
     useEffect(()=>{
         const button=pinFocus.current
         pinFocus.current=null
@@ -166,7 +176,7 @@ export default function ConsolesPage(){
             </div>
         </section>
         {checking&&<ConsolePlayCheck name={checkedConsole?.name??checking.name} lookup={lookup} loading={loading}
-            account={{authorized,region}} onRefresh={()=>void load()} onClose={()=>setChecking(null)}
+            account={{authorized,region}} onRefresh={load} onClose={()=>setChecking(null)}
             onWake={desktop?window.greenlightDesktop?.consoles?.wake:undefined}
             onOpenSetup={()=>{if(checkedConsole){setChecking(null);setSelected(checkedConsole)}}}/>}
         {editing&&<EditConsoleAppearance key={editing.id} originalName={editing.name}

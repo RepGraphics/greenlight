@@ -36,6 +36,8 @@ Resolution and bitrate are negotiated when connecting, not guaranteed or adjuste
 
 In **My Consoles**, choose **Check Remote Play** to refresh the selected Xbox’s reported power and remote features, and review account authorization, the streaming region, WebRTC and advertised H.264 support. Download the results to share those checks. Start a session to verify the network route and playback. [Xbox Remote Play requirements](https://www.xbox.com/en-GB/consoles/remote-play)
 
+On Windows, **Wake Xbox** checks power automatically for a short time after Xbox accepts the request. Use **Recheck** if the console takes longer to turn on.
+
 Use the pin next to a console name to keep that Xbox at the top of **My Consoles**. **Pinned only** works with console search and availability filters. Each Xbox account keeps its own pins on this device.
 
 **Last played console** appears after a Remote Play session connects and decodes its first frame. The shortcut opens stream setup for that Xbox when it is still listed on the signed-in account. Each account keeps one shortcut on this device. Use the clear button to remove it.
