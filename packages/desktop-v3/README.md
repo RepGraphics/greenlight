@@ -12,7 +12,7 @@ This separate V3 frontend supports Xbox Remote Play and Cloud Gaming through the
 - Save a stream setup for a specific Xbox or cloud game. It applies before the sign-in preset and device defaults and is stored on this device. Review and clear these overrides under **Settings → Saved setups** or from that game's or console's stream setup. Device-default settings backups omit saved console and game setups.
 - Physical and on-screen controllers, remappable keyboard and mouse controller inputs, experimental direct touch and multiple-controller support, and Remote Play console-paired mode.
 - Physical controller presets, stick deadzone, Y-axis inversion, stick swapping and optional vibration.
-- Audio mute and volume, Xbox guide, toggleable streaming statistics, video refresh requests and acknowledged session termination.
+- Audio mute and volume, Xbox guide in the playback bar, toggleable streaming statistics, video refresh requests and acknowledged session termination.
 - Experimental local PNG screenshots, bounded WebM clips and non-destructive clip trimming in compatible browsers.
 - Local video appearance controls and optional GPU upscaling to 1440p or 4K.
 - Experimental opt-in microphone voice chat in secure, compatible browsers.

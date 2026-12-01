@@ -579,7 +579,8 @@
 .v3-playback-audio label > span:last-child { min-width: 3ch; }
 .v3-playback-indicators { color: #ffbbb2; flex-wrap: wrap; font-size: .78rem; }
 .v3-playback-indicators:empty { display: none; }
-.v3-playback-notice { position: absolute; z-index: 2; right: 12px; bottom: 63px; padding: 7px 11px; border: 1px solid #593b3d; border-radius: 6px; background: #312527; color: #ffd0ca; }
+.v3-playback-notices { position: absolute; z-index: 2; right: 12px; bottom: 63px; display: grid; gap: 6px; max-width: min(26rem, calc(100% - 24px)); }
+.v3-playback-notice { padding: 7px 11px; border: 1px solid #593b3d; border-radius: 6px; background: #312527; color: #ffd0ca; }
 @media (max-width: 520px) {
   .v3-playback-bar { gap: 7px; }
   .v3-playback-icon { display: none; }

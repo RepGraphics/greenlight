@@ -229,10 +229,10 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             })
         }catch(cause){failStart(cause)}
     }
-    const leaveSetup=()=>{
+    const leaveSetup=useCallback(()=>{
         if(captureSession.hasUnsavedCapture())setLeaveRequested(true)
         else onExit()
-    }
+    },[captureSession,onExit])
     const end=async(action:EndAction={destination:'browse'})=>{
         if(phaseRef.current==='stopping')return
         if(phaseRef.current==='idle'){leaveSetup();return}
@@ -329,7 +329,16 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
         return <>{captureControls}<main className="v3-stream-page">
             <Head><title>{target.name} · StreamCloud V3</title></Head>
             <StreamWorkspace name={target.name} mode={mode} status={displayStatus} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
-                onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()} tools={{
+                onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()}
+                guideUnavailable={connected&&guideMissing} onGuide={inputOptions.consoleController?undefined:()=>{
+                    setGuideMissing(false)
+                    const video=keyboard?playerSurface.current?.querySelector('video'):null
+                    if(video){
+                        video.tabIndex=0
+                        video.focus({preventScroll:true})
+                    }
+                    setGuide(value=>value+1)
+                }} tools={{
                     Playback:<>
                         <VideoAppearance value={filters} onChange={setFilters}/>
                         <label className="v3-setting">GPU upscaling <select className="v3-field" value={videoUpscale} onChange={event=>setVideoUpscale(normalizeVideoUpscale(event.target.value))}>
@@ -345,11 +354,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
                     Input:<>
                         {inputOptions.consoleController?<p>Use the controller connected to your Xbox.</p>:<>
                             <label className="v3-setting">Touch input <select className="v3-field" value={touch} onChange={event=>{const value=event.target.value;setTouch(value==='direct'||value==='controller'?value:'off');setGuideMissing(false)}}><option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch (experimental)</option></select></label>
-                            <div className="v3-actions">
-                                <button type="button" className={button} aria-pressed={keyboard} onClick={()=>{setKeyboard(value=>!value);setGuideMissing(false)}}>Keyboard &amp; mouse controller</button>
-                                <button type="button" className={button} disabled={!connected} onClick={()=>{setGuideMissing(false);setGuide(value=>value+1)}}>Xbox guide</button>
-                            </div>
-                            {guideMissing&&<p role="status">Connect a controller or enable the on-screen or keyboard controller to open the guide.</p>}
+                            <button type="button" className={button} aria-pressed={keyboard} onClick={()=>{setKeyboard(value=>!value);setGuideMissing(false)}}>Keyboard &amp; mouse controller</button>
                             {inputOptions.directTouch&&<p className="v3-muted">Direct touch requires a compatible Xbox title.</p>}
                             {keyboard&&<>
                                 <p className="v3-muted">Click the video to play. When mouse capture is active, press Escape to release the pointer.</p>

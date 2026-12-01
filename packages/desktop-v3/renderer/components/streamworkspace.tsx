@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useId, useRef, useState, type ReactNode} from 'react'
-import {Activity, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
+import {Activity, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
 import FullscreenSurface from './fullscreensurface'
 
 const sections = [
@@ -20,12 +20,14 @@ type Props = {
     captureStatus: string
     onMute: () => void
     onVolume: (volume: number) => void
+    onGuide?: () => void
+    guideUnavailable: boolean
     onEnd: () => void
     tools: Record<Section, ReactNode>
     children: ReactNode
 }
 
-export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onEnd,tools,children}:Props){
+export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,onEnd,tools,children}:Props){
     const [open,setOpen]=useState(false)
     const [section,setSection]=useState<Section>('Playback')
     const toolsId=useId()
@@ -68,7 +70,10 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
                 </div>
             </aside>
         </div>
-        {fullscreen.error&&<p className="v3-playback-notice" role="alert">Couldn’t change fullscreen mode.</p>}
+        {(fullscreen.error||guideUnavailable)&&<div className="v3-playback-notices">
+            {fullscreen.error&&<p className="v3-playback-notice" role="alert">Couldn’t change fullscreen mode.</p>}
+            {guideUnavailable&&<p className="v3-playback-notice" role="status">Connect a controller or enable the on-screen or keyboard controller in Input to open the Xbox guide.</p>}
+        </div>}
         <footer className="v3-playback-bar v3-playback-footer">
             <div className="v3-playback-audio">
                 <button type="button" className="v3-playback-button" title={muted?'Unmute':'Mute'} aria-label="Mute" aria-pressed={muted} onClick={onMute}>{muted?<VolumeX size={20} aria-hidden="true"/>:<Volume2 size={20} aria-hidden="true"/>}</button>
@@ -79,6 +84,8 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
                 {captureStatus&&<span role="status"><Video size={16} aria-hidden="true"/> {captureStatus}</span>}
             </div>
             <div className="v3-playback-actions">
+                {onGuide&&<button type="button" className="v3-playback-button" title="Xbox guide" aria-label="Xbox guide" disabled={!connected}
+                    onClick={onGuide}><PanelTop size={19} aria-hidden="true"/><span>Guide</span></button>}
                 <button type="button" className="v3-playback-button" title={fullscreen.available?'Fullscreen':'Fullscreen unavailable'} aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} disabled={!fullscreen.available||fullscreen.busy} onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
                 <button ref={toolsButton} type="button" className="v3-playback-button" aria-label="Stream controls" aria-controls={toolsId} aria-expanded={open} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
             </div>
