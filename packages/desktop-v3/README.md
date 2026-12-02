@@ -60,6 +60,8 @@ Instant replay is opt-in during a connected session. Choose 15, 30 or 60 second 
 
 Save to library keeps a screenshot, clip, replay or trimmed copy on this device across app restarts. Open Captures to search, preview, rename, download or delete saved items. The library holds up to 200 captures and 512 MiB. Download stays available when the library reaches its limit.
 
+Use **Select captures** to remove several captures at once. **Select shown** selects the current search and filter results. Confirm the deletion to remove the selected captures from this device.
+
 Select **Take screenshot** on the playback bar to capture the current game frame and open the Captures controls for review and saving.
 
 By default, **F8** toggles stream controls. In **Settings → Controller → Playback shortcuts**, assign function keys to mute, fullscreen, and screenshots. Press Escape to release mouse capture before using them.

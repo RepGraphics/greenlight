@@ -1,9 +1,9 @@
 import {useEffect, useRef, useState} from 'react'
 import Head from 'next/head'
-import {Download, Film, Image as ImageIcon, Images, Search, X} from 'lucide-react'
+import {Download, Film, Image as ImageIcon, Images, ListChecks, Search, Trash2, X} from 'lucide-react'
 import {
-    captureLimitBytes, captureLimitCount, captureName, deleteCapture, downloadCapture, filterCaptures,
-    getCapture, listCaptures, renameCapture, type Capture, type CaptureInfo, type CaptureSort,
+    captureLimitBytes, captureLimitCount, captureName, deleteCapture, deleteCaptures, downloadCapture, filterCaptures,
+    getCapture, listCaptures, renameCapture, visibleCaptureSelection, type Capture, type CaptureInfo, type CaptureSort,
 } from '../../../desktop/renderer/lib/capturelibrary'
 import DashboardLayout from '../components/dashboardlayout'
 
@@ -92,8 +92,16 @@ export default function CapturesPage(){
     const [query,setQuery]=useState('')
     const [sort,setSort]=useState<CaptureSort>('newest')
     const [selected,setSelected]=useState<Capture|null>(null)
+    const [selection,setSelection]=useState<Set<string>|null>(null)
+    const [deleting,setDeleting]=useState(false)
+    const [deleteError,setDeleteError]=useState(false)
+    const [deletedCount,setDeletedCount]=useState(0)
     const mounted=useRef(false)
     const openingCapture=useRef(false)
+    const deletingSelection=useRef(false)
+    const confirmation=useRef<HTMLDialogElement>(null)
+    const cancelDelete=useRef<HTMLButtonElement>(null)
+    const title=useRef<HTMLHeadingElement>(null)
 
     const load=async()=>{
         setLoading(true)
@@ -130,32 +138,102 @@ export default function CapturesPage(){
 
     const visible=filterCaptures(entries,kind,query,sort)
     const storageUsed=entries.reduce((total,item)=>total+item.size,0)
+    const chosen=selection?visibleCaptureSelection(visible,selection):[]
+    const selectionSize=chosen.reduce((total,item)=>total+item.size,0)
+    const clearSelection=()=>setSelection(previous=>previous?new Set():null)
+    const askToDelete=()=>{
+        if(!chosen.length||deletingSelection.current)return
+        setDeleteError(false)
+        setDeletedCount(0)
+        confirmation.current?.showModal()
+        cancelDelete.current?.focus()
+    }
+    const removeSelected=async()=>{
+        if(deletingSelection.current||!confirmation.current?.open||!chosen.length)return
+        const ids=new Set(chosen.map(item=>item.id))
+        deletingSelection.current=true
+        setDeleting(true);setDeleteError(false);setError('')
+        try{
+            await deleteCaptures([...ids])
+            if(!mounted.current)return
+            setEntries(current=>current.filter(item=>!ids.has(item.id)))
+            clearSelection()
+            setDeletedCount(ids.size)
+            confirmation.current?.close()
+            title.current?.focus({preventScroll:true})
+        }catch{
+            if(mounted.current){
+                if(confirmation.current?.open)setDeleteError(true)
+                else setError('StreamCloud couldn’t delete the selected captures.')
+            }
+        }finally{
+            deletingSelection.current=false
+            if(mounted.current)setDeleting(false)
+        }
+    }
     return <DashboardLayout>
         <Head><title>Captures · StreamCloud V3</title></Head>
-        <header className="v3-page-header"><div><h1>Captures</h1><p>Screenshots and clips saved on this device.</p></div></header>
+        <header className="v3-page-header">
+            <div><h1 ref={title} tabIndex={-1}>Captures</h1><p>Screenshots and clips saved on this device.</p></div>
+            {(entries.length>0||selection)&&<button type="button" className={secondary} disabled={loading||opening||deleting} onClick={()=>{
+                setSelection(previous=>previous?null:new Set());setDeletedCount(0)
+            }}><ListChecks size={17} aria-hidden="true"/>{selection?'Done selecting':'Select captures'}</button>}
+        </header>
         {loading?<p className="v3-muted" role="status">Loading captures…</p>:<>
             {error&&<div className="v3-panel v3-settings-panel v3-section-spacing"><p role="alert">{error}</p><button type="button" className={secondary} onClick={()=>void load()}>Refresh captures</button></div>}
+            {deletedCount>0&&<p className="v3-notice v3-section-spacing" role="status">Deleted {deletedCount} {deletedCount===1?'capture':'captures'}.</p>}
             {entries.length>0&&<section className="v3-panel v3-settings-panel" aria-label="Capture library filters">
                 <p className="v3-muted">{entries.length} / {captureLimitCount} captures · {storageSize(storageUsed)} / {storageSize(captureLimitBytes)} used</p>
                 <div className="v3-filters">
-                    <label className="v3-search"><Search size={17} aria-hidden="true"/><input type="search" className="v3-field" aria-label="Search captures" placeholder="Search captures" value={query} maxLength={80} onChange={event=>setQuery(event.target.value)}/></label>
-                    <select className="v3-field" aria-label="Capture type" value={kind} onChange={event=>setKind(event.target.value)}><option value="all">All captures</option><option value="screenshot">Screenshots</option><option value="clip">Clips</option></select>
+                    <label className="v3-search"><Search size={17} aria-hidden="true"/><input type="search" className="v3-field" aria-label="Search captures" placeholder="Search captures" value={query} maxLength={80} onChange={event=>{setQuery(event.target.value);clearSelection()}}/></label>
+                    <select className="v3-field" aria-label="Capture type" value={kind} onChange={event=>{setKind(event.target.value);clearSelection()}}><option value="all">All captures</option><option value="screenshot">Screenshots</option><option value="clip">Clips</option></select>
                     <select className="v3-field" aria-label="Sort captures" value={sort} onChange={event=>setSort(event.target.value as CaptureSort)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="largest">Largest first</option><option value="name">File name</option></select>
                 </div>
+                {selection&&<div className="v3-actions" role="group" aria-label="Capture selection">
+                    <button type="button" className={secondary} disabled={deleting||!visible.length||chosen.length===visible.length}
+                        onClick={()=>setSelection(new Set(visible.map(item=>item.id)))}>Select shown</button>
+                    <button type="button" className={secondary} disabled={deleting||!chosen.length} onClick={clearSelection}>Clear selection</button>
+                    <button type="button" className={secondary} disabled={deleting||!chosen.length} onClick={askToDelete}><Trash2 size={16} aria-hidden="true"/> Delete selected</button>
+                    <p className="v3-muted" role="status">{chosen.length} selected{chosen.length>0&&' · '+storageSize(selectionSize)}</p>
+                </div>}
             </section>}
-            {visible.length>0?<ul className="v3-capture-list v3-section-spacing" aria-label="Saved captures" aria-busy={opening}>
+            {visible.length>0?<ul className="v3-capture-list v3-section-spacing" aria-label="Saved captures" aria-busy={opening||deleting}>
                 {visible.map(item=>{
                     const Icon=item.kind==='screenshot'?ImageIcon:Film
-                    return <li key={item.id}><button type="button" className="v3-capture-item v3-panel" disabled={opening} aria-label={'Preview '+item.name} onClick={()=>void open(item.id)}>
+                    const description=<>
                         <span className="v3-capture-item-icon"><Icon size={22} aria-hidden="true"/></span>
                         <span className="v3-capture-item-text"><strong>{item.name}</strong><small>{item.kind==='screenshot'?'Screenshot':'Clip'} · {dateFormat.format(item.createdAt)} · {storageSize(item.size)}</small></span>
-                    </button></li>
+                    </>
+                    return <li key={item.id}>{selection
+                        ? <label className="v3-capture-item v3-panel v3-capture-selection" data-selected={selection.has(item.id)}>
+                            <input type="checkbox" checked={selection.has(item.id)} disabled={deleting} aria-label={'Select '+item.name} onChange={event=>{
+                                const checked=event.target.checked
+                                setSelection(previous=>{
+                                    if(!previous)return previous
+                                    const next=new Set(previous)
+                                    if(checked)next.add(item.id)
+                                    else next.delete(item.id)
+                                    return next
+                                })
+                            }}/>{description}</label>
+                        : <button type="button" className="v3-capture-item v3-panel" disabled={opening} aria-label={'Preview '+item.name} onClick={()=>void open(item.id)}>{description}</button>}
+                    </li>
                 })}
             </ul>:!error&&<section className="v3-panel v3-empty v3-section-spacing"><Images size={30} aria-hidden="true"/>
                 <h2>{entries.length?'No matching captures':'No saved captures'}</h2>
                 <p>{entries.length?'Try another search or capture type.':'Use Save to library from the stream’s Captures controls.'}</p>
             </section>}
         </>}
+        <dialog ref={confirmation} className="v3-capture-dialog v3-capture-batch-dialog" aria-labelledby="delete-selected-captures"
+            onCancel={event=>{if(deletingSelection.current)event.preventDefault()}}>
+            <h2 id="delete-selected-captures">Delete {chosen.length} {chosen.length===1?'capture':'captures'}?</h2>
+            <div className="v3-actions">
+                <button ref={cancelDelete} type="button" className={secondary} disabled={deleting} onClick={()=>confirmation.current?.close()}>Cancel</button>
+                <button type="button" className={secondary} disabled={deleting||!chosen.length} onClick={()=>void removeSelected()}>Delete captures</button>
+            </div>
+            {deleting&&<p role="status">Deleting captures…</p>}
+            {deleteError&&<p role="alert">StreamCloud couldn’t delete the selected captures. Try again.</p>}
+        </dialog>
         {selected&&<CaptureDialog capture={selected} onClose={()=>setSelected(null)}
             onRename={name=>{
                 setEntries(current=>current.map(entry=>entry.id===selected.id?{...entry,name}:entry))
