@@ -5,7 +5,9 @@ import {
     captureLimitBytes, captureLimitCount, captureName, deleteCapture, deleteCaptures, downloadCapture, filterCaptures,
     getCapture, listCaptures, renameCapture, visibleCaptureSelection, type Capture, type CaptureInfo, type CaptureSort,
 } from '../../../desktop/renderer/lib/capturelibrary'
+import {recordingLimitBytes} from '../../../desktop/renderer/lib/streamrecording'
 import DashboardLayout from '../components/dashboardlayout'
+import {useAuth} from '../contexts/AuthContext'
 
 const secondary='v3-button v3-button-secondary'
 const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
@@ -84,6 +86,7 @@ function CaptureDialog({capture,onClose,onRename,onDelete}:{capture:Capture;onCl
 }
 
 export default function CapturesPage(){
+    const {desktop}=useAuth()
     const [entries,setEntries]=useState<CaptureInfo[]>([])
     const [loading,setLoading]=useState(true)
     const [opening,setOpening]=useState(false)
@@ -96,9 +99,12 @@ export default function CapturesPage(){
     const [deleting,setDeleting]=useState(false)
     const [deleteError,setDeleteError]=useState(false)
     const [deletedCount,setDeletedCount]=useState(0)
+    const [exporting,setExporting]=useState(false)
+    const [exportProgress,setExportProgress]=useState<{saved:number;total:number}|'folder-error'|null>(null)
     const mounted=useRef(false)
     const openingCapture=useRef(false)
     const deletingSelection=useRef(false)
+    const exportingSelection=useRef(false)
     const confirmation=useRef<HTMLDialogElement>(null)
     const cancelDelete=useRef<HTMLButtonElement>(null)
     const title=useRef<HTMLHeadingElement>(null)
@@ -140,16 +146,17 @@ export default function CapturesPage(){
     const storageUsed=entries.reduce((total,item)=>total+item.size,0)
     const chosen=selection?visibleCaptureSelection(visible,selection):[]
     const selectionSize=chosen.reduce((total,item)=>total+item.size,0)
+    const selectionBusy=deleting||exporting
     const clearSelection=()=>setSelection(previous=>previous?new Set():null)
     const askToDelete=()=>{
-        if(!chosen.length||deletingSelection.current)return
+        if(!chosen.length||deletingSelection.current||exportingSelection.current)return
         setDeleteError(false)
         setDeletedCount(0)
         confirmation.current?.showModal()
         cancelDelete.current?.focus()
     }
     const removeSelected=async()=>{
-        if(deletingSelection.current||!confirmation.current?.open||!chosen.length)return
+        if(deletingSelection.current||exportingSelection.current||!confirmation.current?.open||!chosen.length)return
         const ids=new Set(chosen.map(item=>item.id))
         deletingSelection.current=true
         setDeleting(true);setDeleteError(false);setError('')
@@ -171,33 +178,74 @@ export default function CapturesPage(){
             if(mounted.current)setDeleting(false)
         }
     }
+    const exportSelected=async()=>{
+        const exporter=window.greenlightDesktop?.captureExport
+        if(!exporter||!chosen.length||exportingSelection.current||deletingSelection.current)return
+        exportingSelection.current=true
+        setExporting(true);setExportProgress(null);setDeletedCount(0);setError('')
+        let exportId:string|null=null
+        let saved=0
+        const total=chosen.length
+        try{
+            exportId=await exporter.choose(total)
+            if(!exportId||!mounted.current)return
+            setExportProgress({saved,total})
+            for(const item of chosen){
+                if(!mounted.current)break
+                try{
+                    const capture=await getCapture(item.id)
+                    if(!capture||capture.blob.size>recordingLimitBytes||!mounted.current)continue
+                    const bytes=new Uint8Array(await capture.blob.arrayBuffer())
+                    if(!mounted.current)break
+                    await exporter.write(exportId,{name:capture.name,kind:capture.kind,bytes})
+                    saved++
+                }catch{
+                    // Keep exporting the remaining selected captures after a file fails.
+                }
+                if(mounted.current)setExportProgress({saved,total})
+            }
+        }catch{
+            if(mounted.current)setExportProgress('folder-error')
+        }finally{
+            if(exportId)await exporter.close(exportId).catch(()=>{})
+            exportingSelection.current=false
+            if(mounted.current)setExporting(false)
+        }
+    }
     return <DashboardLayout>
         <Head><title>Captures · StreamCloud V3</title></Head>
         <header className="v3-page-header">
             <div><h1 ref={title} tabIndex={-1}>Captures</h1><p>Screenshots and clips saved on this device.</p></div>
-            {(entries.length>0||selection)&&<button type="button" className={secondary} disabled={loading||opening||deleting} onClick={()=>{
-                setSelection(previous=>previous?null:new Set());setDeletedCount(0)
+            {(entries.length>0||selection)&&<button type="button" className={secondary} disabled={loading||opening||selectionBusy} onClick={()=>{
+                setSelection(previous=>previous?null:new Set());setDeletedCount(0);setExportProgress(null)
             }}><ListChecks size={17} aria-hidden="true"/>{selection?'Done selecting':'Select captures'}</button>}
         </header>
         {loading?<p className="v3-muted" role="status">Loading captures…</p>:<>
             {error&&<div className="v3-panel v3-settings-panel v3-section-spacing"><p role="alert">{error}</p><button type="button" className={secondary} onClick={()=>void load()}>Refresh captures</button></div>}
             {deletedCount>0&&<p className="v3-notice v3-section-spacing" role="status">Deleted {deletedCount} {deletedCount===1?'capture':'captures'}.</p>}
+            {exportProgress==='folder-error'&&<p className="v3-notice v3-section-spacing" role="alert">Couldn’t open the export folder. Choose a folder again.</p>}
+            {exportProgress&&exportProgress!=='folder-error'&&<p className="v3-notice v3-section-spacing" role={!exporting&&exportProgress.saved<exportProgress.total?'alert':'status'}>
+                {exporting?`Exporting captures · ${exportProgress.saved} of ${exportProgress.total} saved`:`Exported ${exportProgress.saved} of ${exportProgress.total} captures.`}
+            </p>}
             {entries.length>0&&<section className="v3-panel v3-settings-panel" aria-label="Capture library filters">
                 <p className="v3-muted">{entries.length} / {captureLimitCount} captures · {storageSize(storageUsed)} / {storageSize(captureLimitBytes)} used</p>
                 <div className="v3-filters">
-                    <label className="v3-search"><Search size={17} aria-hidden="true"/><input type="search" className="v3-field" aria-label="Search captures" placeholder="Search captures" value={query} maxLength={80} onChange={event=>{setQuery(event.target.value);clearSelection()}}/></label>
-                    <select className="v3-field" aria-label="Capture type" value={kind} onChange={event=>{setKind(event.target.value);clearSelection()}}><option value="all">All captures</option><option value="screenshot">Screenshots</option><option value="clip">Clips</option></select>
-                    <select className="v3-field" aria-label="Sort captures" value={sort} onChange={event=>setSort(event.target.value as CaptureSort)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="largest">Largest first</option><option value="name">File name</option></select>
+                    <label className="v3-search"><Search size={17} aria-hidden="true"/><input type="search" className="v3-field" aria-label="Search captures" placeholder="Search captures" value={query} maxLength={80} disabled={selectionBusy} onChange={event=>{setQuery(event.target.value);clearSelection()}}/></label>
+                    <select className="v3-field" aria-label="Capture type" value={kind} disabled={selectionBusy} onChange={event=>{setKind(event.target.value);clearSelection()}}><option value="all">All captures</option><option value="screenshot">Screenshots</option><option value="clip">Clips</option></select>
+                    <select className="v3-field" aria-label="Sort captures" value={sort} disabled={selectionBusy} onChange={event=>setSort(event.target.value as CaptureSort)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="largest">Largest first</option><option value="name">File name</option></select>
                 </div>
                 {selection&&<div className="v3-actions" role="group" aria-label="Capture selection">
-                    <button type="button" className={secondary} disabled={deleting||!visible.length||chosen.length===visible.length}
+                    <button type="button" className={secondary} disabled={selectionBusy||!visible.length||chosen.length===visible.length}
                         onClick={()=>setSelection(new Set(visible.map(item=>item.id)))}>Select shown</button>
-                    <button type="button" className={secondary} disabled={deleting||!chosen.length} onClick={clearSelection}>Clear selection</button>
-                    <button type="button" className={secondary} disabled={deleting||!chosen.length} onClick={askToDelete}><Trash2 size={16} aria-hidden="true"/> Delete selected</button>
+                    <button type="button" className={secondary} disabled={selectionBusy||!chosen.length} onClick={clearSelection}>Clear selection</button>
+                    {desktop&&<button type="button" className={secondary} disabled={selectionBusy||!chosen.length} onClick={()=>void exportSelected()}>
+                        <Download size={16} aria-hidden="true"/> Export selected
+                    </button>}
+                    <button type="button" className={secondary} disabled={selectionBusy||!chosen.length} onClick={askToDelete}><Trash2 size={16} aria-hidden="true"/> Delete selected</button>
                     <p className="v3-muted" role="status">{chosen.length} selected{chosen.length>0&&' · '+storageSize(selectionSize)}</p>
                 </div>}
             </section>}
-            {visible.length>0?<ul className="v3-capture-list v3-section-spacing" aria-label="Saved captures" aria-busy={opening||deleting}>
+            {visible.length>0?<ul className="v3-capture-list v3-section-spacing" aria-label="Saved captures" aria-busy={opening||selectionBusy}>
                 {visible.map(item=>{
                     const Icon=item.kind==='screenshot'?ImageIcon:Film
                     const description=<>
@@ -206,7 +254,7 @@ export default function CapturesPage(){
                     </>
                     return <li key={item.id}>{selection
                         ? <label className="v3-capture-item v3-panel v3-capture-selection" data-selected={selection.has(item.id)}>
-                            <input type="checkbox" checked={selection.has(item.id)} disabled={deleting} aria-label={'Select '+item.name} onChange={event=>{
+                            <input type="checkbox" checked={selection.has(item.id)} disabled={selectionBusy} aria-label={'Select '+item.name} onChange={event=>{
                                 const checked=event.target.checked
                                 setSelection(previous=>{
                                     if(!previous)return previous

@@ -15,6 +15,11 @@ const desktop: DesktopBridge = {
     load: () => ipcRenderer.invoke('desktop:preferences:load'),
     save: value => ipcRenderer.invoke('desktop:preferences:save', value),
   },
+  captureExport: {
+    choose: count => ipcRenderer.invoke('desktop:capture-export:choose', count),
+    write: (id, capture) => ipcRenderer.invoke('desktop:capture-export:write', {id, capture}),
+    close: id => ipcRenderer.invoke('desktop:capture-export:close', id),
+  },
   consoles: {
     wake: id => ipcRenderer.invoke('desktop:consoles:wake', id),
   },

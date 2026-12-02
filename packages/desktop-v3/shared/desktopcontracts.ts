@@ -1,6 +1,7 @@
 import type {StreamPreferences} from './streampreferences'
 import type {LibraryCollections} from './librarycollections'
 import type {RouterOutputs} from '../renderer/utils/trpc'
+import type {CaptureKind} from '../../desktop/renderer/lib/capturelibrary'
 
 export interface XboxAccount {
     id: string
@@ -36,6 +37,11 @@ export interface DesktopBridge {
     preferences: {
         load: () => Promise<StreamPreferences | null>
         save: (value: StreamPreferences) => Promise<void>
+    }
+    captureExport: {
+        choose: (count: number) => Promise<string | null>
+        write: (id: string, capture: {name: string; kind: CaptureKind; bytes: Uint8Array}) => Promise<string>
+        close: (id: string) => Promise<void>
     }
     consoles: {
         wake: (id: string) => Promise<ConsoleWakeResult>

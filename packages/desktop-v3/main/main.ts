@@ -40,7 +40,7 @@ async function start() {
   const trusted = (event: IpcMainInvokeEvent) => event.sender === mainWindow.webContents
     && event.senderFrame !== null && event.senderFrame === mainWindow.webContents.mainFrame
     && isAppUrl(event.senderFrame.url)
-  const accounts = setupDesktopServices(trusted)
+  const accounts = setupDesktopServices(trusted, mainWindow)
   setupTrpcHandler(trusted, (type, token) => accounts.streamRefreshToken(type, token))
   mainWindow.webContents.on('will-navigate', (event, url) => {if (!isAppUrl(url)) event.preventDefault()})
   mainWindow.webContents.on('will-prevent-unload', event => {

@@ -62,6 +62,8 @@ Save to library keeps a screenshot, clip, replay or trimmed copy on this device 
 
 Use **Select captures** to remove several captures at once. **Select shown** selects the current search and filter results. Confirm the deletion to remove the selected captures from this device.
 
+In the Windows preview, **Export selected** copies selected captures to a folder you choose. StreamCloud adds a number to duplicate filenames and keeps originals in the library.
+
 Select **Take screenshot** on the playback bar to capture the current game frame and open the Captures controls for review and saving.
 
 By default, **F8** toggles stream controls. In **Settings → Controller → Playback shortcuts**, assign function keys to mute, fullscreen, and screenshots. Press Escape to release mouse capture before using them.
