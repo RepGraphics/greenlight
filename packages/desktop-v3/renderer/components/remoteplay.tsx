@@ -330,6 +330,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             <Head><title>{target.name} · StreamCloud V3</title></Head>
             <StreamWorkspace name={target.name} mode={mode} status={displayStatus} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()}
+                shortcuts={preferences.playbackShortcuts}
                 screenshotReady={capture.phase==='idle'||capture.phase==='failed'}
                 onScreenshot={()=>void captureSession.takeScreenshot(webCaptureMedia(playerSurface.current).video)}
                 guideUnavailable={connected&&guideMissing} onGuide={inputOptions.consoleController?undefined:()=>{

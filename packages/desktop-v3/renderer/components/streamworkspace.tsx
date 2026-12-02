@@ -1,6 +1,8 @@
-import {useCallback, useEffect, useId, useRef, useState, type ReactNode} from 'react'
+import {useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject} from 'react'
 import {Activity, Camera, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
 import FullscreenSurface from './fullscreensurface'
+import {shortcutAction, shortcutKeys, type StreamAction} from '../../../desktop/renderer/lib/streamshortcuts'
+import type {PlaybackShortcuts} from '../../shared/streampreferences'
 
 const sections = [
     {name: 'Playback', icon: Monitor},
@@ -24,17 +26,23 @@ type Props = {
     guideUnavailable: boolean
     screenshotReady: boolean
     onScreenshot: () => void
+    shortcuts: PlaybackShortcuts
     onEnd: () => void
     tools: Record<Section, ReactNode>
     children: ReactNode
 }
 
-export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,screenshotReady,onScreenshot,onEnd,tools,children}:Props){
+const shortcutTitle = (title: string, key: string) => key ? `${title} (${key})` : title
+
+export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,screenshotReady,onScreenshot,shortcuts,onEnd,tools,children}:Props){
     const [open,setOpen]=useState(false)
     const [section,setSection]=useState<Section>('Playback')
     const toolsId=useId()
     const workspace=useRef<HTMLDivElement>(null)
     const toolsButton=useRef<HTMLButtonElement>(null)
+    const muteButton=useRef<HTMLButtonElement>(null)
+    const fullscreenButton=useRef<HTMLButtonElement>(null)
+    const screenshotButton=useRef<HTMLButtonElement>(null)
     const closeButton=useRef<HTMLButtonElement>(null)
     const connected=status==='Connected'
     const close=useCallback(()=>{setOpen(false);toolsButton.current?.focus()},[])
@@ -48,6 +56,24 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
         surface?.addEventListener('keydown',onEscape)
         return()=>surface?.removeEventListener('keydown',onEscape)
     },[open,close])
+    useEffect(() => {
+        const buttons: Partial<Record<StreamAction, RefObject<HTMLButtonElement | null>>> = {
+            controls: toolsButton, mute: muteButton, fullscreen: fullscreenButton, screenshot: screenshotButton,
+        }
+        const onShortcut = (event: KeyboardEvent) => {
+            if (!shortcutKeys.includes(event.key) || event.defaultPrevented || event.isComposing || document.hidden || !document.hasFocus()
+                || document.pointerLockElement || document.querySelector('dialog[open]')) return
+            const {key, repeat, altKey, ctrlKey, metaKey, shiftKey, target} = event
+            const editable = target instanceof HTMLElement && (target.isContentEditable || Boolean(target.closest('input, textarea, select')))
+            const action = shortcutAction(shortcuts, {key, repeat, altKey, ctrlKey, metaKey, shiftKey, editable})
+            const button = action && buttons[action]?.current
+            if (!button || button.disabled) return
+            event.preventDefault()
+            button.click()
+        }
+        window.addEventListener('keydown', onShortcut)
+        return () => window.removeEventListener('keydown', onShortcut)
+    }, [shortcuts])
     return <FullscreenSurface enabled={connected}>{fullscreen=><div className="v3-playback" ref={workspace}>
         <header className="v3-playback-bar v3-playback-header">
             <div className="v3-playback-identity">
@@ -78,7 +104,8 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
         </div>}
         <footer className="v3-playback-bar v3-playback-footer">
             <div className="v3-playback-audio">
-                <button type="button" className="v3-playback-button" title={muted?'Unmute':'Mute'} aria-label="Mute" aria-pressed={muted} onClick={onMute}>{muted?<VolumeX size={20} aria-hidden="true"/>:<Volume2 size={20} aria-hidden="true"/>}</button>
+                <button ref={muteButton} type="button" className="v3-playback-button" title={shortcutTitle(muted?'Unmute':'Mute', shortcuts.mute)} aria-label="Mute" aria-pressed={muted}
+                    aria-keyshortcuts={shortcuts.mute||undefined} onClick={onMute}>{muted?<VolumeX size={20} aria-hidden="true"/>:<Volume2 size={20} aria-hidden="true"/>}</button>
                 <label><span className="sr-only">Volume</span><input type="range" min="0" max="100" step="1" value={Math.round(volume*100)} onChange={event=>onVolume(Number(event.target.value)/100)}/><span aria-hidden="true">{Math.round(volume*100)}%</span></label>
             </div>
             <div className="v3-playback-indicators">
@@ -88,14 +115,18 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
             <div className="v3-playback-actions">
                 {onGuide&&<button type="button" className="v3-playback-button" title="Xbox guide" aria-label="Xbox guide" disabled={!connected}
                     onClick={onGuide}><PanelTop size={19} aria-hidden="true"/><span>Guide</span></button>}
-                <button type="button" className="v3-playback-button" title="Take screenshot" aria-label="Take screenshot" disabled={!connected||!screenshotReady} onClick={()=>{
+                <button ref={screenshotButton} type="button" className="v3-playback-button" title={shortcutTitle('Take screenshot', shortcuts.screenshot)} aria-label="Take screenshot"
+                    aria-keyshortcuts={shortcuts.screenshot||undefined} disabled={!connected||!screenshotReady} onClick={()=>{
                     onScreenshot()
                     setSection('Captures')
                     if(open)closeButton.current?.focus()
                     else setOpen(true)
                 }}><Camera size={19} aria-hidden="true"/></button>
-                <button type="button" className="v3-playback-button" title={fullscreen.available?'Fullscreen':'Fullscreen unavailable'} aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} disabled={!fullscreen.available||fullscreen.busy} onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
-                <button ref={toolsButton} type="button" className="v3-playback-button" aria-label="Stream controls" aria-controls={toolsId} aria-expanded={open} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
+                <button ref={fullscreenButton} type="button" className="v3-playback-button" title={fullscreen.available?shortcutTitle(fullscreen.active?'Exit fullscreen':'Fullscreen', shortcuts.fullscreen):'Fullscreen unavailable'}
+                    aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} aria-keyshortcuts={shortcuts.fullscreen||undefined} disabled={!fullscreen.available||fullscreen.busy}
+                    onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
+                <button ref={toolsButton} type="button" className="v3-playback-button" title={shortcutTitle('Stream controls', shortcuts.controls)} aria-label="Stream controls"
+                    aria-controls={toolsId} aria-expanded={open} aria-keyshortcuts={shortcuts.controls||undefined} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
             </div>
         </footer>
     </div>}</FullscreenSurface>

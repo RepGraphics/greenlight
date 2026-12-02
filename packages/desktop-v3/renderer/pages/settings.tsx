@@ -21,6 +21,7 @@ import {webRecordingBitrates, webRecordingDurations, webReplayDurations} from '.
 import type {WebTouchMode} from '../utils/sessionoptions'
 import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
 import {appearanceThemes,appearanceAccents} from '../../../desktop/renderer/lib/appearance'
+import {assignShortcut, shortcutKeys} from '../../../desktop/renderer/lib/streamshortcuts'
 
 const categories = [
     {id: 'streaming', label: 'Streaming', Icon: Cloud},
@@ -37,6 +38,12 @@ const languageNames = new Intl.DisplayNames(['en'], {type: 'language'})
 const backupFormat = 'greenlight-v3-preferences'
 const themeNames = {graphite:'Graphite',midnight:'Midnight',oled:'OLED',contrast:'High contrast'}
 const accentNames = {green:'Teal',blue:'Blue',violet:'Violet',amber:'Amber',rose:'Rose'}
+const playbackActions = [
+    {id: 'controls', label: 'Toggle stream controls'},
+    {id: 'mute', label: 'Toggle mute'},
+    {id: 'fullscreen', label: 'Toggle fullscreen'},
+    {id: 'screenshot', label: 'Take screenshot'},
+] as const
 
 function Section({title, children}: {title: string; children: ReactNode}) {
     return <section className="v3-preference-section">
@@ -221,6 +228,17 @@ export default function SettingsPage() {
                         <option value="off">Off</option><option value="controller">On-screen controller</option><option value="direct">Direct touch</option>
                     </select>
                 </Row>
+            </Section>
+            <Section title="Playback shortcuts">
+                {playbackActions.map(({id, label}) => <Row key={id} id={'playback-key-'+id} title={label}>
+                    <select id={'playback-key-'+id} className="v3-field" value={preferences.playbackShortcuts[id]} disabled={!ready} onChange={event => {
+                        const key = event.target.value
+                        void savePreferences(previous => ({...previous, playbackShortcuts: assignShortcut(previous.playbackShortcuts, id, key)}))
+                    }}>
+                        {shortcutKeys.map(key => <option key={key} value={key}>{key || 'Unassigned'}</option>)}
+                    </select>
+                </Row>)}
+                <p className="v3-muted px-4 pb-3 text-sm">Assigning a key moves it from its previous action. Press Escape to release mouse capture before using a shortcut.</p>
             </Section>
             <Section title="Controller tools">
                 <ControllerCalibration deadzone={profile.v3_deadzone} onApply={deadzone => update({deadzone})}/>

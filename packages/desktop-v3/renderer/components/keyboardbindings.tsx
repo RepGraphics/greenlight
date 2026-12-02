@@ -71,7 +71,7 @@ export default function KeyboardBindings({value,onChange}: {value: KeyboardContr
             </div>
             {listening&&<button ref={mouseArea} type="button" className="v3-button v3-button-secondary v3-mouse-capture" onMouseDown={event=>{event.preventDefault();assign('Mouse'+event.button)}}
                 onContextMenu={event=>event.preventDefault()}>Click or scroll here to bind the mouse</button>}
-            {listening?<p role="status">Press a key or use the mouse capture area. Escape cancels.</p>:message?<p role="status">{message}</p>:null}
+            {(listening||message)&&<p role="status">{message||'Press a key or use the mouse capture area. Escape cancels.'}</p>}
             <dl className="v3-keyboard-map">{keyboardActions.map(action=><div key={action}><dt>{keyboardActionLabel(action)}</dt><dd>{showBinding(value.bindings[action])}</dd></div>)}</dl>
         </div>
     </details>

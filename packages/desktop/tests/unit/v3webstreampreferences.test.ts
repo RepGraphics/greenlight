@@ -112,3 +112,14 @@ test('automatic Remote Play reconnect defaults off and preserves an explicit opt
     assert.equal(normalizeStreamPreferences(JSON.parse(JSON.stringify(enabled))).remoteAutoReconnect,true)
     assert.equal(portableStreamPreferences(enabled).remoteAutoReconnect,true)
 })
+
+test('V3 playback shortcuts validate function keys, conflicts and settings backups',()=>{
+    assert.deepEqual(defaultStreamPreferences.playbackShortcuts,{controls:'F8',mute:'',fullscreen:'',screenshot:''})
+    const preferences=normalizeStreamPreferences({playbackShortcuts:{
+        controls:'Escape',mute:'F8',fullscreen:'F9',screenshot:'F7',hud:'F7',
+    }})
+    assert.deepEqual(preferences.playbackShortcuts,{controls:'F8',mute:'',fullscreen:'F9',screenshot:'F7'})
+    const restored=normalizeStreamPreferences(JSON.parse(JSON.stringify(portableStreamPreferences(preferences))))
+    assert.deepEqual(restored.playbackShortcuts,preferences.playbackShortcuts)
+    assert.equal(normalizeStreamPreferences({playbackShortcuts:{controls:''}}).playbackShortcuts.controls,'')
+})

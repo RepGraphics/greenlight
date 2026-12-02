@@ -62,6 +62,8 @@ Save to library keeps a screenshot, clip, replay or trimmed copy on this device 
 
 Select **Take screenshot** on the playback bar to capture the current game frame and open the Captures controls for review and saving.
 
+By default, **F8** toggles stream controls. In **Settings → Controller → Playback shortcuts**, assign function keys to mute, fullscreen, and screenshots. Press Escape to release mouse capture before using them.
+
 During a connected stream, use Fullscreen to expand the playback surface. The stream controls and on-screen controller remain available. A disconnect releases owned fullscreen, including a request that completes after the disconnect. Use Exit fullscreen or the browser?s exit gesture to return to the window.
 
 Connection history and diagnostics shows elapsed time for stages such as Xbox authorization, network route exchange and the first decoded frame. It keeps up to five minutes of measurements for the current stream and up to three failed attempts from the same stream page. Export the JSON before leaving and reopen it from Activity to review each attempt. The report contains numeric measurements and known connection stages and states.

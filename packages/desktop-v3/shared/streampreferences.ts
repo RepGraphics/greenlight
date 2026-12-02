@@ -11,6 +11,7 @@ import {normalizeConsoleAppearances,normalizeConsoleReferences,normalizeProfileA
 import {normalizeVideoUpscale,type VideoUpscale} from './upscaling'
 import {normalizeKeyboardController,type KeyboardController} from '../../player/src/client/lib/input/keyboardcontroller'
 import {normalizeAppearance,type appearanceThemes,type appearanceAccents} from '../../desktop/renderer/lib/appearance'
+import {validateShortcuts,type shortcutDefaults} from '../../desktop/renderer/lib/streamshortcuts'
 
 export const preferencesKey = 'greenlight.v3.stream-preferences'
 export const streamLanguages = [
@@ -18,6 +19,16 @@ export const streamLanguages = [
     'fr-FR', 'he-IL', 'hu-HU', 'it-IT', 'ja-JP', 'ko-KR', 'nb-NO', 'nl-NL', 'pl-PL', 'pt-BR',
     'pt-PT', 'ru-RU', 'sk-SK', 'sv-SE', 'tr-TR', 'zh-CN', 'zh-TW',
 ] as const
+
+export type PlaybackShortcuts = Pick<typeof shortcutDefaults, 'controls' | 'mute' | 'fullscreen' | 'screenshot'>
+
+function normalizePlaybackShortcuts(input: unknown): PlaybackShortcuts {
+    const value = input && typeof input === 'object' ? input as Partial<PlaybackShortcuts> : {}
+    const {controls, mute, fullscreen, screenshot} = validateShortcuts({
+        controls: value.controls, mute: value.mute, fullscreen: value.fullscreen, screenshot: value.screenshot,
+    })
+    return {controls, mute, fullscreen, screenshot}
+}
 
 export interface StreamPreferences {
     resolution: 720 | 1080
@@ -28,6 +39,7 @@ export interface StreamPreferences {
     multipleControllers: boolean
     keyboard: boolean
     keyboardControls: KeyboardController
+    playbackShortcuts: PlaybackShortcuts
     theme: typeof appearanceThemes[number]
     accent: typeof appearanceAccents[number]
     vibration: boolean
@@ -63,6 +75,7 @@ export interface StreamPreferences {
 export const defaultStreamPreferences: StreamPreferences = {
     resolution: 1080, bitrate: 0, showStats: true, startPage: 'cloud', recordSessionHistory: false, multipleControllers: true,
     keyboard: false, keyboardControls: normalizeKeyboardController(null), ...normalizeAppearance(null,null), vibration: true, preset: 'standard', deadzone: null,
+    playbackShortcuts: normalizePlaybackShortcuts(null),
     remoteResolution: null, remoteBitrate: null, remoteAutoReconnect: false, gameLanguage: '',
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
@@ -84,6 +97,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         multipleControllers: typeof value.multipleControllers === 'boolean' ? value.multipleControllers : defaults.multipleControllers,
         keyboard: typeof value.keyboard === 'boolean' ? value.keyboard : defaults.keyboard,
         keyboardControls: normalizeKeyboardController(value.keyboardControls),
+        playbackShortcuts: normalizePlaybackShortcuts(value.playbackShortcuts),
         ...normalizeAppearance(value.theme,value.accent),
         vibration: typeof value.vibration === 'boolean' ? value.vibration : defaults.vibration,
         preset: value.preset && Object.prototype.hasOwnProperty.call(controllerPresets, value.preset) ? value.preset : defaults.preset,
