@@ -15,8 +15,9 @@ export function readDiagnosticRequest(input: unknown): DiagnosticRequest | undef
     if (trigger !== 'start' && trigger !== 'manual-reconnect' && trigger !== 'automatic-reconnect' && trigger !== 'quality-restart') return undefined
     return {resolution, bitrate, trigger}
 }
-export const startupFailureReasons = ['start-authorization','start-target','start-region','start-conflict','start-busy','start-unconfirmed'] as const
+export const startupFailureReasons = ['start-authorization','start-target','start-region','start-conflict','start-busy','start-unconfirmed','start-wake','start-wake-timeout'] as const
 export const streamFailureReasons = ['media','transport','stats','heartbeat','server','closed','keepalive',
+    'console-timeout','console-streaming-disabled','console-authorization','session-status',
     'sdp-offer','sdp-exchange','sdp-answer','ice-exchange','ice-connect',...startupFailureReasons] as readonly string[]
 export function sanitizeSample(metrics: StreamMetrics, elapsedSeconds: number): DiagnosticSample {
     const number = (value: number) => Number.isFinite(value) ? Math.max(0, Math.round(value * 100) / 100) : 0

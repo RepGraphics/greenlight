@@ -103,6 +103,7 @@ jobs:
             adb shell am instrument -w -r uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation > "$RUNNER_TEMP/android-instrumentation.txt"
             cat "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android WebView ICE and data channel passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Artwork cache and packaged content policy passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'File export through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Settings import through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"

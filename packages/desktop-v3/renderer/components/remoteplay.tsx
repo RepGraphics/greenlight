@@ -52,8 +52,12 @@ const connectionFailureMessage: Record<string,string> = {
     'stats': 'StreamCloud stopped receiving stream statistics.',
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
+    'console-timeout': 'The Xbox session didn’t become ready. Check console power and Remote Play before reconnecting.',
+    'console-streaming-disabled': 'Xbox reports that Remote Play is disabled on this console.',
+    'console-authorization': 'The Xbox session couldn’t finish authorization. Reopen your Xbox account if reconnecting fails.',
+    'session-status': 'StreamCloud couldn’t check the Xbox streaming session.',
 }
-type RemotePlayProps={target:WebStreamTarget;onExit:()=>void;onPlaybackReady?:()=>void;onCheckConsole?:()=>void;consoleCheck?:ReactNode}
+type RemotePlayProps={target:WebStreamTarget;onExit:()=>void;onPlaybackReady?:()=>void;onCheckConsole?:()=>void;consoleCheck?:ReactNode;prepareConsole?:(signal:AbortSignal,onWake:()=>void)=>Promise<void>}
 
 export default function RemotePlay(props:RemotePlayProps){
     const {ready}=useStreamPreferences()
@@ -61,7 +65,7 @@ export default function RemotePlay(props:RemotePlayProps){
     return <RemotePlaySession key={props.target.type+':'+props.target.id} {...props}/>
 }
 
-function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,consoleCheck}:RemotePlayProps){
+function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,consoleCheck,prepareConsole}:RemotePlayProps){
     const {getxHomeToken,getxCloudToken,getUserRefreshToken,authState,desktop,setupPresets,rememberSetup,forgetSetup}=useAuth()
     const {preferences,savePreferences,storageAvailable}=useStreamPreferences()
     const cloud=target.type==='cloud'
@@ -71,6 +75,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
     const mode=cloud?'Cloud Gaming':'Remote Play'
     const client=useTRPCClient()
     const lifecycle=useRef(new SessionLifecycle())
+    const preparation=useRef<AbortController|null>(null)
     const setupScope=useRef<HTMLElement>(null)
     const playerSurface=useRef<HTMLDivElement|null>(null)
     const mounted=useRef(false)
@@ -150,6 +155,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         addSession(makeSessionRecord(attempt.startedAt,attempt.connectedAt,attempt.stoppedAt??Date.now(),target.type,outcome,latestSamples.current))
     },[target.type])
     const failStart=(cause:unknown)=>{
+        preparation.current?.abort()
         const reason=startFailureReason(cause)
         markConnectionStage('failed')
         setStartupFailure(reason)
@@ -172,6 +178,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         document.addEventListener('visibilitychange',hide)
         return()=>{
             mounted.current=false
+            preparation.current?.abort()
             window.removeEventListener('beforeunload',warn)
             window.removeEventListener('pagehide',pageHide)
             document.removeEventListener('visibilitychange',hide)
@@ -215,8 +222,23 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
                 if(stage==='authorizing'||stage==='provisioning')setStatus('Provisioning')
             })
             transition('starting');setStatus('Provisioning')
+            const controller=new AbortController()
+            preparation.current=controller
             lifecycle.current.begin({
-                start:remote.start,
+                start:async()=>{
+                    try{
+                        await prepareConsole?.(controller.signal,()=>{
+                            setStatus('Waking Xbox')
+                            markConnectionStage('waking')
+                        })
+                        controller.signal.throwIfAborted()
+                        setStatus('Provisioning')
+                        markConnectionStage('provisioning')
+                        return await remote.start()
+                    }finally{
+                        if(preparation.current===controller)preparation.current=null
+                    }
+                },
                 stop:remote.stop,
                 onSession:path=>{
                     if(!mounted.current||phaseRef.current!=='starting')return
@@ -242,6 +264,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
     const end=async(action:EndAction={destination:'browse'})=>{
         if(phaseRef.current==='stopping')return
         if(phaseRef.current==='idle'){leaveSetup();return}
+        preparation.current?.abort()
         setEndAction(action.destination==='browse'&&captureSession.hasUnsavedCapture()?{destination:'setup'}:action)
         if(historyAttempt.current)historyAttempt.current.stoppedAt??=Date.now()
         captureSession.suspendLiveCapture()
@@ -532,7 +555,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         </div>}
         {phase==='starting'&&<section className="v3-panel v3-stream-progress">
             <LoaderCircle size={24} aria-hidden="true"/>
-            <div><h2 role="status">Starting Xbox session…</h2>{cloud&&<p>Cloud Gaming may queue your session. Starting again after cancelling may rejoin the queue.</p>}</div>
+            <div><h2 role="status">{status==='Waking Xbox'?'Waking Xbox…':'Starting Xbox session…'}</h2>{cloud&&<p>Cloud Gaming may queue your session. Starting again after cancelling may rejoin the queue.</p>}</div>
         </section>}
         {phase==='playing'&&status==='Error'&&<section className="v3-panel v3-start-failure">
             <div role="alert"><h2>Connection failed</h2><p>{connectionFailureMessage[failureReason]??'The stream disconnected.'}</p></div>
@@ -574,7 +597,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         </section>}
         {phase!=='idle'&&<div className="v3-retained-captures" ref={setCaptureHost}/>}
         {(phase!=='idle'||completedAttempt)&&<StreamDiagnostics {...diagnostics}/>}
-        {phase==='starting'&&<div className="v3-actions"><button type="button" className={button} onClick={()=>void end()}>Cancel and end session</button></div>}
+        {phase==='starting'&&<div className="v3-actions"><button type="button" className={button} onClick={()=>void end()}>{status==='Waking Xbox'?'Cancel Remote Play':'Cancel and end session'}</button></div>}
         {consoleCheck}
     </main></>
 }

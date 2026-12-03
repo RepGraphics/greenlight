@@ -22,6 +22,11 @@ public final class XboxRequestPolicyTest {
         check(XboxRequestPolicy.allows(titleArt, "GET"));
         check(!XboxRequestPolicy.allows(titleArt, "POST"));
         check(!XboxRequestPolicy.allows(titleArt + "?unknown=1", "GET"));
+        check(XboxRequestPolicy.allows("https://xccs.xboxlive.com/commands", "POST"));
+        check(!XboxRequestPolicy.allows("https://xccs.xboxlive.com/commands", "GET"));
+        check(!XboxRequestPolicy.allows("https://xccs.xboxlive.com/commands?mode=all", "POST"));
+        check(!XboxRequestPolicy.allows("https://xccs.xboxlive.com:/commands", "POST"));
+        check(!XboxRequestPolicy.allows("https://xccs.xboxlive.com/commands/power", "POST"));
         check(!XboxRequestPolicy.allows("https://xsts.auth.xboxlive.com.evil.test/xsts/authorize", "POST"));
         check(!XboxRequestPolicy.allows("https://user@xsts.auth.xboxlive.com/xsts/authorize", "POST"));
         check(!XboxRequestPolicy.allows("https://xsts.auth.xboxlive.com:444/xsts/authorize", "POST"));

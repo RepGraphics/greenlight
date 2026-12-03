@@ -41,6 +41,20 @@ describe('On-device Xbox RPC', () => {
                 case 'xccs.xboxlive.com/lists/devices':
                     assert.equal(auth, 'XBL3.0 x=42;http://xboxlive.com')
                     return Response.json({result: [{id: 'console'}]})
+                case 'login.live.com/oauth20_token.srf': {
+                    const form = new URLSearchParams(await request.text())
+                    assert.equal(form.get('refresh_token'), user.refresh_token)
+                    assert.equal(form.get('scope'), 'service::http://Passport.NET/purpose::PURPOSE_XBOX_CLOUD_CONSOLE_TRANSFER_TOKEN')
+                    return Response.json({access_token: 'fixture-transfer'})
+                }
+                case 'uks.core.gssv-play-prod.xboxlive.com/v5/sessions/home/fixture-session/state':
+                    assert.equal(request.method, 'GET')
+                    return Response.json({state: 'ReadyToConnect'})
+                case 'uks.core.gssv-play-prod.xboxlive.com/v5/sessions/home/fixture-session/connect':
+                    assert.equal(request.method, 'POST')
+                    assert.equal(auth, 'Bearer fixture-stream')
+                    assert.deepEqual(await request.json(), {userToken: 'fixture-transfer'})
+                    return new Response(null, {status: 204})
                 case 'weu.core.gssv-play-prod.xboxlive.com/v2/titles':
                     assert.equal(auth, 'Bearer fixture-stream')
                     return Response.json({results: [{titleId: 'game'}]})
@@ -82,8 +96,45 @@ describe('On-device Xbox RPC', () => {
             const xCloudStreamConfig = {id: type === 'home' ? 'console' : 'game', type, host: region, resolution: 720 as const, language: 'en-gb'}
             const provisioned = await caller.streaming_start_stream({token, xCloudStreamConfig})
             assert.ok('sessionPath' in provisioned)
-            assert.deepEqual(await caller.streaming_stop_stream({token, xCloudStreamConfig, sessionPath: provisioned.sessionPath}), {status: 204})
+            const session = {token, xCloudStreamConfig, sessionPath: provisioned.sessionPath}
+            if (type === 'home') {
+                assert.deepEqual(await caller.streaming_get_status(session), {state: 'ReadyToConnect'})
+                assert.deepEqual(await caller.streaming_send_msal_token({...session, refreshToken: user.refresh_token}), {status: 204})
+            }
+            assert.deepEqual(await caller.streaming_stop_stream(session), {status: 204})
         }
+    })
+
+    it('wakes only a discovered Xbox with remote management enabled and skips an already-on Xbox', async () => {
+        let commands = 0
+        const caller = createOnDeviceRouter(async (input, init) => {
+            const request = new Request(input, init)
+            assert.equal(request.headers.get('authorization'), 'XBL3.0 x=42;fixture-token')
+            assert.equal(request.headers.get('skillplatform'), 'RemoteManagement')
+            if (request.url.startsWith('https://xccs.xboxlive.com/lists/devices?')) {
+                return Response.json({result: [
+                    {id: 'standby', remoteManagementEnabled: true, powerState: 'ConnectedStandby'},
+                    {id: 'on', remoteManagementEnabled: true, powerState: 'On'},
+                    {id: 'disabled', remoteManagementEnabled: false},
+                ]})
+            }
+            assert.equal(request.url, 'https://xccs.xboxlive.com/commands')
+            assert.equal(request.method, 'POST')
+            const {sessionId, ...command} = await request.json()
+            assert.match(sessionId, /^[0-9a-f-]{36}$/)
+            assert.deepEqual(command, {
+                destination: 'Xbox', type: 'Power', command: 'WakeUp', sourceId: 'com.microsoft.smartglass',
+                parameters: [], linkedXboxId: 'standby',
+            })
+            commands++
+            return new Response(null, {status: 202})
+        }).createCaller({})
+        const token = {uhs: '42', token: 'fixture-token'}
+        assert.equal(await caller.smartglass_wake_console({token, id: 'standby'}), 'sent')
+        assert.equal(await caller.smartglass_wake_console({token, id: 'on'}), 'already-on')
+        assert.equal(await caller.smartglass_wake_console({token, id: 'disabled'}), 'unavailable')
+        assert.equal(await caller.smartglass_wake_console({token, id: 'missing'}), 'unavailable')
+        assert.equal(commands, 1)
     })
 
     it('cancels local device-code polling when the renderer aborts the RPC', async () => {

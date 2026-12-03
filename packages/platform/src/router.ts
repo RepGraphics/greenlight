@@ -27,7 +27,10 @@ interface PlatformServices<DeviceCode, UserToken, RefreshedToken, StreamingToken
         getCurrentProfile(token: WebToken): Promise<Profile>;
         getFriendsList(token: WebToken): Promise<Friends>;
     };
-    smartglass: { getConsolesList(token: WebToken): Promise<Consoles> };
+    smartglass: {
+        getConsolesList(token: WebToken, signal?: AbortSignal): Promise<Consoles>;
+        wakeConsole?(token: WebToken, id: string, signal?: AbortSignal): Promise<'sent' | 'already-on' | 'unavailable'>;
+    };
     request?: typeof fetch;
 }
 
@@ -107,7 +110,14 @@ export function createPlatformRouter<DeviceCode, UserToken, RefreshedToken, Stre
         achievements_get_title: publicProcedure.input(achievementAccount.extend({titleId: z.string().regex(/^\d{1,10}$/)}))
             .query(({input, signal}) => achievements.details(input, signal)),
 
-        smartglass_consoles_list: publicProcedure.input(zodWebToken).query(async ({ input }) => await smartglass.getConsolesList(input)),
+        smartglass_consoles_list: publicProcedure.input(zodWebToken).query(({input, signal}) => smartglass.getConsolesList(input, signal)),
+        smartglass_wake_console: publicProcedure.input(z.object({
+            token: achievementAccount.shape.token,
+            id: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
+        })).mutation(({input, signal}) => {
+            if (!smartglass.wakeConsole) throw new TRPCError({code:'METHOD_NOT_SUPPORTED',message:'Xbox wake is unavailable here.'})
+            return smartglass.wakeConsole(input.token,input.id,signal)
+        }),
 
         gamepass_get_titles: publicProcedure.input(zodXhomeToken).query(async ({ input }) => await gamepass.getTitles(input)),
         gamepass_get_recent_titles: publicProcedure.input(zodXhomeToken).query(async ({ input }) => await gamepass.getRecentTitles(input)),

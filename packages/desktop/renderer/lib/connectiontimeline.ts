@@ -1,5 +1,6 @@
 export const connectionStageLabels = {
     starting: 'Starting Xbox session',
+    waking: 'Waking Xbox',
     assigned: 'Xbox assigned a session',
     provisioning: 'Provisioning Xbox session',
     queued: 'Waiting in the Xbox Cloud Gaming queue',

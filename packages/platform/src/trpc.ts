@@ -6,6 +6,7 @@ import { createPlatformRouter } from './router.js';
 export { router, publicProcedure, createCallerFactory } from './router.js';
 
 const auth = new AuthController();
+const smartglass = new SmartglassController();
 export const appRouter = createPlatformRouter({
     auth: {
         startMsalAuth: () => auth.startMsalAuth(),
@@ -15,7 +16,9 @@ export const appRouter = createPlatformRouter({
         getWebToken: token => auth.getWebToken(token),
     },
     profile: new ProfileController(),
-    smartglass: new SmartglassController(),
+    smartglass: {
+        getConsolesList: token => smartglass.getConsolesList(token),
+    },
 });
 
 export default appRouter;

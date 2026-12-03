@@ -11,6 +11,8 @@ Install the **greenlight-android-standalone-debug** APK from a successful [Andro
 3. Choose a game under **Cloud Gaming** or a console under **My Consoles**. Choose your input and quality settings and start the stream.
 4. Use the player’s End stream action before exiting. This lets the Xbox service acknowledge termination.
 
+For Remote Play from standby, enable remote features and set the console to Sleep during its active hours. Starting Remote Play sends a wake request when Xbox reports the console is asleep and remote management is available. **Check Remote Play** also offers a manual **Wake Xbox** action. If a connection fails, use **Connection history and diagnostics** to export the attempt. [Xbox power options and Remote Play](https://news.xbox.com/en-us/2023/04/12/xbox-april-2023-update-available-today/)
+
 Use **Profile** to see your Gamertag and Gamerscore, open Xbox Achievements or sign out. The **App options** menu contains diagnostics and exit.
 
 In a connected stream, tap **Fullscreen** in the playback bar to hide the Android system bars and enlarge the player and its touch controls. Use Android **Back** or **Exit fullscreen** to return to the normal player layout. Volume, touch input, and other playback settings are under **Stream settings**.

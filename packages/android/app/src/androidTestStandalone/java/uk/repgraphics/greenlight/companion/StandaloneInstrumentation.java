@@ -1,9 +1,11 @@
 package uk.repgraphics.greenlight.companion;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
@@ -43,6 +45,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
         try {
             Activity activity = openStandalone();
             WebView web = loadedWebView(activity);
+            verifyWebRtc(web);
+            output.putString("webrtc", "Android WebView ICE and data channel passed");
             verifyFullscreen(activity, web);
             output.putString("stream", "Fullscreen playback surface passed");
             verifyArtworkPolicy(web);
@@ -60,6 +64,55 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("failure", error.getMessage());
             finish(Activity.RESULT_CANCELED, output);
         }
+    }
+
+    private void verifyWebRtc(WebView web) {
+        require(getTargetContext().checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE)
+            == PackageManager.PERMISSION_GRANTED, "Android WebView could not read network state");
+        evaluate(web, """
+            (() => {
+                window.peerProbe = 'pending'
+                const sender = new RTCPeerConnection()
+                const receiver = new RTCPeerConnection()
+                const outgoing = sender.createDataChannel('remote-play-probe')
+                receiver.ondatachannel = ({channel}) => {
+                    channel.onmessage = ({data}) => channel.send(data)
+                }
+                const gather = async (peer) => {
+                    await peer.setLocalDescription()
+                    if (peer.iceGatheringState === 'complete') return
+                    await new Promise(resolve => {
+                        peer.onicegatheringstatechange = () => {
+                            if (peer.iceGatheringState === 'complete') resolve()
+                        }
+                    })
+                }
+                const echo = new Promise(resolve => {
+                    outgoing.onopen = () => outgoing.send('connected')
+                    outgoing.onmessage = ({data}) => resolve(data)
+                })
+                const negotiate = async () => {
+                    await gather(sender)
+                    await receiver.setRemoteDescription(sender.localDescription)
+                    await gather(receiver)
+                    await sender.setRemoteDescription(receiver.localDescription)
+                    return echo
+                }
+                let deadline
+                const timeout = new Promise(resolve => { deadline = setTimeout(() => resolve('timed out'), 8000) })
+                Promise.race([negotiate(), timeout]).then(
+                    result => { window.peerProbe = result },
+                    error => { window.peerProbe = error.name }
+                ).finally(() => {
+                    clearTimeout(deadline)
+                    sender.close()
+                    receiver.close()
+                })
+            })()
+            """);
+        await(() -> !"\"pending\"".equals(evaluate(web, "window.peerProbe")), "the WebView ICE check timed out");
+        String result = evaluate(web, "window.peerProbe");
+        require("\"connected\"".equals(result), "the WebView ICE check failed: " + result);
     }
 
     private Activity openStandalone() {

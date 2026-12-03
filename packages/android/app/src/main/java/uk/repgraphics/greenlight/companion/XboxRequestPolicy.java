@@ -83,7 +83,7 @@ final class XboxRequestPolicy {
             case "peoplehub.xboxlive.com":
                 return get && query == null && path.equals("/users/me/people/social/decoration/preferredcolor,detail,multiplayersummary,presencedetail");
             case "xccs.xboxlive.com":
-                return get && path.equals("/lists/devices");
+                return get && path.equals("/lists/devices") || post && "https://xccs.xboxlive.com/commands".equals(url);
             case "achievements.xboxlive.com":
                 return get && ACHIEVEMENTS.matcher(path).matches();
             case "titlehub.xboxlive.com":

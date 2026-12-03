@@ -24,7 +24,7 @@ export function normalizeConsoles(response:unknown):ConsoleSummary[]{
     return consoles
 }
 export function consoleReady(item:ConsoleSummary){
-    return item.remoteManagementEnabled===true&&item.consoleStreamingEnabled===true
+    return item.consoleStreamingEnabled===true
 }
 export function searchConsoles<T extends ConsoleSummary & {originalName?: string}>(items:T[],query:string,pinned?:ReadonlySet<string>){
     const search=query.trim().toLowerCase()

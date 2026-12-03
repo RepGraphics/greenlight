@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {StreamConnectionWatchdog,v3ProvisioningDeadlineMs,v3HandshakeDeadlineMs,v3DisconnectGraceMs} from '../../../player/src/client/lib/connectionwatchdog'
+import {StreamConnectionWatchdog,v3ProvisioningDeadlineMs,v3HomeProvisioningDeadlineMs,v3HandshakeDeadlineMs,v3DisconnectGraceMs} from '../../../player/src/client/lib/connectionwatchdog'
 function fixture(){
     const callbacks=new Map<number,{fn:()=>void;delay:number}>(),failures:string[]=[]
     let id=0
@@ -12,6 +12,11 @@ test('V3 provisioning deadline expires even without a response',()=>{
     const f=fixture();f.watchdog.beginProvisioning();assert.equal(f.current().delay,v3ProvisioningDeadlineMs)
     f.expire();assert.deepEqual(f.failures,['server']);assert.equal(f.callbacks.size,0)
     f.watchdog.beginHandshake();assert.equal(f.callbacks.size,0)
+})
+test('Remote Play reports a console timeout without waiting for a cloud queue deadline',()=>{
+    const f=fixture();f.watchdog.beginProvisioning('home')
+    assert.equal(f.current().delay,v3HomeProvisioningDeadlineMs)
+    f.expire();assert.deepEqual(f.failures,['console-timeout'])
 })
 test('V3 negotiation deadline covers the entire handshake and ignores old provisioning callbacks',()=>{
     const f=fixture();f.watchdog.beginProvisioning();const stale=f.current().fn

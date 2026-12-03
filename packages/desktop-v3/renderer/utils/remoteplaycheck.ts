@@ -1,6 +1,8 @@
 import type {ConsoleSummary} from './consoles'
 import type {CapabilityState} from './devicecapabilities'
 import {defaultStreamOrigin} from './remotesession'
+import {StreamStartFailure} from './startfailure'
+import type {ConsoleWakeResult} from '../../shared/desktopcontracts'
 
 export type ConsoleLookup = {state: 'found'; console: ConsoleSummary} | {state: 'missing' | 'unavailable'}
 type CheckStatus = 'available' | 'attention' | 'unknown'
@@ -26,6 +28,53 @@ export function consolePowerCheck(state: string | undefined): RemotePlayCheckRow
         case 'connectedstandby': return {label: 'Console power', value: 'Standby', status: 'available'}
         case 'off': return {label: 'Console power', value: 'Off', status: 'attention', detail: 'Turn on the Xbox before trying Remote Play.'}
         default: return {label: 'Console power', value: 'Unknown', status: 'unknown'}
+    }
+}
+
+export async function waitForConsoleWake(
+    console: ConsoleSummary,
+    wake: (signal: AbortSignal) => Promise<ConsoleWakeResult>,
+    lookup: (signal: AbortSignal) => Promise<ConsoleSummary | undefined>,
+    signal: AbortSignal,
+    onWake: () => void,
+    timing = {pollMs: 2000, timeoutMs: 35_000},
+) {
+    signal.throwIfAborted()
+    const power = consolePowerCheck(console.powerState).value
+    if (console.remoteManagementEnabled !== true || (power !== 'Standby' && power !== 'Off')) return
+    onWake()
+    const timeout = AbortSignal.timeout(timing.timeoutMs)
+    const waiting = AbortSignal.any([signal, timeout])
+    let accepted = false
+    try {
+        const result = await wake(waiting)
+        waiting.throwIfAborted()
+        if (result === 'unavailable') throw new StreamStartFailure('start-wake')
+        if (result === 'already-on') return
+        accepted = true
+        while (!waiting.aborted) {
+            const state = await lookup(waiting).catch(() => {
+                waiting.throwIfAborted()
+                return undefined
+            })
+            waiting.throwIfAborted()
+            if (consolePowerCheck(state?.powerState).value === 'On') return
+            await new Promise<void>(resolve => {
+                const finish = () => {
+                    clearTimeout(timer)
+                    waiting.removeEventListener('abort', finish)
+                    resolve()
+                }
+                const timer = setTimeout(finish, timing.pollMs)
+                waiting.addEventListener('abort', finish, {once: true})
+            })
+        }
+        waiting.throwIfAborted()
+    } catch {
+        signal.throwIfAborted()
+        // Xbox can take longer to refresh the device list than to accept Remote Play.
+        if (accepted && timeout.aborted) return
+        throw new StreamStartFailure(timeout.aborted ? 'start-wake-timeout' : 'start-wake')
     }
 }
 

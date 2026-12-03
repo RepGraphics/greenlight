@@ -286,6 +286,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             let mediaWatchdog:ReturnType<typeof setInterval>;
             let terminal=false;
             let failures = 0;
+            let checkingAuthorization = false;
             let handshake: 'sdp-offer' | 'sdp-exchange' | 'sdp-answer' | 'ice-exchange' | 'ice-connect' | undefined;
             const current = handler.current;
             const active=()=>!disposed&&!terminal;
@@ -303,7 +304,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 failureCallback.current?.(reason==='transport'&&handshake?handshake:reason);setPlayerState('Error');
             };
             const watchdog=new StreamConnectionWatchdog(fail);
-            watchdog.beginProvisioning();
+            watchdog.beginProvisioning(current.getStreamConfig().type);
             const heartbeat = new StreamHeartbeat(()=>current.sendKeepalive(),()=>fail('heartbeat'));
             const connect = async () => {
                 if(!active())return;
@@ -370,14 +371,27 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 try {
                     const state = await current.getStreamStatus();
                     if (!active()) return;
-                    if (!state || state.error || state.state === 'Failed') { fail('server'); return }
+                    if (!state || state.error || state.state === 'Failed') {
+                        fail(state?.errorDetails?.code === 'ConsoleStreamingDisabled' ? 'console-streaming-disabled' : 'server');
+                        return;
+                    }
                     if (state.state === 'Provisioned') { await connect(); return }
-                    if (state.state === 'ReadyToConnect' && !authSent) { await current.sendMSALToken(); if(!active())return; authSent = true }
+                    if (state.state === 'ReadyToConnect' && !authSent) {
+                        checkingAuthorization = true;
+                        await current.sendMSALToken();
+                        if(!active())return;
+                        authSent = true;
+                    }
+                    checkingAuthorization = false;
                     failures = 0;
                     if (active()) timer = setTimeout(poll, 1000);
                 } catch {
                     if (!active()) return;
-                    if (handshake || ++failures >= 5) { fail(handshake?'transport':'server'); return }
+                    if (handshake || ++failures >= 5) {
+                        fail(handshake ? 'transport' : checkingAuthorization ? 'console-authorization' : 'session-status');
+                        return;
+                    }
+                    checkingAuthorization = false;
                     timer = setTimeout(poll, 1500);
                 }
             };

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {hasRemotePlayRegion, remotePlayChecks, remotePlayCheckReport} from '../../../desktop-v3/renderer/utils/remoteplaycheck'
+import {hasRemotePlayRegion, remotePlayChecks, remotePlayCheckReport, waitForConsoleWake} from '../../../desktop-v3/renderer/utils/remoteplaycheck'
 
 const account = {authorized: true, region: true}
 const device = {webrtc: true, h264: 'available'} as const
@@ -43,4 +43,35 @@ test('Remote Play check exports fixed labels and omits console identifiers and r
     assert.equal(report.includes('private-'), false)
     assert.match(report, /Xbox console lookup\s+Found/)
     assert.match(report, /Console power\s+Unknown/)
+})
+
+test('Remote Play wakes a standby console once and waits until Xbox reports it on', async () => {
+    const actions: string[] = []
+    const states = ['ConnectedStandby', 'On']
+    await waitForConsoleWake(xbox, async () => {
+        actions.push('wake')
+        return 'sent'
+    }, async () => {
+        const powerState = states.shift()!
+        actions.push(powerState)
+        return {...xbox, powerState}
+    }, new AbortController().signal, () => actions.push('waking'), {pollMs: 0, timeoutMs: 1000})
+    assert.deepEqual(actions, ['waking', 'wake', 'ConnectedStandby', 'On'])
+})
+
+test('Remote Play skips waking a powered-on console and cancels before waiting if the user exits', async () => {
+    const uncalled = () => assert.fail('Unexpected wake or power request')
+    await waitForConsoleWake({...xbox, powerState: 'On'}, uncalled, uncalled, new AbortController().signal, uncalled)
+
+    const controller = new AbortController()
+    const reason = new Error('left Remote Play')
+    await assert.rejects(waitForConsoleWake(xbox, async () => {
+        controller.abort(reason)
+        return 'sent'
+    }, uncalled, controller.signal, () => {}), error => error === reason)
+})
+
+test('a successful wake can proceed when the console list remains stale', async () => {
+    await waitForConsoleWake(xbox, async () => 'sent', async () => xbox,
+        new AbortController().signal, () => {}, {pollMs: 1, timeoutMs: 10})
 })

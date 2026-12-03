@@ -29,4 +29,6 @@ export const startFailureDetails: Record<StartFailureReason, {message: string; c
     'start-conflict': {message: 'Xbox reported a session conflict. End the existing stream before starting another.', canReturnToSetup: false},
     'start-busy': {message: 'Xbox is limiting new requests. Wait a moment, then try again from stream setup.', canReturnToSetup: true},
     'start-unconfirmed': {message: 'StreamCloud couldn’t confirm whether Xbox started a session. Check for an active stream before trying again.', canReturnToSetup: false},
+    'start-wake': {message: 'StreamCloud couldn’t wake the Xbox. Check its remote features and power settings, or turn it on and try again.', canReturnToSetup: true},
+    'start-wake-timeout': {message: 'Xbox hasn’t reported that the console is on yet. Check its power status before retrying.', canReturnToSetup: true},
 }
