@@ -40,7 +40,7 @@ The V2 installer and ZIP are in packages/desktop/dist. Classic and the experimen
 
 ```powershell
 yarn build:depsv3
-yarn desktopv3 build --no-pack
+yarn desktopv3 test:smoke
 yarn desktopv3 package:local --win zip --x64
 ```
 

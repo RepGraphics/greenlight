@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "nextron",
     "dev:web": "cd renderer && BUILD_TARGET=web next build && cd ../ && npx wrangler pages dev",
-    "build": "nextron build",
+    "build": "node scripts/build-desktop.cjs",
     "build:web": "node scripts/build-web.cjs",
     "build:android": "node scripts/build-web.cjs android",
     "postinstall": "electron-builder install-app-deps",
