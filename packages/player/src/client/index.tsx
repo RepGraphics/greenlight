@@ -325,6 +325,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 await instance.setRemoteSDP(remote.sdp);
                 if(!active())return;
                 handshake='ice-exchange';
+                watchdog.beginIceExchange();
                 const localIce = await instance.getICECandidates();
                 if (!active()) return;
                 const candidates = localIce.map(candidate => JSON.stringify({ candidate: candidate.candidate, sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex, usernameFragment: candidate.usernameFragment }));
@@ -335,6 +336,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 await instance.setRemoteIceCandidates(ice);
                 if (!active()) return;
                 handshake='ice-connect';
+                watchdog.beginPeerConnection();
                 const peer = instance._peerConnection;
                 const videoWatchdog=new VisibleVideoWatchdog();
                 const resetVideoGrace=()=>{videoWatchdog.reset();instance?.getStats().resetVideoProgress()};

@@ -62,7 +62,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             verifyExport(web, "greenlight-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
             output.putString("history", "Session history CSV export passed");
             verifyRemotePlay(activity, web);
-            output.putString("remotePlay", "Remote Play wake, failure diagnostics, local video and cleanup passed");
+            output.putString("remotePlay", "Remote Play wake, slow signaling, local video and cleanup passed");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             output.putString("touchController", "Android touch controller layout and input passed");
             verifyAndroidNavigation(activity, web);
@@ -127,6 +127,11 @@ public final class StandaloneInstrumentation extends Instrumentation {
                         && video.videoHeight === 180 && video.currentTime > 0
                 })()
                 """)), "the powered-on Remote Play session did not render the fixture video");
+            await(() -> "true".equals(evaluate(web, """
+                JSON.stringify(window.remotePlayFixture.handshakeDeadlines) ===
+                    '["provisioned:90000","answer:90000","ice-answer:45000"]'
+                    && document.querySelector('.v3-playback-state')?.dataset.connected === 'true'
+                """)), "Remote Play did not use separate SDP, ICE and peer connection deadlines");
             clickControl(web, "button[aria-label=\"Stream controls\"]", "Controls");
             await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-playback-tools:not([hidden])'))")),
                 "stream controls did not open");

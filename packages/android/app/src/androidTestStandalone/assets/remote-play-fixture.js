@@ -1,5 +1,5 @@
 (() => {
-    const region = 'https://uks.core.gssv-play-prod.xboxlive.com'
+    const region = 'https://uks.core.gssv-play-prodxhome.xboxlive.com'
     const session = '/v5/sessions/home/fixture-session'
     const attempts = []
     let awake = false
@@ -11,6 +11,19 @@
     let buttonReleased = false
     let stickMoved = false
     let stickReleased = false
+    const handshakeDeadlines = new Set()
+    const schedule = window.setTimeout.bind(window)
+    // Compress the old combined watchdog before ICE finishes. The peer
+    // connection and keepalive timers have their normal deadlines.
+    window.setTimeout = (callback, delay, ...args) => {
+        if (attempts.length === 2 && active && (delay === 45000 || delay === 90000)) {
+            const step = active.at(-1)
+            handshakeDeadlines.add(step + ':' + delay)
+            if (step !== 'ice-answer' && delay === 45000) return schedule(callback, 2400, ...args)
+        }
+        return schedule(callback, delay, ...args)
+    }
+    const delayAnswer = () => new Promise(resolve => schedule(resolve, 1500))
     const NativePeer = window.RTCPeerConnection
     // Keep the actual WebView peer and codecs but avoid public STUN in the emulator.
     window.RTCPeerConnection = class extends NativePeer {
@@ -162,6 +175,7 @@
             }
             case 'GET ' + session + '/sdp':
                 check(remote && active?.at(-1) === 'sdp', 'SDP answer requires an offer')
+                await delayAnswer()
                 active.push('answer')
                 return reply(200, {exchangeResponse: JSON.stringify({
                     type: 'answer',
@@ -177,6 +191,7 @@
             case 'GET ' + session + '/ice':
                 check(remote && active?.at(-1) === 'ice', 'remote ICE candidates')
                 if (remote.peer.iceGatheringState !== 'complete') return reply(202)
+                await delayAnswer()
                 active.push('ice-answer')
                 return reply(200, {exchangeResponse: JSON.stringify(remote.candidates)})
             case 'POST ' + session + '/keepalive':
@@ -211,6 +226,7 @@
     Object.defineProperty(window, 'greenlightXbox', {value: bridge, configurable: true})
     window.remotePlayFixture = {
         attempts,
+        get handshakeDeadlines() { return [...handshakeDeadlines] },
         get failure() { return failure },
         get handshake() { return handshake },
         get touchInputPassed() { return buttonPressed && buttonReleased && stickMoved && stickReleased },
