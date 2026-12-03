@@ -64,6 +64,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, failure diagnostics, local video and cleanup passed");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
+            output.putString("touchController", "Android touch controller layout and input passed");
             verifyAndroidNavigation(activity, web);
             output.putString("navigation", "Android portrait and landscape navigation passed");
             verifyNativeDiagnostics(web);
@@ -108,6 +109,16 @@ public final class StandaloneInstrumentation extends Instrumentation {
             await(() -> "true".equals(evaluate(web, "document.querySelector('h1')?.textContent === 'My Consoles'")),
                 "Android Back did not exit stream setup");
             clickControl(web, "article button", "Remote Play", "Fixture Awake Xbox");
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
+                    const input = [...document.querySelectorAll('select')].find(element =>
+                        [...element.options].some(option => option.textContent === 'On-screen controller'))
+                    if (!input) return false
+                    input.value = 'controller'
+                    input.dispatchEvent(new Event('change', {bubbles:true}))
+                    return true
+                })()
+                """)), "the Android stream setup was missing the on-screen controller");
             clickControl(web, "button", "Start Remote Play");
             await(() -> "true".equals(evaluate(web, """
                 (() => {
@@ -124,6 +135,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 Boolean(document.querySelector('.v3-playback-tools[hidden]'))
                     && Boolean(document.querySelector('#playerContainer video')?.videoWidth)
                 """)) && windowFocused(web), "Android Back did not close the tools while keeping the stream active");
+            verifyTouchController(activity, web);
             verifyPlaybackToolbar(activity, web);
             clickControl(web, "button", "End session");
             await(() -> "true".equals(evaluate(web, """
@@ -141,12 +153,53 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
+    private void verifyTouchController(Activity activity, WebView web) {
+        int orientation = activity.getRequestedOrientation();
+        try {
+            runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
+                    const player = document.querySelector('#playerContainer')?.getBoundingClientRect()
+                    const shoulders = document.querySelector('.gl-touch-shoulders')?.getBoundingClientRect()
+                    const dpad = document.querySelector('.gl-touch-dpad')?.getBoundingClientRect()
+                    const stick = document.querySelector('.gl-stick-left')?.getBoundingClientRect()
+                    const actionButtons = document.querySelector('.gl-touch-abxy')?.getBoundingClientRect()
+                    const stage = document.querySelector('.v3-playback-viewport')?.getBoundingClientRect()
+                    const roomy = stage?.height >= 500 && stage.width <= stage.height * 0.9
+                    return innerHeight > innerWidth && dpad?.right < stick?.left
+                        && (roomy ? shoulders?.bottom <= player?.top && dpad?.top >= player?.bottom
+                            && actionButtons?.top >= player?.bottom : dpad?.bottom <= player?.bottom)
+                })()
+                """)), "portrait touch controls overlapped the video or the left stick");
+            tapWebControl(web, ".gl-touch-abxy button[aria-label=\"A\"]");
+            int[] stick = webControlPoint(web, ".gl-stick-left");
+            long now = SystemClock.uptimeMillis();
+            int drag = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+            sendTouch(now, MotionEvent.ACTION_DOWN, stick[0], stick[1]);
+            sendTouch(now, MotionEvent.ACTION_MOVE, stick[0] + drag, stick[1]);
+            SystemClock.sleep(100);
+            sendTouch(now, MotionEvent.ACTION_UP, stick[0] + drag, stick[1]);
+            await(() -> "true".equals(evaluate(web, "window.remotePlayFixture.touchInputPassed")),
+                "touch did not send A and stick motion followed by release frames");
+        } finally {
+            runOnMainSync(() -> activity.setRequestedOrientation(orientation));
+        }
+    }
+
     private void verifyPlaybackToolbar(Activity activity, WebView web) {
         int initialOrientation = activity.getRequestedOrientation();
+        String wasLandscape = evaluate(web, "innerWidth > innerHeight");
         try {
             runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
             await(() -> "true".equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
                 "the player did not rotate to landscape");
+            require("true".equals(evaluate(web, """
+                (() => {
+                    const rect = selector => document.querySelector(selector)?.getBoundingClientRect()
+                    return rect('.gl-touch-dpad')?.right < rect('.gl-stick-left')?.left
+                        && rect('.gl-stick-right')?.right < rect('.gl-touch-abxy')?.left
+                })()
+                """)), "landscape touch buttons overlapped the sticks");
             evaluate(web, """
                 window.playbackProbe = {
                     video: document.querySelector('#playerContainer video'),
@@ -182,9 +235,16 @@ public final class StandaloneInstrumentation extends Instrumentation {
         } finally {
             runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
         }
+        await(() -> wasLandscape.equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
+            "the player did not settle after restoring rotation");
     }
 
     private void tapWebControl(WebView web, String selector) {
+        int[] point = webControlPoint(web, selector);
+        tap(point[0], point[1]);
+    }
+
+    private int[] webControlPoint(WebView web, String selector) {
         String point = evaluate(web, """
             (() => {
                 const control = document.querySelector('%s')
@@ -203,7 +263,9 @@ public final class StandaloneInstrumentation extends Instrumentation {
             View surface = window.getChildCount() == 2 ? window.getChildAt(1) : web;
             surface.getLocationOnScreen(location);
         });
-        tap(location[0] + Integer.parseInt(offset[0]), location[1] + Integer.parseInt(offset[1]));
+        location[0] += Integer.parseInt(offset[0]);
+        location[1] += Integer.parseInt(offset[1]);
+        return location;
     }
 
     @android.annotation.TargetApi(30)
@@ -222,6 +284,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
 
     private void verifyAndroidNavigation(Activity activity, WebView web) {
         int initialOrientation = activity.getRequestedOrientation();
+        String wasLandscape = evaluate(web, "innerWidth > innerHeight");
         try {
             runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
             await(() -> fillsSafeArea(web) && "true".equals(evaluate(web, """
@@ -245,6 +308,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
         } finally {
             runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
         }
+        await(() -> wasLandscape.equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web) && windowFocused(web),
+            "the dashboard did not settle after restoring rotation");
     }
 
     private void verifyNativeDiagnostics(WebView web) {
@@ -657,9 +722,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
     private void tap(int x, int y) {
         long now = SystemClock.uptimeMillis();
         for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-            MotionEvent event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0);
-            try { sendPointerSync(event); } finally { event.recycle(); }
+            sendTouch(now, action, x, y);
         }
+    }
+
+    private void sendTouch(long down, int action, int x, int y) {
+        MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        try { sendPointerSync(event); } finally { event.recycle(); }
     }
 
     private String evaluate(WebView web, String script) {

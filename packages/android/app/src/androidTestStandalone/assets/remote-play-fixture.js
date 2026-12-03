@@ -7,6 +7,10 @@
     let remote
     let handshake = false
     let failure = ''
+    let buttonPressed = false
+    let buttonReleased = false
+    let stickMoved = false
+    let stickReleased = false
     const NativePeer = window.RTCPeerConnection
     // Keep the actual WebView peer and codecs but avoid public STUN in the emulator.
     window.RTCPeerConnection = class extends NativePeer {
@@ -22,8 +26,27 @@
         const candidates = []
         peer.onicecandidate = ({candidate}) => { if (candidate) candidates.push(candidate.toJSON()) }
         peer.ondatachannel = ({channel}) => {
-            if (channel.label !== 'message') return
             channel.binaryType = 'arraybuffer'
+            if (channel.label === 'input') {
+                channel.onmessage = ({data}) => {
+                    const packet = new DataView(data)
+                    const flags = packet.getUint16(0, true)
+                    if (!(flags & 2)) return
+                    // A gamepad report follows the fixed header and any video metadata reports.
+                    const first = 14 + ((flags & 1) ? 1 + 28 * packet.getUint8(14) : 0)
+                    const count = packet.getUint8(first)
+                    for (let frame = first + 1; frame < first + 1 + count * 23; frame += 23) {
+                        const a = (packet.getUint16(frame + 1, true) & 16) !== 0
+                        const leftX = packet.getInt16(frame + 3, true)
+                        buttonPressed ||= a
+                        buttonReleased ||= buttonPressed && !a
+                        stickMoved ||= leftX > 5000
+                        stickReleased ||= stickMoved && leftX === 0
+                    }
+                }
+                return
+            }
+            if (channel.label !== 'message') return
             channel.onmessage = ({data}) => {
                 const message = typeof data === 'string' ? data : new TextDecoder().decode(data)
                 if (JSON.parse(message).type !== 'Handshake') return
@@ -190,6 +213,7 @@
         attempts,
         get failure() { return failure },
         get handshake() { return handshake },
+        get touchInputPassed() { return buttonPressed && buttonReleased && stickMoved && stickReleased },
     }
     return window.greenlightXbox === bridge
 })()

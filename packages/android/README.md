@@ -17,6 +17,8 @@ The bottom navigation switches between Cloud, Consoles, Friends, Profile and Set
 
 In a connected stream, tap **Fullscreen** to give the game more room. The button at the bottom of the screen shows or hides the playback toolbar. Use Android **Back** or **Exit fullscreen** on the revealed toolbar to return to the normal player layout. Touch input and other playback settings are under **Stream controls**.
 
+Choose **On-screen controller** under **Touch input** to use the Android screen as a gamepad. On taller portrait screens, the shoulder buttons sit above the video and the sticks and action buttons sit below it. In landscape, the controls scale to fit over the video.
+
 Sign-in credentials stay in memory for the current app session, and streaming and controller preferences stay on this device. Capture downloads, diagnostics JSON, settings backups, and CSV session history open Android’s file picker. Use **Profile → Activity** to reopen saved diagnostics, compare attempts, or export session history. To restore preferences, use **Settings → Backup → Import settings**.
 
 ## Build

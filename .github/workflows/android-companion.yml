@@ -104,6 +104,7 @@ jobs:
             cat "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Fullscreen Android playback toolbar passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android touch controller layout and input passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android bridge reports a blocked request' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android WebView ICE and data channel passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Artwork cache and packaged content policy passed' "$RUNNER_TEMP/android-instrumentation.txt"

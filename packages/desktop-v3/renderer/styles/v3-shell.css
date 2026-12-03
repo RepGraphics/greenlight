@@ -637,6 +637,34 @@
 }
 .v3-playback[data-compact] .v3-playback-indicators { padding-inline-start: 8px; }
 .v3-playback[data-compact] .v3-playback-viewport .gl-performance-hud { top: 3%; bottom: auto; }
+.v3-platform-android .gl-touch-overlay { container-type: size; }
+.v3-platform-android .gl-touch-overlay button {
+  display: grid;
+  place-items: center;
+  width: min(7cqw, 13cqh, 48px);
+  height: min(7cqw, 13cqh, 48px);
+  padding: 0;
+  font-size: clamp(.65rem, 2.7cqw, .9rem);
+  font-weight: 650;
+}
+.v3-platform-android .gl-touch-overlay button:active { background: #436878; }
+.v3-platform-android .gl-virtual-stick { width: min(14cqw, 25cqh, 84px); }
+.v3-platform-android .gl-stick-left { left: 26%; }
+.v3-platform-android .gl-stick-right { right: 26%; }
+
+@container (min-height: 500px) and (max-aspect-ratio: 9 / 10) {
+  .v3-platform-android .v3-playback-viewport .web-remote-player:has(.gl-touch-overlay) {
+    position: static;
+    align-self: start;
+    margin-block-start: clamp(64px, 13cqh, 96px);
+  }
+  .v3-platform-android .gl-touch-overlay button { width: min(10cqw, 48px); height: min(10cqw, 48px); }
+  .v3-platform-android .gl-touch-shoulders { top: 10px; }
+  .v3-platform-android :is(.gl-touch-dpad, .gl-touch-abxy, .gl-virtual-stick) { bottom: 5%; }
+  .v3-platform-android .gl-stick-left { left: 34%; }
+  .v3-platform-android .gl-stick-right { right: 34%; }
+  .v3-platform-android .web-remote-player:has(.gl-touch-overlay) .gl-performance-hud { top: auto; bottom: 1%; }
+}
 @media (orientation: landscape) and (max-height: 520px) {
   .v3-platform-android .v3-playback-tools { position: fixed; z-index: 3; width: min(100%, 420px); }
 }
