@@ -1,8 +1,9 @@
 import { readDiagnosticRequest, sanitizeSample, streamFailureReasons, type DiagnosticRequest, type DiagnosticSample } from './streamdiagnostics'
 import {readConnectionTimeline, type ConnectionEvent} from './connectiontimeline'
+import {readAndroidConnectionRequests, type AndroidConnectionRequest} from './androidconnectiondiagnostics'
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
 export const diagnosticFileLimit=2*1024*1024
-export interface ImportedAttempt {state:string;reason:string;samples:DiagnosticSample[];timeline?:ConnectionEvent[];request?:DiagnosticRequest}
+export interface ImportedAttempt {state:string;reason:string;samples:DiagnosticSample[];timeline?:ConnectionEvent[];request?:DiagnosticRequest;androidRequests?:AndroidConnectionRequest[]}
 const states=['Initializing','Connecting','Negotiated','Connected','Reconnecting','Error','Provisioning','Queued','Failed']
 function samples(value:unknown):DiagnosticSample[]{
     if(!Array.isArray(value))return []
@@ -16,7 +17,9 @@ function samples(value:unknown):DiagnosticSample[]{
 function attempt(raw:Record<string,unknown>):ImportedAttempt{
     const timeline=readConnectionTimeline(raw.timeline)
     const request=readDiagnosticRequest(raw.request)
-    return {state:typeof raw.state==='string'&&states.includes(raw.state)?raw.state:'Unknown',reason:typeof raw.reason==='string'&&streamFailureReasons.includes(raw.reason)?raw.reason:'',samples:samples(raw.samples),...(timeline.length?{timeline}:{}),...(request?{request}:{})}
+    const androidRequests=readAndroidConnectionRequests(raw.androidRequests)
+    return {state:typeof raw.state==='string'&&states.includes(raw.state)?raw.state:'Unknown',reason:typeof raw.reason==='string'&&streamFailureReasons.includes(raw.reason)?raw.reason:'',samples:samples(raw.samples),
+        ...(timeline.length?{timeline}:{}),...(request?{request}:{}),...(androidRequests.length?{androidRequests}:{})}
 }
 export function parseDiagnostics(text:string){
     if(text.length>diagnosticFileLimit||new TextEncoder().encode(text).byteLength>diagnosticFileLimit)throw Error('Diagnostic report too large')

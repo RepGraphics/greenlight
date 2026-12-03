@@ -10,6 +10,7 @@ import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
 import {webQualityAdvice,webRecoveryBitrate} from '../utils/webqualityadvice'
 import {appendWebDiagnostic,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
+import {beginAndroidConnectionTrace} from '../utils/androidconnectiontrace'
 import type {DiagnosticRequest,DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {appendConnectionEvent,connectionStageLabels,type ConnectionEvent,type ConnectionStage} from '../../../desktop/renderer/lib/connectiontimeline'
 import {addSession,makeSessionRecord,type SessionRecord} from '../../../desktop/renderer/lib/sessionhistory'
@@ -102,6 +103,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
     const endAction=useRef<EndAction>({destination:'browse'})
     const [pendingReconnect,setPendingReconnect]=useState<ReconnectAction|null>(null)
     const diagnosticStart=useRef(0)
+    const androidTrace=useRef<ReturnType<typeof beginAndroidConnectionTrace>|null>(null)
     const [adapter,setAdapter]=useState<communicationHandler|null>(null)
     const [resolution,setResolution]=useState(initial.resolution)
     const [bitrate,setBitrate]=useState(initial.bitrate)
@@ -179,6 +181,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         return()=>{
             mounted.current=false
             preparation.current?.abort()
+            androidTrace.current?.close()
             window.removeEventListener('beforeunload',warn)
             window.removeEventListener('pagehide',pageHide)
             document.removeEventListener('visibilitychange',hide)
@@ -199,6 +202,8 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         latestSamples.current=[]
         latestTimeline.current=[]
         diagnosticStart.current=performance.now();setSamples([]);setFailureReason('')
+        androidTrace.current?.close()
+        if(process.env.NEXT_PUBLIC_BUILD_TARGET==='android')androidTrace.current=beginAndroidConnectionTrace(diagnosticStart.current)
         markConnectionStage('starting')
         try{
             const {token,host}=selectStreamCredentials(target,getxHomeToken(),getxCloudToken(),{
@@ -274,13 +279,15 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         if(!stopped){transition('stopFailed');return}
 
         recordHistory('ended')
+        androidTrace.current?.close()
         const next=endAction.current
         const {destination,quality}=next
         setEndAction({destination:'browse'})
         transition('idle');setStatus('Initializing');setGuideMissing(false)
         if(destination==='browse'){onExit();return}
         if(attemptRequest){
-            const ended={state:status,reason:failureReason,samples:latestSamples.current,timeline:latestTimeline.current,request:attemptRequest}
+            const ended={state:status,reason:failureReason,samples:latestSamples.current,timeline:latestTimeline.current,request:attemptRequest,
+                androidRequests:androidTrace.current?.read()}
             setPreviousAttempts(attempts=>[...attempts.slice(-2),ended])
         }
         if(quality){setResolution(quality.resolution);setBitrate(quality.bitrate)}
@@ -358,6 +365,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
     const diagnosticAttempt=completedAttempt??{samples,timeline,state:status,reason:failureReason,request:attemptRequest}
     const diagnostics={
         ...diagnosticAttempt,timeline:diagnosticAttempt.timeline??[],type:target.type,status:diagnosticAttempt.state,
+        readAndroidRequests:()=>completedAttempt ? completedAttempt.androidRequests : androidTrace.current?.read(),
         previousAttempts:completedAttempt?previousAttempts.slice(0,-1):previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice,
     }
     const playing=phase==='playing'&&adapter!==null&&status!=='Error'

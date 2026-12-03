@@ -9,6 +9,7 @@ import {summarizeDiagnostics,type DiagnosticRequest} from '../../../desktop/rend
 import DashboardLayout from '../components/dashboardlayout'
 import {StreamDiagnosticGraph} from '../components/streamdiagnostics'
 import ConnectionTimeline from '../components/connectiontimeline'
+import AndroidConnectionRequests from '../components/androidconnectionrequests'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {readSavedDiagnostics,removeSavedDiagnostic,savedDiagnosticLimit} from '../utils/saveddiagnostics'
 import {saveWebFile} from '../utils/savefile'
@@ -244,6 +245,7 @@ function DiagnosticReports(){
             </div>
             {attempt.reason&&<p className="v3-muted">Failure reason <code>{attempt.reason}</code></p>}
             {attempt.timeline&&<ConnectionTimeline events={attempt.timeline}/>}
+            <AndroidConnectionRequests requests={attempt.androidRequests}/>
             <dl className="v3-activity-metrics">
                 <div><dt>Connection quality</dt><dd>{qualityLabel(summary.quality)}</dd></div>
                 <div><dt>Valid samples</dt><dd>{summary.sampleCount} / {attempt.samples.length}</dd></div>

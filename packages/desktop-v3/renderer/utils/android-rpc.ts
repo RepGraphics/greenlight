@@ -1,7 +1,9 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import { createOnDeviceRouter } from '@greenlight/platform/ondevice'
+import {isAndroidHttpStatus, isAndroidRequestFailure} from '../../../desktop/renderer/lib/androidconnectiondiagnostics'
+import {trackAndroidConnectionRequest} from './androidconnectiontrace'
 
-type BridgeReply = {id: number; status?: number; body?: string}
+type BridgeReply = {id: number; status?: number; body?: string; failure?: unknown}
 type Bridge = {
     postMessage(message: string): void
     onmessage: ((event: MessageEvent<string>) => void) | null
@@ -25,6 +27,7 @@ function androidFetch(bridge: Bridge): typeof fetch {
         const signal = request.signal
         signal.throwIfAborted()
         const id = ++sequence
+        const record = trackAndroidConnectionRequest(request.url, request.method)
         return new Promise<Response>((resolve, reject) => {
             const cleanup = () => {
                 clearTimeout(timer)
@@ -33,6 +36,7 @@ function androidFetch(bridge: Bridge): typeof fetch {
             }
             const cancel = () => {
                 cleanup()
+                record?.({failure: !signal.aborted || signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled'})
                 try { bridge.postMessage(JSON.stringify({cancel: id})) } catch {}
                 reject(signal.reason ?? new Error('Xbox request timed out'))
             }
@@ -41,15 +45,19 @@ function androidFetch(bridge: Bridge): typeof fetch {
             requests.set(id, reply => {
                 cleanup()
                 const status = reply?.status
-                if (!status || status < 200 || status > 599) {
+                if (!reply || !isAndroidHttpStatus(status)) {
+                    record?.({failure: isAndroidRequestFailure(reply?.failure) ? reply.failure : 'response'})
                     reject(new Error('Microsoft or Xbox request unavailable'))
                     return
                 }
                 try {
-                    resolve(new Response([204, 205, 304].includes(status) ? null : reply.body ?? '', {
+                    const response = new Response([204, 205, 304].includes(status) ? null : reply.body ?? '', {
                         status, headers: {'Content-Type': 'application/json'},
-                    }))
+                    })
+                    record?.({status})
+                    resolve(response)
                 } catch {
+                    record?.({failure: 'response'})
                     reject(new Error('Invalid Xbox response'))
                 }
             })

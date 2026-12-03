@@ -7,6 +7,8 @@ import {saveWebFile} from '../utils/savefile'
 import {saveDiagnosticReport} from '../utils/saveddiagnostics'
 import type {ConnectionEvent} from '../../../desktop/renderer/lib/connectiontimeline'
 import ConnectionTimeline from './connectiontimeline'
+import AndroidConnectionRequests from './androidconnectionrequests'
+import type {AndroidConnectionRequest} from '../../../desktop/renderer/lib/androidconnectiondiagnostics'
 
 export function StreamDiagnosticGraph({samples,metric,label,unit,seconds}:{samples:DiagnosticSample[];metric:GraphMetric;label:string;unit:string;seconds:number}){
     const {max,segments,last}=graphData(samples,metric,seconds)
@@ -20,7 +22,7 @@ export function StreamDiagnosticGraph({samples,metric,label,unit,seconds}:{sampl
     </div>
 }
 const display=(value:number|null,unit:string)=>value===null?'Unavailable':value.toFixed(1)+' '+unit
-export default function StreamDiagnostics({samples,timeline,request,type,status,reason,previousAttempts,recommendedCap,onApplyRecommendation,embedded=false}:{samples:DiagnosticSample[];timeline:ConnectionEvent[];request?:DiagnosticRequest;type:'home'|'cloud';status:string;reason:string;previousAttempts:WebDiagnosticAttempt[];recommendedCap:number|null;onApplyRecommendation:()=>void;embedded?:boolean}){
+export default function StreamDiagnostics({samples,timeline,request,readAndroidRequests,type,status,reason,previousAttempts,recommendedCap,onApplyRecommendation,embedded=false}:{samples:DiagnosticSample[];timeline:ConnectionEvent[];request?:DiagnosticRequest;readAndroidRequests?:()=>AndroidConnectionRequest[]|undefined;type:'home'|'cloud';status:string;reason:string;previousAttempts:WebDiagnosticAttempt[];recommendedCap:number|null;onApplyRecommendation:()=>void;embedded?:boolean}){
     const [open,setOpen]=useState(false)
     const [seconds,setSeconds]=useState(60)
     const [feedback,setFeedback]=useState<{text:string;error?:boolean}>()
@@ -32,7 +34,7 @@ export default function StreamDiagnostics({samples,timeline,request,type,status,
         setFeedback(undefined)
         if(destination==='file')setExporting(true)
         try{
-            const report=webDiagnosticReport(samples,type,status,reason,previousAttempts,timeline,request)
+            const report=webDiagnosticReport(samples,type,status,reason,previousAttempts,timeline,request,readAndroidRequests?.())
             if(destination==='file'){
                 const result=await saveWebFile(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
                 if(result==='saved')setFeedback({text:'Diagnostics report saved.'})
@@ -49,6 +51,7 @@ export default function StreamDiagnostics({samples,timeline,request,type,status,
     const content=(open||embedded)&&<div className="mt-3 grid gap-3">
             <p className="text-sm text-white/60">The report includes elapsed connection steps and up to five minutes of local measurements. Connection quality estimates use latency and jitter.</p>
             <ConnectionTimeline events={visibleTimeline} previous={!timeline.length}/>
+            <AndroidConnectionRequests requests={readAndroidRequests?.()}/>
             {previousAttempts.length>0&&<p className="text-sm text-white/60">The export includes {previousAttempts.length} previous connection {previousAttempts.length===1?'attempt':'attempts'}.</p>}
             {summary.sampleCount===0?<p className="text-sm">Connection measurements appear once the stream delivers video.</p>:<div className="grid grid-cols-2 gap-2 text-sm">
                 <p>Connection estimate: <strong>{summary.quality}</strong></p>

@@ -45,6 +45,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
         try {
             Activity activity = openStandalone();
             WebView web = loadedWebView(activity);
+            verifyBridgeRejection(web);
+            output.putString("bridge", "Android bridge reports a blocked request");
             verifyWebRtc(web);
             output.putString("webrtc", "Android WebView ICE and data channel passed");
             verifyFullscreen(activity, web);
@@ -64,6 +66,30 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("failure", error.getMessage());
             finish(Activity.RESULT_CANCELED, output);
         }
+    }
+
+    private void verifyBridgeRejection(WebView web) {
+        require("true".equals(evaluate(web, """
+            (() => {
+                const bridge = window.greenlightXbox
+                if (!bridge) return false
+                const id = 987654321
+                const previous = bridge.onmessage
+                bridge.onmessage = event => {
+                    const reply = JSON.parse(event.data)
+                    if (reply.id !== id) return
+                    bridge.onmessage = previous
+                    window.xboxBridgeBlocked = reply.failure === 'blocked' && reply.status === 0 && reply.body === ''
+                }
+                bridge.postMessage(JSON.stringify({
+                    id, url: 'https://appassets.androidplatform.net/trpc',
+                    method: 'GET', headers: {}, body: null,
+                }))
+                return true
+            })()
+            """)), "Android Xbox bridge did not open");
+        await(() -> "true".equals(evaluate(web, "window.xboxBridgeBlocked")),
+            "Android Xbox bridge did not classify its route rejection");
     }
 
     private void verifyWebRtc(WebView web) {
