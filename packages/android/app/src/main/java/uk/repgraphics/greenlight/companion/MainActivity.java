@@ -15,7 +15,6 @@ import android.os.Build;
 import android.graphics.Color;
 import android.net.http.SslError;
 import android.text.InputType;
-import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -42,12 +41,14 @@ import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.HorizontalScrollView;
 import android.view.inputmethod.EditorInfo;
-import android.widget.PopupMenu;
 import android.widget.RadioGroup;
 import android.widget.RadioButton;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
+    private static final int STANDALONE_BACKGROUND = 0xff111419;
+    private static final String SHARE_DIAGNOSTICS_URL = XboxTransport.ORIGIN + "/android/share-diagnostics";
+
     private FrameLayout windowContent;
     private LinearLayout root;
     private View fullscreenView;
@@ -82,6 +83,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (BuildConfig.STANDALONE) {
+            configureStandaloneWindow();
             clearSessionStorage();
             showStandalone();
             return;
@@ -126,24 +128,41 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void configureStandaloneWindow() {
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        int barColor = Build.VERSION.SDK_INT >= 30 ? Color.TRANSPARENT : STANDALONE_BACKGROUND;
+        getWindow().setStatusBarColor(barColor);
+        getWindow().setNavigationBarColor(barColor);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(STANDALONE_BACKGROUND));
+    }
+
     private void layout() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(16, 24, 39));
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                android.graphics.Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
-                view.setPadding(Math.max(bars.left, keyboard.left), Math.max(bars.top, keyboard.top),
-                    Math.max(bars.right, keyboard.right), Math.max(bars.bottom, keyboard.bottom));
-            } else {
+        root.setBackgroundColor(BuildConfig.STANDALONE ? STANDALONE_BACKGROUND : Color.rgb(16, 24, 39));
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
+                android.graphics.Insets safe = insets.getInsets(types);
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                // The root already reserves this space. Keep dispatching updates when the bars or IME change.
+                return BuildConfig.STANDALONE
+                    ? new WindowInsets.Builder(insets).setInsets(types, android.graphics.Insets.NONE).setDisplayCutout(null).build()
+                    : insets;
+            });
+        } else if (!BuildConfig.STANDALONE) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
                 view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            }
-            return insets;
-        });
+                return insets;
+            });
+        }
         windowContent = new FrameLayout(this);
-        windowContent.setBackgroundColor(Color.BLACK);
+        windowContent.setBackgroundColor(BuildConfig.STANDALONE ? STANDALONE_BACKGROUND : Color.BLACK);
         windowContent.addView(root, new FrameLayout.LayoutParams(-1, -1));
         setContentView(windowContent);
         root.requestApplyInsets();
@@ -280,42 +299,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void standaloneToolbar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), 0, dp(8), 0);
-        row.setBackgroundColor(Color.rgb(21, 26, 32));
-        clientControls.addView(row);
-        TextView label = text("Greenlight", 17);
-        label.setTypeface(label.getTypeface(), android.graphics.Typeface.BOLD);
-        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        Button options = new Button(this);
-        options.setText("⋯");
-        options.setTextSize(23);
-        options.setContentDescription("App options");
-        options.setPadding(0, 0, 0, 0);
-        android.util.TypedValue background = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true);
-        options.setBackgroundResource(background.resourceId);
-        row.addView(options, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        options.setOnClickListener(anchor -> {
-            PopupMenu menu = new PopupMenu(this, anchor);
-            menu.getMenu().add("Fullscreen (Back to exit)").setOnMenuItemClickListener(item -> {
-                enterFullscreen();
-                return true;
-            });
-            menu.getMenu().add("Share diagnostics").setOnMenuItemClickListener(item -> {
-                shareDiagnostics();
-                return true;
-            });
-            menu.getMenu().add("Exit client").setOnMenuItemClickListener(item -> {
-                confirmDisconnect();
-                return true;
-            });
-            menu.show();
-        });
-    }
-
     private void companionToolbar(ConnectionMode selectedMode) {
         HorizontalScrollView toolbarScroll = new HorizontalScrollView(this);
         toolbarScroll.setFillViewport(true);
@@ -350,12 +333,12 @@ public final class MainActivity extends Activity {
         root.addView(clientControls);
         final OriginPolicy selectedOrigin = origin;
         final ConnectionMode selectedMode = mode;
-        if (BuildConfig.STANDALONE) standaloneToolbar();
-        else companionToolbar(selectedMode);
+        if (!BuildConfig.STANDALONE) companionToolbar(selectedMode);
         status = text(BuildConfig.STANDALONE ? "Opening Greenlight…" : "Connecting to " + selectedOrigin.home(), 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         clientControls.addView(status);
         WebView web = new WebView(this);
+        if (BuildConfig.STANDALONE) web.setBackgroundColor(STANDALONE_BACKGROUND);
         browser = web;
         display.connected();
         web.setKeepScreenOn(true);
@@ -381,6 +364,12 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (view != browser) return true;
                 String url = request.getUrl().toString();
+                if (packaged != null && SHARE_DIAGNOSTICS_URL.equals(url)) {
+                    if (request.isForMainFrame() && request.hasGesture() && selectedOrigin.allows(view.getUrl())) {
+                        shareDiagnostics();
+                    }
+                    return true;
+                }
                 if (packaged != null && request.isForMainFrame() && request.hasGesture()
                     && (ConnectionMode.MICROSOFT_DEVICE_LOGIN.equals(url) || "https://www.microsoft.com/link".equals(url))) {
                     openMicrosoftSignIn(url);

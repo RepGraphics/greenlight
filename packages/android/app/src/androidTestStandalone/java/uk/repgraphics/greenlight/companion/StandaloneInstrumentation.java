@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -45,6 +46,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
         try {
             Activity activity = openStandalone();
             WebView web = loadedWebView(activity);
+            await(() -> fillsSafeArea(web), "the app left extra space between the WebView and the system bars");
             verifyBridgeRejection(web);
             output.putString("bridge", "Android bridge reports a blocked request");
             verifyWebRtc(web);
@@ -61,6 +63,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("history", "Session history CSV export passed");
             verifyRemotePlay(web);
             output.putString("remotePlay", "Remote Play wake, failure diagnostics, local video and cleanup passed");
+            verifyAndroidNavigation(activity, web);
+            output.putString("navigation", "Android portrait and landscape navigation passed");
+            verifyNativeDiagnostics(web);
+            output.putString("diagnostics", "Settings opened the Android diagnostics dialog");
             verifyPreferencesReopen(activity, web);
             output.putString("storage", "Saved V3 appearance restored after reopening");
             finish(Activity.RESULT_OK, output);
@@ -108,6 +114,75 @@ public final class StandaloneInstrumentation extends Instrumentation {
             throw new AssertionError(error.getMessage() + " (fixture: "
                 + evaluate(web, "JSON.stringify(window.remotePlayFixture)") + ")", error);
         }
+    }
+
+    @android.annotation.TargetApi(30)
+    private boolean fillsSafeArea(WebView web) {
+        AtomicReference<Boolean> fills = new AtomicReference<>(false);
+        runOnMainSync(() -> {
+            ViewGroup root = (ViewGroup) web.getParent();
+            WindowInsets insets = web.getRootWindowInsets();
+            if (insets == null || !insets.isVisible(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars())) return;
+            android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            fills.set(web.getLeft() == safe.left && web.getTop() == safe.top
+                && web.getRight() == root.getWidth() - safe.right && web.getBottom() == root.getHeight() - safe.bottom);
+        });
+        return fills.get();
+    }
+
+    private void verifyAndroidNavigation(Activity activity, WebView web) {
+        int initialOrientation = activity.getRequestedOrientation();
+        try {
+            runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+            await(() -> fillsSafeArea(web) && "true".equals(evaluate(web, """
+                (() => {
+                    const nav = document.querySelector('.v3-android-navigation')
+                    const area = nav?.getBoundingClientRect()
+                    return innerHeight > innerWidth && nav?.querySelectorAll('a').length === 5
+                        && nav.querySelector('[aria-current="page"]')?.textContent === 'Consoles'
+                        && !document.querySelector('.v3-sidebar') && Math.abs(area.bottom - innerHeight) < 1
+                })()
+                """)), "portrait navigation did not sit at the bottom of the safe area");
+            runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+            await(() -> fillsSafeArea(web) && "true".equals(evaluate(web, """
+                (() => {
+                    const nav = document.querySelector('.v3-android-navigation')?.getBoundingClientRect()
+                    const main = document.querySelector('#dashboard-content')?.getBoundingClientRect()
+                    return innerWidth > innerHeight && nav?.left === 0 && nav.right === main?.left
+                        && Math.abs(nav.height - innerHeight) < 1
+                })()
+                """)), "landscape navigation did not sit next to the content");
+        } finally {
+            runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
+        }
+    }
+
+    private void verifyNativeDiagnostics(WebView web) {
+        evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
+        clickControl(web, "nav a", "Settings");
+        clickControl(web, ".v3-settings-nav button", "Compatibility");
+        String point = evaluate(web, """
+            (() => {
+                const link = document.querySelector('a[href="/android/share-diagnostics"]')
+                if (!link) return ''
+                link.scrollIntoView({block: 'center'})
+                const rect = link.getBoundingClientRect()
+                return [rect.x + rect.width / 2, rect.y + rect.height / 2]
+                    .map(value => Math.round(value * devicePixelRatio)).join(',')
+            })()
+            """);
+        require(point != null && point.matches("\"[0-9]+,[0-9]+\""), "the diagnostics action was missing from Settings");
+        String[] offset = point.substring(1, point.length() - 1).split(",");
+        int[] location = new int[2];
+        runOnMainSync(() -> web.getLocationOnScreen(location));
+        tap(location[0] + Integer.parseInt(offset[0]), location[1] + Integer.parseInt(offset[1]));
+        UiAutomation automation = getUiAutomation();
+        await(() -> {
+            AccessibilityNodeInfo dialog = automation.getRootInActiveWindow();
+            return dialog != null && !dialog.findAccessibilityNodeInfosByText("Share connection diagnostics?").isEmpty();
+        }, "the app did not open the native diagnostics confirmation");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        await(() -> windowFocused(web), "the app did not regain focus after dismissing diagnostics");
     }
 
     private void verifyRemotePlayReport(WebView web) {

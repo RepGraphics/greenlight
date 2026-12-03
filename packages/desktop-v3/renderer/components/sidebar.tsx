@@ -32,11 +32,18 @@ export default function Sidebar() {
     const name = profile && typeof profile === 'object' && 'gtg' in profile ? profile.gtg : undefined
     const accountName = activeAccount?.name || (typeof name === 'string' && name.trim() ? name.trim() : 'Xbox account')
 
+    if (android) return <nav className="v3-android-navigation" aria-label="StreamCloud">
+        {androidPages.map(({path, label, Icon}) => <Link key={path} href={path + '/'}
+            aria-current={pathname === path ? 'page' : path === '/profile' && profilePages.includes(pathname) ? 'location' : undefined}>
+            <span className="v3-android-navigation-icon"><Icon size={21} aria-hidden="true"/></span>
+            <span>{label}</span>
+        </Link>)}
+    </nav>
+
     return <aside className="v3-sidebar">
         <Brand showVersion={false}/>
         <nav aria-label="StreamCloud">
-            {(android ? androidPages : pages).map(({path, label, Icon}) => <Link key={path} href={path + '/'}
-                aria-current={pathname === path ? 'page' : android && path === '/profile' && profilePages.includes(pathname) ? 'location' : undefined}>
+            {pages.map(({path, label, Icon}) => <Link key={path} href={path + '/'} aria-current={pathname === path ? 'page' : undefined}>
                 <Icon size={19} aria-hidden="true"/>{label}
             </Link>)}
         </nav>

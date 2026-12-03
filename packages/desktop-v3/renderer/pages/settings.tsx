@@ -285,7 +285,14 @@ export default function SettingsPage() {
             </Row>
             <Toggle id="library-unavailable" title="Show games without cloud access" description="Include games your current Xbox account can’t play." checked={preferences.showUnavailable} onChange={showUnavailable => update({showUnavailable})}/>
         </Section>}
-        {category === 'device' && <DeviceCompatibility/>}
+        {category === 'device' && <>
+            <DeviceCompatibility/>
+            {process.env.NEXT_PUBLIC_BUILD_TARGET === 'android' && <Section title="Android app">
+                <Row title="Connection diagnostics" description="Review and share a report about the Android client.">
+                    <a href="/android/share-diagnostics" className="v3-button v3-button-secondary">Share diagnostics</a>
+                </Row>
+            </Section>}
+        </>}
         {category === 'appearance' && <Section title="Application appearance">
             <Row id="application-theme" title="Theme">
                 <select id="application-theme" className="v3-field" value={preferences.theme} onChange={event=>update({theme:event.target.value as StreamPreferences['theme']})}>
