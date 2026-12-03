@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
-import {ChevronRight, ImagePlus, RefreshCw, Trophy, Users} from 'lucide-react'
+import {Activity, ChevronRight, ImagePlus, Images, RefreshCw, Trophy, Users} from 'lucide-react'
 import AccountAction from '../components/accountaction'
 import {AccountAvatar} from '../components/accountpicker'
 import DashboardLayout from '../components/dashboardlayout'
@@ -64,6 +64,10 @@ export default function ProfilePage() {
             <div className="v3-profile-portrait"><AccountAvatar account={{id:account.xuid,name:account.name,avatar:account.avatar}} name={account.name}/></div>
         </section>}
         <div className="v3-actions v3-section-spacing">
+            {process.env.NEXT_PUBLIC_BUILD_TARGET === 'android' && <>
+                <Link className="v3-button v3-button-secondary" href="/captures/"><Images size={17} aria-hidden="true"/> Captures</Link>
+                <Link className="v3-button v3-button-secondary" href="/activity/"><Activity size={17} aria-hidden="true"/> Activity</Link>
+            </>}
             {account && <button className="v3-button v3-button-secondary" type="button" disabled={!ready} aria-expanded={editing} onClick={() => setEditing(!editing)}>
                 <ImagePlus size={17} aria-hidden="true"/> Personalize profile
             </button>}

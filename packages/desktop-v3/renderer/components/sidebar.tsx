@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import {Activity, Cloud, Gamepad2, Images, Settings2, Users} from 'lucide-react'
+import {Activity, Cloud, Gamepad2, Images, Settings2, UserRound, Users} from 'lucide-react'
 import {useRouter} from 'next/router'
 import {useAuth} from '../contexts/AuthContext'
 import Brand from './brand'
@@ -14,6 +14,15 @@ const pages = [
     {path: '/activity', label: 'Activity', Icon: Activity},
     {path: '/settings', label: 'Settings', Icon: Settings2},
 ]
+const androidPages = [
+    {path: '/home', label: 'Cloud', Icon: Cloud},
+    {path: '/consoles', label: 'Consoles', Icon: Gamepad2},
+    {path: '/friends', label: 'Friends', Icon: Users},
+    {path: '/profile', label: 'Profile', Icon: UserRound},
+    {path: '/settings', label: 'Settings', Icon: Settings2},
+]
+const android = process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'
+const profilePages = ['/profile', '/achievements', '/captures', '/activity']
 
 export default function Sidebar() {
     const router = useRouter()
@@ -26,7 +35,10 @@ export default function Sidebar() {
     return <aside className="v3-sidebar">
         <Brand showVersion={false}/>
         <nav aria-label="StreamCloud">
-            {pages.map(({path, label, Icon}) => <Link key={path} href={path + '/'} aria-current={pathname === path ? 'page' : undefined}><Icon size={19} aria-hidden="true"/>{label}</Link>)}
+            {(android ? androidPages : pages).map(({path, label, Icon}) => <Link key={path} href={path + '/'}
+                aria-current={pathname === path ? 'page' : android && path === '/profile' && profilePages.includes(pathname) ? 'location' : undefined}>
+                <Icon size={19} aria-hidden="true"/>{label}
+            </Link>)}
         </nav>
         <div className="v3-sidebar-account">
             <Link className="v3-sidebar-profile" href="/profile/" aria-label="Xbox profile" aria-current={pathname === '/profile' ? 'page' : undefined}>

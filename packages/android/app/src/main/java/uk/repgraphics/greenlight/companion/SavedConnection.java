@@ -14,7 +14,8 @@ public final class SavedConnection {
         OriginPolicy origin = OriginPolicy.parse(endpoint);
         if (origin == null || modeName == null) return null;
         try {
-            return new SavedConnection(origin, ConnectionMode.valueOf(modeName));
+            ConnectionMode mode = ConnectionMode.valueOf(modeName);
+            return mode == ConnectionMode.STANDALONE ? null : new SavedConnection(origin, mode);
         } catch (IllegalArgumentException error) {
             return null;
         }

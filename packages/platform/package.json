@@ -37,6 +37,10 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
+    },
+    "./ondevice": {
+      "types": "./dist/src/ondevice.d.ts",
+      "import": "./dist/src/ondevice.js"
     }
   }
 }

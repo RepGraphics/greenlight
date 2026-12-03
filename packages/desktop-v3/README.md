@@ -4,7 +4,7 @@ This separate V3 frontend supports Xbox Remote Play and Cloud Gaming through the
 
 ## Features
 
-- Microsoft device-code sign-in. The Windows Electron preview can save and switch between Xbox accounts.
+- Microsoft device-code sign-in. The Windows Electron preview can save and switch between Xbox accounts. The standalone Android build opens Microsoft sign-in in the device browser.
 - Console discovery, local console names and images, cloud game artwork, and library filters.
 - Xbox profile, Gamerscore, paginated achievement history, friends and presence. Open the profile using the sidebar account tile.
 - Controller dashboard navigation, local streaming defaults, application themes and accent colours.
@@ -22,7 +22,7 @@ In **Settings ? Controller**, enable keyboard and mouse controller emulation. Ch
 
 Open **Test keyboard & mouse bindings** in **Settings → Controller** to check the current mappings locally. The test shows both sticks, held buttons and the last button press so you can verify short taps and wheel bindings. Click the test area to capture the mouse, and press Escape to release it.
 
-Local captures contain decoded game video, not the desktop or web UI. WebM clips use available remote audio and are limited to the selected 1, 3 or 5 minute duration or the shared 128 MiB recorder size limit. Choose 1.5, 3 or 6 Mbps recording video bitrate; higher quality may hit the size limit earlier. Preview screenshots and clips locally before saving, or discard the current capture. Preview media URLs are released when hidden or removed. Save the capture explicitly before leaving, reconnecting or starting another capture. Nothing is uploaded. Android WebView does not currently support saving these downloads.
+Local captures contain decoded game video. WebM clips use available remote audio and are limited to the selected 1, 3 or 5 minute duration or the shared 128 MiB recorder size limit. Choose 1.5, 3 or 6 Mbps recording video bitrate. Higher quality may hit the size limit earlier. Preview screenshots and clips locally before saving, or discard the current capture. Save the capture explicitly before leaving, reconnecting or starting another capture. The standalone Android app opens the system file picker when you download a capture.
 
 Before starting a session, expand Advanced physical controller options to select Standard, Southpaw, Inverted or Alternate face buttons and adjust the deadzone and axes. Changes in stream setup apply to the selected session; use Settings to save reusable defaults. Console-paired mode bypasses local controller input. During playback, adjust volume independently of mute or toggle streaming statistics. Browser and hardware support determine vibration availability. Expand Custom button mappings to assign any supported Xbox button to a physical button index (0–63), or listen for a press on a selected connected controller. Listening requires focus and ends after ten seconds; held or simultaneous presses require release before capture. Confirm with Apply mapping. Mappings apply to all local physical controllers for the session; defaults saved in Settings can be reused.
 

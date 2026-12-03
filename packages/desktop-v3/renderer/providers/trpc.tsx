@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpBatchLink, createTRPCClient } from '@trpc/client';
 import { useState, ReactNode } from 'react';
 import { TRPCProvider } from '../utils/trpc';
-import { appRouter } from '@greenlight/platform';
+import type { appRouter } from '@greenlight/platform';
 import { ipcLink } from '../utils/ipc-link';
 
 function makeQueryClient() {
@@ -26,10 +26,17 @@ export const TrpcProviderComponent = ({ children }: { children: ReactNode }) => 
         typeof window !== 'undefined' && 'trpcIpc' in window
           ? ipcLink<typeof appRouter>()
           : httpBatchLink({
-              url: '/trpc',
+              url: process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'
+                ? 'https://appassets.androidplatform.net/trpc'
+                : '/trpc',
               methodOverride: 'POST',
               maxItems: 16,
-              fetch: (input,init)=>fetch(input,{...init,cache:'no-store'}),
+              fetch: (input, init) => {
+                if (process.env.NEXT_PUBLIC_BUILD_TARGET === 'android') {
+                  return import('../utils/android-rpc').then(({ fetchAndroidRpc }) => fetchAndroidRpc(input, init));
+                }
+                return fetch(input, {...init, cache: 'no-store'});
+              },
             }),
       ],
     }),

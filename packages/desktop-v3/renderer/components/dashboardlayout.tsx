@@ -10,7 +10,7 @@ export default function DashboardLayout({children}: {children: ReactNode}) {
         if (router.pathname !== '/home') void router.push('/home/')
     }, [router])
 
-    return <div className="v3-dashboard" ref={scope}>
+    return <div className={process.env.NEXT_PUBLIC_BUILD_TARGET === 'android' ? 'v3-dashboard v3-dashboard-android' : 'v3-dashboard'} ref={scope}>
         <DashboardInput enabled scope={scope} keyboardNavigation={false} onBack={goHome}/>
         <Sidebar/>
         <main id="dashboard-content" className="v3-dashboard-content">

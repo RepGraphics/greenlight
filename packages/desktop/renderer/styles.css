@@ -415,3 +415,19 @@ div.component_gametitle .gl-art-placeholder { width: 140px; height: 140px; displ
 /* Classic touch controls sit above the fixed video, below stream dialogs. */
 .gl-classic-touch-launch{position:fixed;top:10px;right:10px;z-index:102;touch-action:manipulation}
 .gl-classic-touch-overlay{z-index:101}
+
+/* Keep frequent playback actions on one bar and reveal settings on demand. */
+.gl-stream-options summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.gl-stream-options summary::-webkit-details-marker { display: none; }
+.gl-stream-options[open] summary { color: var(--gl-accent,#9bf00b); }
+.gl-stream-options-panel {
+    position: absolute; right: 10px; top: calc(100% + 6px); z-index: 1;
+    width: min(620px,calc(100vw - 20px)); max-height: 52vh; overflow: auto;
+    display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 6px;
+    padding: 10px; background: var(--gl-panel,#20262e); border: 1px solid #66717a;
+    border-radius: 11px; box-shadow: 0 10px 30px #0008;
+}
+.gl-experimental-controls { overflow: visible; max-height: none; }
+.gl-experimental-controls .gl-stream-status { flex-basis: auto; flex: 1 1 150px; }
+.gl-experimental-controls .gl-stream-options-panel { top: auto; bottom: calc(100% + 6px); }
+.gl-experimental-controls .gl-stream-options-panel span { margin-right: 0; }

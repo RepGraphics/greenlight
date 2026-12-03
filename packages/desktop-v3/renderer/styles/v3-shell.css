@@ -645,6 +645,27 @@ a.v3-achievement-tile { align-items: center; }
   .v3-sidebar-account { max-width: 53%; margin-top: 0; padding: 0; border: 0; }
   .v3-sidebar-account .v3-button { justify-self: end; }
   .v3-sidebar-account p { max-width: 100%; }
+  .auth-screen-compact .auth-intro h1, .auth-screen-compact .auth-intro > p, .auth-screen-compact .v3-brand-version { display: none; }
+  .auth-screen-compact .auth-primary { min-height: 48px; }
+  .v3-dashboard-android .v3-sidebar { display: contents; }
+  .v3-dashboard-android .v3-sidebar > .v3-brand, .v3-dashboard-android .v3-sidebar-account { display: none; }
+  .v3-dashboard-android .v3-sidebar nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 5px 5px max(5px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--v3-border);
+    background: var(--v3-surface);
+  }
+  .v3-dashboard-android .v3-sidebar nav a {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 47px;
+    gap: 3px;
+    padding: 4px 2px;
+    font-size: clamp(.65rem, 2.75vw, .75rem);
+  }
+  .v3-dashboard-android .v3-sidebar nav a[aria-current='location'] { color: var(--v3-accent); background: var(--v3-control); }
   .v3-preference-row { grid-template-columns: minmax(0, 1fr) minmax(0, 172px); gap: 10px 15px; padding-inline: 12px; }
 }
 

@@ -3,7 +3,7 @@ import {Download, Power, RefreshCw, X} from 'lucide-react'
 import {consoleReady} from '../utils/consoles'
 import {detectDeviceCapabilities, type DeviceCapabilities} from '../utils/devicecapabilities'
 import {consolePowerCheck, remotePlayChecks, remotePlayCheckReport, type ConsoleLookup} from '../utils/remoteplaycheck'
-import {downloadWebCapture} from '../utils/webcapture'
+import {saveWebFile} from '../utils/savefile'
 import type {ConsoleWakeResult} from '../../shared/desktopcontracts'
 
 const wakeCheckIntervalMs = 2_000
@@ -87,10 +87,10 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
                 <button type="button" className="v3-button v3-button-secondary" disabled={loading || wake === 'pending'} onClick={() => {
                     setDevice(detectDeviceCapabilities()); setDownloadFailed(false); onRefresh()
                 }}><RefreshCw size={16} aria-hidden="true"/> Recheck</button>
-                <button type="button" className="v3-button v3-button-secondary" disabled={!checks || loading} onClick={() => {
+                <button type="button" className="v3-button v3-button-secondary" disabled={!checks || loading} onClick={async () => {
                     if (!checks) return
                     try {
-                        downloadWebCapture(new Blob([remotePlayCheckReport(checks)], {type: 'text/plain'}), 'streamcloud-remote-play-check.txt')
+                        await saveWebFile(new Blob([remotePlayCheckReport(checks)], {type: 'text/plain'}), 'streamcloud-remote-play-check.txt')
                         setDownloadFailed(false)
                     } catch {setDownloadFailed(true)}
                 }}><Download size={16} aria-hidden="true"/> Download report</button>

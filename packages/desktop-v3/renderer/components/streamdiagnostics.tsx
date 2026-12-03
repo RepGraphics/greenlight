@@ -3,7 +3,7 @@ import {graphData,type GraphMetric} from '../../../desktop/renderer/lib/networkg
 import {summarizeDiagnostics,streamFailureReasons,type DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
 import {webDiagnosticReport,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
-import {downloadWebCapture} from '../utils/webcapture'
+import {saveWebFile} from '../utils/savefile'
 import type {ConnectionEvent} from '../../../desktop/renderer/lib/connectiontimeline'
 import ConnectionTimeline from './connectiontimeline'
 
@@ -25,11 +25,11 @@ export default function StreamDiagnostics({samples,timeline,type,status,reason,p
     const [error,setError]=useState(false)
     const summary=summarizeDiagnostics(samples)
     const visibleTimeline=timeline.length ? timeline : previousAttempts.at(-1)?.timeline ?? []
-    const exportReport=()=>{
+    const exportReport=async()=>{
         try{
             setError(false)
             const report=webDiagnosticReport(samples,type,status,reason,previousAttempts,timeline)
-            downloadWebCapture(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
+            await saveWebFile(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
         }catch{setError(true)}
     }
     const content=(open||embedded)&&<div className="mt-3 grid gap-3">

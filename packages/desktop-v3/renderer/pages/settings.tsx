@@ -22,6 +22,7 @@ import type {WebTouchMode} from '../utils/sessionoptions'
 import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
 import {appearanceThemes,appearanceAccents} from '../../../desktop/renderer/lib/appearance'
 import {assignShortcut, shortcutKeys} from '../../../desktop/renderer/lib/streamshortcuts'
+import {saveWebFile} from '../utils/savefile'
 
 const categories = [
     {id: 'streaming', label: 'Streaming', Icon: Cloud},
@@ -80,14 +81,16 @@ export default function SettingsPage() {
     const profile = preferredControllerProfile(preferences)
     const update = (changes: Partial<StreamPreferences>) => savePreferences(previous => ({...previous, ...changes}))
 
-    const exportBackup = () => {
+    const exportBackup = async () => {
         const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences: portableStreamPreferences(preferences)}, null, 2)], {type: 'application/json'})
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = 'greenlight-v3-settings.json'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        setBackupStatus('')
+        setBackupError(false)
+        try {
+            if (await saveWebFile(blob, 'greenlight-v3-settings.json') === 'saved') setBackupStatus('Settings saved.')
+        } catch {
+            setBackupError(true)
+            setBackupStatus('Couldn’t export settings.')
+        }
     }
 
     async function importBackup(file: File) {
@@ -290,7 +293,7 @@ export default function SettingsPage() {
         </Section>}
         {category === 'backup' && <Section title="Local preferences">
             <Row title="Export settings" description="Download a JSON backup of your device defaults.">
-                <button type="button" className="v3-button v3-button-secondary" onClick={exportBackup}>Export settings</button>
+                <button type="button" className="v3-button v3-button-secondary" onClick={() => void exportBackup()}>Export settings</button>
             </Row>
             <Row id="preferences-import" title="Import settings" description="Load a StreamCloud V3 preferences backup from this device.">
                 <input id="preferences-import" className="v3-input-file" type="file" accept=".json,application/json" onChange={event => {

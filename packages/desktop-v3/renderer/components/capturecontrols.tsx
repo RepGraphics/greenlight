@@ -2,7 +2,8 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import ClipPreview from './clippreview'
 import {canShareCapture,shareCapture,type ShareResult} from '../utils/webcaptureshare'
-import {webCaptureMedia,downloadWebCapture,isWebCaptureClip,webRecordingDurations,webRecordingBitrates,webReplayDurations,type WebCaptureSession,type WebCaptureState} from '../utils/webcapture'
+import {webCaptureMedia,isWebCaptureClip,webRecordingDurations,webRecordingBitrates,webReplayDurations,type WebCaptureSession,type WebCaptureState} from '../utils/webcapture'
+import {saveWebFile} from '../utils/savefile'
 import {recordingMimeType} from '../../../desktop/renderer/lib/streamrecording'
 import {CaptureLibraryFullError,storeCapture} from '../../../desktop/renderer/lib/capturelibrary'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
@@ -85,9 +86,9 @@ export default function CaptureControls({surface,playing,connected,host,state,se
         if(!video){setError(true);return}
         session.startReplay(video,audio,replaySeconds,preferences.captureAudio)
     }
-    const download=(blob:Blob,filename:string)=>{
+    const download=async(blob:Blob,filename:string)=>{
         setError(false)
-        try{downloadWebCapture(blob,filename)}catch{setError(true)}
+        try{await saveWebFile(blob,filename)}catch{if(mounted.current)setError(true)}
     }
     const saveToLibrary=async(media:Blob,name:string)=>{
         if(storeLock.current||session.isStored(media))return
@@ -144,11 +145,11 @@ export default function CaptureControls({surface,playing,connected,host,state,se
             {state.phase==='recording'&&<button type="button" className={button} onClick={()=>session.stop()}>Stop recording</button>}
             {state.phase==='ready'&&blob&&filename&&<>
                 <button type="button" className="v3-button v3-button-primary" disabled={busy||stored} onClick={()=>void saveToLibrary(blob,filename)}>{stored?'Saved to library':'Save to library'}</button>
-                <button type="button" className={button} onClick={()=>download(blob,filename)}>Download capture</button>
+                <button type="button" className={button} onClick={()=>void download(blob,filename)}>Download capture</button>
             </>}
             {trimmedCopy&&<>
                 <button type="button" className={button} disabled={busy||trimmedStored} onClick={()=>void saveToLibrary(trimmedCopy.blob,trimmedCopy.filename)}>{trimmedStored?'Trim saved to library':'Save trim to library'}</button>
-                <button type="button" className={button} onClick={()=>download(trimmedCopy.blob,trimmedCopy.filename)}>Download trimmed copy</button>
+                <button type="button" className={button} onClick={()=>void download(trimmedCopy.blob,trimmedCopy.filename)}>Download trimmed copy</button>
             </>}
             {blob&&filename&&shareOptions.original&&<button type="button" className={button} disabled={busy} onClick={()=>void share(blob,filename)}>Share capture</button>}
             {trimmedCopy&&shareOptions.trimmed&&<button type="button" className={button} disabled={busy} onClick={()=>void share(trimmedCopy.blob,trimmedCopy.filename)}>Share trimmed copy</button>}

@@ -1,0 +1,310 @@
+package uk.repgraphics.greenlight.companion;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+
+public final class StandaloneInstrumentation extends Instrumentation {
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        start();
+    }
+
+    @Override public void onStart() {
+        Bundle output = new Bundle();
+        try {
+            WebView web = verifyFullscreen();
+            output.putString("stream", "Fullscreen playback surface passed");
+            verifyArtworkPolicy(web);
+            output.putString("artwork", "Artwork cache and packaged content policy passed");
+            verifyFileSave(web);
+            output.putString("export", "File export through Android picker passed");
+            verifySettingsImport(web);
+            output.putString("import", "Settings import through Android picker passed");
+            finish(Activity.RESULT_OK, output);
+        } catch (AssertionError | RuntimeException error) {
+            output.putString("failure", error.getMessage());
+            finish(Activity.RESULT_CANCELED, output);
+        }
+    }
+
+    private WebView verifyFullscreen() {
+        Intent intent = new Intent(getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Activity activity = startActivitySync(intent);
+        waitForIdleSync();
+        AtomicReference<WebView> browser = new AtomicReference<>();
+        runOnMainSync(() -> browser.set(findWebView(activity.findViewById(android.R.id.content))));
+        WebView web = browser.get();
+        require(web != null, "standalone WebView did not open");
+        await(() -> "\"complete\"".equals(evaluate(web, "document.readyState"))
+            && "true".equals(evaluate(web, "location.origin === 'https://appassets.androidplatform.net'")),
+            "packaged renderer did not load");
+        AtomicReference<ViewGroup> container = new AtomicReference<>();
+        int[] point = new int[2];
+        runOnMainSync(() -> {
+            container.set((ViewGroup) web.getParent().getParent());
+            web.getLocationOnScreen(point);
+            point[0] += web.getWidth() / 2;
+            point[1] += web.getHeight() / 2;
+        });
+        ViewGroup window = container.get();
+
+        String installed = evaluate(web, """
+            (() => {
+                const player = document.createElement('div')
+                player.id = 'fullscreen-fixture'
+                Object.assign(player.style, {position:'fixed', inset:0, zIndex:100000, background:'#000'})
+                const button = document.createElement('button')
+                button.textContent = 'Enter fullscreen for the test player'
+                Object.assign(button.style, {position:'absolute', inset:0, width:'100%', height:'100%'})
+                button.onclick = () => player.requestFullscreen().catch(error => {
+                    document.body.dataset.fullscreenError = error.name
+                })
+                player.appendChild(button)
+                document.body.appendChild(player)
+                return document.fullscreenEnabled
+            })()
+            """);
+        require("true".equals(installed), "WebView reported fullscreen unavailable");
+        tap(point[0], point[1]);
+        await(() -> "\"fullscreen-fixture\"".equals(evaluate(web, "document.fullscreenElement?.id"))
+            && fullscreenVisible(window), "fullscreen did not fill the Android window, request result: "
+            + evaluate(web, "document.body.dataset.fullscreenError ?? 'pending'"));
+
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        await(() -> "true".equals(evaluate(web, "document.fullscreenElement === null"))
+            && restored(window, activity), "Android Back did not restore the same player view");
+        return web;
+    }
+
+    private void verifyArtworkPolicy(WebView web) {
+        AtomicInteger cacheMode = new AtomicInteger();
+        runOnMainSync(() -> cacheMode.set(web.getSettings().getCacheMode()));
+        require(cacheMode.get() == WebSettings.LOAD_DEFAULT, "standalone WebView bypassed the HTTP cache");
+        WebResourceResponse page = new PackagedClient(getTargetContext().getAssets()).load("/home/");
+        try (InputStream ignored = page.getData()) {
+            require(page.getStatusCode() == 200, "the bundled home page was missing");
+            require("no-store".equals(page.getResponseHeaders().get("Cache-Control")),
+                "the bundled home page was cacheable");
+            String csp = page.getResponseHeaders().get("Content-Security-Policy");
+            require(csp != null && csp.contains("img-src 'self' data: blob: " + XboxRequestPolicy.artworkSources() + ";"),
+                "the bundled page artwork policy differed from the native request policy");
+        } catch (IOException error) {
+            throw new AssertionError("the bundled home page could not be closed", error);
+        }
+    }
+
+    private void verifyFileSave(WebView web) {
+        sendExport(web, "abcde000-0000-4000-8000-000000000001");
+        UiAutomation automation = getUiAutomation();
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            if (window == null || window.getPackageName() == null
+                || !window.getPackageName().toString().endsWith("documentsui")) return false;
+            String packageName = window.getPackageName().toString();
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByViewId(packageName + ":id/action_menu_save")) {
+                if (clickControl(candidate)) return true;
+            }
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("Save")) {
+                if (candidate.getText() != null && "Save".equalsIgnoreCase(candidate.getText().toString())
+                    && clickControl(candidate)) return true;
+            }
+            return false;
+        }, "the Android file picker did not offer a Save action");
+        await(() -> "\"saved\"".equals(evaluate(web, "window.exportResult")), "file save was not acknowledged");
+
+        ParcelFileDescriptor file = automation.executeShellCommand("cat /sdcard/Download/greenlight-v3-settings.json");
+        try (InputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(file)) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[256];
+            int count;
+            while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            require("{\"fixture\":true}".equals(bytes.toString(StandardCharsets.UTF_8.name())),
+                "the exported file differed from the renderer bytes");
+        } catch (IOException error) {
+            throw new AssertionError("the exported file could not be read", error);
+        }
+
+        await(() -> windowFocused(web), "Greenlight did not regain focus after saving");
+        sendExport(web, "abcde000-0000-4000-8000-000000000002");
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            return window != null && window.getPackageName() != null
+                && window.getPackageName().toString().endsWith("documentsui");
+        }, "the Android file picker did not reopen");
+        try (ParcelFileDescriptor ignored = automation.executeShellCommand("input keyevent 4")) {
+            // Android Back dismisses the system picker.
+        } catch (IOException error) {
+            throw new AssertionError("the file picker could not be dismissed", error);
+        }
+        await(() -> "\"cancelled\"".equals(evaluate(web, "window.exportResult")), "cancelled save was not acknowledged");
+    }
+
+    private void verifySettingsImport(WebView web) {
+        await(() -> windowFocused(web), "Greenlight did not regain focus after cancelling the picker");
+        require("true".equals(evaluate(web, """
+            (() => {
+                const input = document.createElement('input')
+                input.type = 'file'
+                input.accept = '.json,application/json'
+                Object.assign(input.style, {position:'absolute', inset:0, width:'100%', height:'100%'})
+                input.onchange = async () => {
+                    window.importResult = await input.files[0].text()
+                }
+                document.getElementById('fullscreen-fixture').replaceChildren(input)
+                return true
+            })()
+            """)), "JSON import fixture could not be installed");
+        int[] point = new int[2];
+        runOnMainSync(() -> {
+            web.getLocationOnScreen(point);
+            point[0] += web.getWidth() / 2;
+            point[1] += web.getHeight() / 2;
+        });
+        tap(point[0], point[1]);
+        UiAutomation automation = getUiAutomation();
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            if (window == null || window.getPackageName() == null
+                || !window.getPackageName().toString().endsWith("documentsui")) return false;
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("greenlight-v3-settings.json")) {
+                if (candidate.getText() == null || !"greenlight-v3-settings.json".contentEquals(candidate.getText())) continue;
+                if (clickControl(candidate)) return true;
+            }
+            return false;
+        }, "the Android file picker did not show the saved JSON file");
+        await(() -> "true".equals(evaluate(web, "window.importResult === '{\"fixture\":true}'")),
+            "the renderer could not read the selected JSON bytes");
+    }
+
+    private boolean windowFocused(WebView web) {
+        AtomicReference<Boolean> focused = new AtomicReference<>(false);
+        runOnMainSync(() -> focused.set(web.hasWindowFocus()));
+        return focused.get();
+    }
+
+    private static boolean clickControl(AccessibilityNodeInfo candidate) {
+        for (AccessibilityNodeInfo node = candidate; node != null; node = node.getParent()) {
+            if (node.isClickable() && node.isEnabled()) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        return false;
+    }
+
+    private void sendExport(WebView web, String id) {
+        require("true".equals(evaluate(web, """
+            (() => {
+                const bridge = window.greenlightExport
+                if (!bridge) return false
+                const id = '%s'
+                const bytes = '{"fixture":true}'
+                const post = (action, data) => bridge.postMessage(JSON.stringify({id, action, ...data}))
+                let step = 0
+                window.exportResult = 'pending'
+                bridge.onmessage = event => {
+                    const reply = JSON.parse(event.data)
+                    if (reply.id !== id) return
+                    if (reply.state !== 'ready') {
+                        window.exportResult = reply.state
+                    } else if (step++ === 0) {
+                        post('chunk', {offset: 0, base64: btoa(bytes)})
+                    } else {
+                        post('save', {})
+                    }
+                }
+                post('begin', {name:'greenlight-v3-settings.json', mime:'application/json', size:bytes.length})
+                return true
+            })()
+            """.formatted(id))), "the packaged renderer could not start a file export");
+    }
+
+    @android.annotation.TargetApi(30)
+    private boolean fullscreenVisible(ViewGroup window) {
+        AtomicReference<Boolean> visible = new AtomicReference<>(false);
+        runOnMainSync(() -> {
+            if (window.getChildCount() != 2) return;
+            View nativeView = window.getChildAt(1);
+            WindowInsets insets = nativeView.getRootWindowInsets();
+            visible.set(nativeView.getWidth() == window.getWidth() && nativeView.getHeight() == window.getHeight()
+                && insets != null && !insets.isVisible(WindowInsets.Type.statusBars())
+                && !insets.isVisible(WindowInsets.Type.navigationBars()));
+        });
+        return visible.get();
+    }
+
+    private boolean restored(ViewGroup window, Activity activity) {
+        AtomicReference<Boolean> ready = new AtomicReference<>(false);
+        runOnMainSync(() -> ready.set(window.getChildCount() == 1 && !activity.isFinishing() && activity.hasWindowFocus()));
+        return ready.get();
+    }
+
+    private void tap(int x, int y) {
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            MotionEvent event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0);
+            try { sendPointerSync(event); } finally { event.recycle(); }
+        }
+    }
+
+    private String evaluate(WebView web, String script) {
+        AtomicReference<String> result = new AtomicReference<>();
+        CountDownLatch finished = new CountDownLatch(1);
+        runOnMainSync(() -> web.evaluateJavascript(script, value -> {
+            result.set(value);
+            finished.countDown();
+        }));
+        try {
+            require(finished.await(3, TimeUnit.SECONDS), "WebView did not answer JavaScript");
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("WebView verification interrupted", error);
+        }
+        return result.get();
+    }
+
+    private static WebView findWebView(View view) {
+        if (view instanceof WebView web) return web;
+        if (view instanceof ViewGroup group) {
+            for (int index = 0; index < group.getChildCount(); index++) {
+                WebView candidate = findWebView(group.getChildAt(index));
+                if (candidate != null) return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static void await(BooleanSupplier accepted, String failure) {
+        long deadline = SystemClock.elapsedRealtime() + 10000;
+        do {
+            if (accepted.getAsBoolean()) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError(failure);
+    }
+
+    private static void require(boolean condition, String failure) {
+        if (!condition) throw new AssertionError(failure);
+    }
+}

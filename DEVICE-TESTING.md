@@ -1,12 +1,12 @@
 # PC and Android device testing
 
-Use the same commit for all components. The PC and Android test builds workflow can be run manually against main-v2 after it is merged, and uploads Windows x64 V2 installers, an experimental V3 Electron ZIP, V3 static web assets and a debug Android APK. No releases are published. PR artifacts are built from the PR merge revision. Download only artifacts from a trusted successful run and note the commit SHA in bug reports.
+Use the same commit for all components. The PC and Android test builds workflow can be run manually against main-v2 after it is merged, and uploads Windows x64 V2 installers, an experimental V3 Electron ZIP, V3 static web assets and debug APKs for the standalone and companion Android apps. No releases are published. PR artifacts are built from the PR merge revision. Download only artifacts from a trusted successful run and note the commit SHA in bug reports.
 
 ## Download and verify matching CI builds
 
-Open [PC and Android test builds](https://github.com/RepGraphics/greenlight/actions/workflows/device-test-builds.yml), select Run workflow on main-v2, and use a successful run. The verification job checks that all four component artifacts are present, starts the same-revision local backend using the downloaded web assets, and checks the local home route, POST-only RPC boundary and no-store headers without signing in or contacting Xbox.
+Open [PC and Android test builds](https://github.com/RepGraphics/greenlight/actions/workflows/device-test-builds.yml), select Run workflow on main-v2, and use a successful run. The verification job checks that all five component artifacts are present, starts the same-revision local backend using the downloaded web assets, and checks the local home route, POST-only RPC boundary and no-store headers without signing in or contacting Xbox.
 
-Download the four component artifacts and the verification artifact. Extract each component ZIP into a directory named exactly as its artifact (including the commit suffix), alongside SHA256SUMS.txt and BUILD-COMMIT.txt from the verification artifact. On a POSIX shell, run `sha256sum -c SHA256SUMS.txt` from that directory. On Windows, use `Get-FileHash -Algorithm SHA256` on individual extracted files and compare with the corresponding checksum entry. Checksums verify matching bytes, not publisher identity or code signing. The APK and development installers may be unsigned or debug-signed; the local smoke test is not a real Xbox or Android device test.
+Download the five component artifacts and the verification artifact. Extract each component ZIP into a directory named exactly as its artifact (including the commit suffix), alongside SHA256SUMS.txt and BUILD-COMMIT.txt from the verification artifact. On a POSIX shell, run `sha256sum -c SHA256SUMS.txt` from that directory. On Windows, use `Get-FileHash -Algorithm SHA256` on individual extracted files and compare with the corresponding checksum entry. Checksums verify matching bytes, not publisher identity or code signing. The APK and development installers may be unsigned or debug-signed; the local smoke test is not a real Xbox or Android device test.
 
 ## Fast V3 syntax check
 
@@ -57,23 +57,25 @@ Visit http://127.0.0.1:8787/home/ on the PC. The static export is packages/deskt
 
 ## Android
 
-Install JDK 17, Gradle 8.11.1, Android SDK platform 35 and Build Tools 35.0.0 using Android Studio or the command-line tools. Ensure JAVA_HOME, ANDROID_HOME and gradle are configured.
+Install the artifact named `greenlight-android-standalone-debug-<commit>`. It opens directly to Microsoft sign-in and needs only the Xbox and Microsoft services. It can be installed alongside the companion APK.
 
-```powershell
+To build it locally, install JDK 17, Gradle 8.11.1, Android SDK platform 35 and Build Tools 35.0.0, and run from the repository root:
+
+```sh
+yarn build:depsv3
+yarn desktopv3 build:android
 cd packages/android
-gradle --no-daemon :app:assembleDebug :app:lintDebug
-adb devices
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-cd ../..
+gradle --no-daemon :app:assembleStandaloneDebug :app:lintStandaloneDebug
+adb install -r app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
 ```
 
-Enable USB debugging and authorize the PC, or transfer the APK to the phone and install it manually. If an existing debug installation has a different signing key, Android rejects the update; uninstalling that app deletes its local data. The debug APK is not a standalone native Xbox client and does not require Play Store signing.
+Use an up-to-date Android System WebView. For a clean backend-independence check, leave Electron and the V3 backend stopped. Open the app, authorize the Microsoft device code, stream a cloud game and use Remote Play with a configured console. End both sessions from the player and verify a second session can start. The Android CI smoke test covers offline startup. The platform tests use fixture responses for sign-in, discovery and session calls.
 
-For the experimental Private V3 backend mode, configure a trusted private HTTPS origin on port 443 with a valid certificate, forwarding to your matching local V3 web/RPC backend through an access-controlled private network or VPN. Enforce gateway access without HTTP Basic challenges or cross-origin authentication redirects. Android refuses HTTP, non-default HTTPS ports, certificate bypass and external WebView navigation. Do not expose the RPC backend publicly or bind it to an unprotected LAN interface. Desktop companion mode instead uses the V2 WebUI, which listens on loopback and requires its own authenticated private HTTPS reverse proxy and access token. See packages/android/README.md and packages/desktop-v3/AUTH-BOUNDARY.md.
+The optional companion APK uses the original desktop and private backend modes. See the [Android guide](packages/android/README.md) for deployment requirements.
 
 ## Device checklist
 
 - V2: sign in, discover Xbox, test Classic and experimental V3 Remote Play, controller input, audio, captures, end and reconnect.
 - Separate V3 Electron and web: sign in, Remote Play and Cloud Gaming, controller presets, touch, voice chat (compatible browser), captures/replay, and session termination.
-- Android: both connection modes, rotation, keyboard, native fullscreen and Back, external Microsoft sign-in for Private V3, physical controller and touch, and explicit stream termination before disconnecting.
+- Android: standalone Microsoft sign-in and both streaming modes, rotation, fullscreen and Back, physical controller and touch input, audio, background and resume, and acknowledged stream termination. Test the companion modes separately when targeting their APK.
 - Record build SHA, OS/device, player engine and failure stage. Export sanitized diagnostics where available; never attach tokens or authentication screenshots. Compilation and automated checks do not establish real Xbox interoperability.

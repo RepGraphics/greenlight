@@ -2,12 +2,13 @@ import {useEffect, useRef, useState} from 'react'
 import Head from 'next/head'
 import {Download, Film, Image as ImageIcon, Images, ListChecks, Search, Trash2, X} from 'lucide-react'
 import {
-    captureLimitBytes, captureLimitCount, captureName, deleteCapture, deleteCaptures, downloadCapture, filterCaptures,
+    captureLimitBytes, captureLimitCount, captureName, deleteCapture, deleteCaptures, filterCaptures,
     getCapture, listCaptures, renameCapture, visibleCaptureSelection, type Capture, type CaptureInfo, type CaptureSort,
 } from '../../../desktop/renderer/lib/capturelibrary'
 import {recordingLimitBytes} from '../../../desktop/renderer/lib/streamrecording'
 import DashboardLayout from '../components/dashboardlayout'
 import {useAuth} from '../contexts/AuthContext'
+import {saveWebFile} from '../utils/savefile'
 
 const secondary='v3-button v3-button-secondary'
 const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
@@ -67,8 +68,14 @@ function CaptureDialog({capture,onClose,onRename,onDelete}:{capture:Capture;onCl
             {capture.kind==='screenshot'?<img src={url} alt="Game screenshot"/>:<video src={url} controls playsInline preload="metadata" aria-label="Game clip"/>}
         </div>}
         <div className="v3-actions">
-            <button type="button" className="v3-button v3-button-primary" disabled={busy} onClick={()=>{
-                try{downloadCapture(capture.blob,capture.name);setError('')}catch{setError('StreamCloud couldn’t start the download.')}
+            <button type="button" className="v3-button v3-button-primary" disabled={busy} onClick={async()=>{
+                if(pending.current)return
+                pending.current=true
+                setBusy(true)
+                setError('')
+                try{await saveWebFile(capture.blob,capture.name)}
+                catch{if(mounted.current)setError('StreamCloud couldn’t save this capture.')}
+                finally{pending.current=false;if(mounted.current)setBusy(false)}
             }}><Download size={16} aria-hidden="true"/> Download</button>
             <button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit('rename');setDraft(capture.name);setError('')}}>Rename</button>
             <button type="button" className={secondary} disabled={busy} onClick={()=>{setEdit('delete');setError('')}}>Delete</button>
