@@ -6,6 +6,7 @@ import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinp
 import CaptureControls from './capturecontrols'
 import {WebCaptureSession,webCaptureMedia,type WebCaptureState} from '../utils/webcapture'
 import StreamWorkspace from './streamworkspace'
+import useAndroidBack from '../hooks/useandroidback'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
 import {webQualityAdvice,webRecoveryBitrate} from '../utils/webqualityadvice'
@@ -266,6 +267,12 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         if(captureSession.hasUnsavedCapture())setLeaveRequested(true)
         else onExit()
     },[captureSession,onExit])
+    useAndroidBack(()=>{
+        if(phaseRef.current!=='idle')return false
+        if(leaveRequested)setLeaveRequested(false)
+        else leaveSetup()
+        return true
+    })
     const end=async(action:EndAction={destination:'browse'})=>{
         if(phaseRef.current==='stopping')return
         if(phaseRef.current==='idle'){leaveSetup();return}

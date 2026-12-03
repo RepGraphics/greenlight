@@ -67,6 +67,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("navigation", "Android portrait and landscape navigation passed");
             verifyNativeDiagnostics(web);
             output.putString("diagnostics", "Settings opened the Android diagnostics dialog");
+            verifyBackNavigation(web);
+            output.putString("back", "Android Back navigated settings, profile and playback");
             verifyPreferencesReopen(activity, web);
             output.putString("storage", "Saved V3 appearance restored after reopening");
             finish(Activity.RESULT_OK, output);
@@ -86,11 +88,23 @@ public final class StandaloneInstrumentation extends Instrumentation {
         try {
             clickControl(web, "button", "Sign in with Microsoft");
             clickControl(web, "nav a", "Consoles");
+            clickControl(web, "article button", "Personalize", "Fixture Standby Xbox");
+            await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('dialog[open]'))")),
+                "console personalization did not open");
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            await(() -> "true".equals(evaluate(web, """
+                !document.querySelector('dialog[open]') && document.querySelector('h1')?.textContent === 'My Consoles'
+                """)) && windowFocused(web), "Android Back did not dismiss console personalization");
             clickControl(web, "article button", "Remote Play", "Fixture Standby Xbox");
             clickControl(web, "button", "Start Remote Play");
             verifyRemotePlayReport(web);
             clickControl(web, "button", "End stream and return to setup");
-            clickControl(web, "button", "Back to consoles");
+            await(() -> "true".equals(evaluate(web, """
+                [...document.querySelectorAll('button')].some(node => node.textContent.trim() === 'Back to consoles')
+                """)), "the ended session did not return to setup");
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            await(() -> "true".equals(evaluate(web, "document.querySelector('h1')?.textContent === 'My Consoles'")),
+                "Android Back did not exit stream setup");
             clickControl(web, "article button", "Remote Play", "Fixture Awake Xbox");
             clickControl(web, "button", "Start Remote Play");
             await(() -> "true".equals(evaluate(web, """
@@ -100,6 +114,14 @@ public final class StandaloneInstrumentation extends Instrumentation {
                         && video.videoHeight === 180 && video.currentTime > 0
                 })()
                 """)), "the powered-on Remote Play session did not render the fixture video");
+            clickControl(web, "button[aria-label=\"Stream controls\"]", "Controls");
+            await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-playback-tools:not([hidden])'))")),
+                "stream controls did not open");
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            await(() -> "true".equals(evaluate(web, """
+                Boolean(document.querySelector('.v3-playback-tools[hidden]'))
+                    && Boolean(document.querySelector('#playerContainer video')?.videoWidth)
+                """)) && windowFocused(web), "Android Back did not close the tools while keeping the stream active");
             clickControl(web, "button", "End session");
             await(() -> "true".equals(evaluate(web, """
                 JSON.stringify(window.remotePlayFixture.attempts) ===
@@ -160,7 +182,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
     private void verifyNativeDiagnostics(WebView web) {
         evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
         clickControl(web, "nav a", "Settings");
-        clickControl(web, ".v3-settings-nav button", "Compatibility");
+        clickControl(web, ".v3-android-settings-nav button", "Compatibility");
         String point = evaluate(web, """
             (() => {
                 const link = document.querySelector('a[href="/android/share-diagnostics"]')
@@ -183,6 +205,31 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }, "the app did not open the native diagnostics confirmation");
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         await(() -> windowFocused(web), "the app did not regain focus after dismissing diagnostics");
+    }
+
+    private void verifyBackNavigation(WebView web) {
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelector('h1')?.textContent === 'Settings'
+                && document.querySelectorAll('.v3-android-settings-nav button').length === 9
+                && !document.querySelector('.v3-preference-section')
+            """)), "Android Back did not return to the settings categories");
+        clickControl(web, ".v3-android-settings-nav button", "Appearance");
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelector('h1')?.textContent === 'Appearance' && Boolean(document.querySelector('#application-theme'))
+            """)), "the Android appearance category did not open");
+        clickControl(web, "button[aria-label=\"Back to settings\"]", "");
+        await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-android-settings-nav'))")),
+            "the in-app back button did not return to settings");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        await(() -> "true".equals(evaluate(web, "location.pathname === '/home/'")) && windowFocused(web),
+            "Android Back did not return from Settings to Cloud");
+        clickControl(web, "nav a", "Profile");
+        clickControl(web, "main a", "Activity");
+        await(() -> "true".equals(evaluate(web, "location.pathname === '/activity/'")), "profile activity did not open");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        await(() -> "true".equals(evaluate(web, "location.pathname === '/profile/'")) && windowFocused(web),
+            "Android Back did not return from Activity to Profile");
     }
 
     private void verifyRemotePlayReport(WebView web) {
@@ -223,7 +270,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 return true
             })()
             """.formatted(heading, selector, label);
-        await(() -> "true".equals(evaluate(web, script)), "Remote Play control was unavailable: " + label + " " + heading);
+        await(() -> "true".equals(evaluate(web, script)), "App control was unavailable: " + selector + " " + label + " " + heading);
     }
 
     private void verifyBridgeRejection(WebView web) {

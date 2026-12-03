@@ -696,6 +696,30 @@ a.v3-achievement-tile { align-items: center; }
 .v3-android-navigation a[aria-current] .v3-android-navigation-icon {
   background: color-mix(in srgb, var(--v3-surface), var(--v3-accent) 18%);
 }
+.v3-android-settings-nav {
+  display: grid;
+  max-width: 42rem;
+  border-radius: 16px;
+  background: var(--v3-surface);
+}
+.v3-android-settings-nav button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 10px 16px;
+  text-align: start;
+  font-weight: 600;
+}
+.v3-android-settings-nav button + button { border-top: 1px solid var(--v3-border); }
+.v3-android-settings-nav button:focus-visible { outline-offset: -3px; }
+.v3-android-settings-nav button:active { background: var(--v3-control); }
+.v3-android-settings-nav button svg:first-child { color: var(--v3-accent); }
+.v3-android-settings-nav button svg:last-child { color: var(--v3-muted); }
+.v3-android-settings-header { flex-wrap: nowrap; justify-content: flex-start; }
+.v3-android-settings-header > .v3-button { width: 48px; min-height: 48px; padding: 0; }
+.v3-platform-android .v3-page-header h1[tabindex="-1"]:focus { outline: none; }
 
 @media (max-width: 730px) {
   .auth-layout { grid-template-columns: minmax(0, 1fr); width: min(100%, 480px); gap: 23px; }

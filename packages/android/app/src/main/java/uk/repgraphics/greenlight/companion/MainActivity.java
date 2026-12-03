@@ -54,6 +54,7 @@ public final class MainActivity extends Activity {
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private WebView browser;
+    private boolean backDispatchPending;
     private XboxTransport xboxTransport;
     private FileExport fileExport;
     private ValueCallback<Uri[]> settingsImport;
@@ -671,6 +672,7 @@ public final class MainActivity extends Activity {
         if (display.disconnected()) applyDisplay();
         clientControls = null;
         browser = null;
+        backDispatchPending = false;
         origin = null;
         token = null;
         challenged = false;
@@ -724,8 +726,20 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (closeFullscreenView()) return;
         if (display.exit()) applyDisplay();
+        else if (BuildConfig.STANDALONE && browser != null && origin.allows(browser.getUrl())) dispatchAppBack();
         else if (browser != null) confirmDisconnect();
         else super.onBackPressed();
+    }
+
+    private void dispatchAppBack() {
+        if (backDispatchPending) return;
+        backDispatchPending = true;
+        WebView web = browser;
+        web.evaluateJavascript("window.dispatchEvent(new Event('greenlight:android-back', {cancelable:true}))", result -> {
+            if (web != browser) return;
+            backDispatchPending = false;
+            if (!"false".equals(result) && hasWindowFocus() && !isFinishing()) confirmDisconnect();
+        });
     }
     @Override protected void onPause() {
         resumed = false;

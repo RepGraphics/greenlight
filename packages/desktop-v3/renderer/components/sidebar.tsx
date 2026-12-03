@@ -22,7 +22,7 @@ const androidPages = [
     {path: '/settings', label: 'Settings', Icon: Settings2},
 ]
 const android = process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'
-const profilePages = ['/profile', '/achievements', '/captures', '/activity']
+export const profileDetailPages = ['/achievements', '/captures', '/activity']
 
 export default function Sidebar() {
     const router = useRouter()
@@ -34,7 +34,7 @@ export default function Sidebar() {
 
     if (android) return <nav className="v3-android-navigation" aria-label="StreamCloud">
         {androidPages.map(({path, label, Icon}) => <Link key={path} href={path + '/'}
-            aria-current={pathname === path ? 'page' : path === '/profile' && profilePages.includes(pathname) ? 'location' : undefined}>
+            aria-current={pathname === path ? 'page' : path === '/profile' && profileDetailPages.includes(pathname) ? 'location' : undefined}>
             <span className="v3-android-navigation-icon"><Icon size={21} aria-hidden="true"/></span>
             <span>{label}</span>
         </Link>)}

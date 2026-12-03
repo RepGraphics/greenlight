@@ -1,7 +1,7 @@
-import {useState, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type ReactNode} from 'react'
 import Head from 'next/head'
 import DeviceCompatibility from '../components/devicecompatibility'
-import {AudioLines, Cloud, Gamepad2, HardDrive, LayoutGrid, ListChecks, Video, Monitor, Palette} from 'lucide-react'
+import {ArrowLeft, AudioLines, ChevronRight, Cloud, Gamepad2, HardDrive, LayoutGrid, ListChecks, Video, Monitor, Palette} from 'lucide-react'
 import ControllerBindings from '../components/controllerbindings'
 import ControllerCalibration from '../components/controllercalibration'
 import KeyboardBindings from '../components/keyboardbindings'
@@ -35,6 +35,8 @@ const categories = [
     {id: 'backup', label: 'Backup', Icon: HardDrive},
     {id: 'device', label: 'Compatibility', Icon: Monitor},
 ] as const
+type Category = (typeof categories)[number]['id']
+const android = process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'
 const languageNames = new Intl.DisplayNames(['en'], {type: 'language'})
 const backupFormat = 'greenlight-v3-preferences'
 const themeNames = {graphite:'Graphite',midnight:'Midnight',oled:'OLED',contrast:'High contrast'}
@@ -75,11 +77,19 @@ const bitrateChoices = sessionBitrates.map(cap => <option value={cap} key={cap}>
 export default function SettingsPage() {
     const {desktop} = useAuth()
     const {preferences, savePreferences, ready, storageAvailable} = useStreamPreferences()
-    const [category, setCategory] = useState<(typeof categories)[number]['id']>('streaming')
+    const [category, setCategory] = useState<Category | null>(android ? null : 'streaming')
     const [backupStatus, setBackupStatus] = useState('')
     const [backupError, setBackupError] = useState(false)
+    const heading = useRef<HTMLHeadingElement>(null)
+    const categoryTitle = android ? categories.find(item => item.id === category)?.label : undefined
     const profile = preferredControllerProfile(preferences)
     const update = (changes: Partial<StreamPreferences>) => savePreferences(previous => ({...previous, ...changes}))
+
+    useEffect(() => {
+        if (!android) return
+        heading.current?.closest('main')?.scrollTo({top: 0})
+        heading.current?.focus({preventScroll: true})
+    }, [category])
 
     const exportBackup = async () => {
         const blob = new Blob([JSON.stringify({format: backupFormat, version: 1, preferences: portableStreamPreferences(preferences)}, null, 2)], {type: 'application/json'})
@@ -110,20 +120,35 @@ export default function SettingsPage() {
         }
     }
 
-    return <DashboardLayout>
-        <Head><title>Settings · StreamCloud V3</title></Head>
-        <header className="v3-page-header">
-            <div><h1>Settings</h1><p>Preferences are saved on this device.</p></div>
-        </header>
+    return <DashboardLayout onAndroidBack={() => {
+        if (!category) return false
+        setCategory(null)
+        return true
+    }}>
+        <Head><title>{`${categoryTitle ?? 'Settings'} · StreamCloud V3`}</title></Head>
+        {categoryTitle ? <header className="v3-page-header v3-android-settings-header">
+            <button type="button" className="v3-button v3-button-secondary" aria-label="Back to settings" onClick={() => setCategory(null)}>
+                <ArrowLeft size={21} aria-hidden="true"/>
+            </button>
+            <h1 ref={heading} tabIndex={-1}>{categoryTitle}</h1>
+        </header> : <header className="v3-page-header">
+            <div><h1 ref={heading} tabIndex={android ? -1 : undefined}>Settings</h1><p>Preferences are saved on this device.</p></div>
+        </header>}
         {!storageAvailable && <p className="v3-notice" role="status">Changes apply until this window closes. Local storage is unavailable.</p>}
-        <nav className="v3-settings-nav" aria-label="Settings categories">
+        {android ? !category && <nav className="v3-android-settings-nav" aria-label="Settings categories">
+            {categories.map(({id, label, Icon}) => <button key={id} type="button" onClick={() => setCategory(id)}>
+                <Icon size={21} aria-hidden="true"/>
+                <span>{label}</span>
+                <ChevronRight size={18} aria-hidden="true"/>
+            </button>)}
+        </nav> : <nav className="v3-settings-nav" aria-label="Settings categories">
             {categories.map(({id, label, Icon}) => <button key={id} type="button" aria-pressed={category === id} onClick={event => {
                 setCategory(id)
                 event.currentTarget.closest('main')?.scrollTo({top: 0})
             }}>
                 <Icon size={17} aria-hidden="true"/>{label}
             </button>)}
-        </nav>
+        </nav>}
         {category === 'streaming' && <>
             {desktop && <Section title="Startup">
                 <Row id="start-page" title="Open after sign-in" description="Choose where StreamCloud opens after you select an Xbox account.">
@@ -287,7 +312,7 @@ export default function SettingsPage() {
         </Section>}
         {category === 'device' && <>
             <DeviceCompatibility/>
-            {process.env.NEXT_PUBLIC_BUILD_TARGET === 'android' && <Section title="Android app">
+            {android && <Section title="Android app">
                 <Row title="Connection diagnostics" description="Review and share a report about the Android client.">
                     <a href="/android/share-diagnostics" className="v3-button v3-button-secondary">Share diagnostics</a>
                 </Row>

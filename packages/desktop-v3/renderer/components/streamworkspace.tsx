@@ -3,6 +3,7 @@ import {Activity, Camera, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monit
 import FullscreenSurface from './fullscreensurface'
 import {shortcutAction, shortcutKeys, type StreamAction} from '../../../desktop/renderer/lib/streamshortcuts'
 import type {PlaybackShortcuts} from '../../shared/streampreferences'
+import useAndroidBack from '../hooks/useandroidback'
 
 const sections = [
     {name: 'Playback', icon: Monitor},
@@ -46,6 +47,11 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
     const closeButton=useRef<HTMLButtonElement>(null)
     const connected=status==='Connected'
     const close=useCallback(()=>{setOpen(false);toolsButton.current?.focus()},[])
+    useAndroidBack(()=>{
+        if(!open)return false
+        close()
+        return true
+    })
     useEffect(()=>{
         if(!open)return
         const surface=workspace.current
