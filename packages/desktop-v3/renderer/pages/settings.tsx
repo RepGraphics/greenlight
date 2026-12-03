@@ -62,11 +62,11 @@ function Row({id, title, description, children}: {id?: string; title: string; de
     </div>
 }
 
-function Toggle({id, title, description, checked, onChange}: {
-    id: string; title: string; description?: string; checked: boolean; onChange: (value: boolean) => void
+function Toggle({id, title, description, checked, disabled, onChange}: {
+    id: string; title: string; description?: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void
 }) {
     return <Row id={id} title={title} description={description}>
-        <input id={id} type="checkbox" className="v3-switch" checked={checked} onChange={event => onChange(event.target.checked)}/>
+        <input id={id} type="checkbox" className="v3-switch" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)}/>
     </Row>
 }
 
@@ -161,6 +161,10 @@ export default function SettingsPage() {
                 <Toggle id="remote-auto-reconnect" title="Automatically reconnect Remote Play" checked={preferences.remoteAutoReconnect}
                     description="Retry once after an interrupted stream that was already playing video."
                     onChange={remoteAutoReconnect => update({remoteAutoReconnect})}/>
+                <Toggle id="remote-adaptive-reconnect" title="Lower bitrate during automatic reconnect"
+                    description="Use a lower bitrate for the retry when recent measurements show sustained latency or jitter."
+                    checked={preferences.remoteAdaptiveReconnect} disabled={!preferences.remoteAutoReconnect}
+                    onChange={remoteAdaptiveReconnect => update({remoteAdaptiveReconnect})}/>
             </Section>
             <Section title="Session">
                 <Row id="stream-language" title="Preferred game language" description="Requested for new sessions where Xbox and the game support it.">
@@ -170,6 +174,9 @@ export default function SettingsPage() {
                     </select>
                 </Row>
                 <Toggle id="stream-stats" title="Show performance statistics" description="Show the connection overlay when playback starts." checked={preferences.showStats} onChange={showStats => update({showStats})}/>
+                <Toggle id="stream-keep-awake" title="Keep screen awake while streaming"
+                    description="Prevent the display from sleeping while a stream is playing in a visible window."
+                    checked={preferences.keepScreenAwake} onChange={keepScreenAwake => update({keepScreenAwake})}/>
             </Section>
         </>}
         {category === 'setups' && <SavedStreamSetups/>}

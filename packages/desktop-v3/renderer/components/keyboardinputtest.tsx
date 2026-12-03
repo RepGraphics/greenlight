@@ -42,7 +42,7 @@ function InputReadout({bindings}: {bindings: KeyboardController}) {
             else if (!input.usesMouse) setCapture('keyboard')
             else setCapture(typeof element.requestPointerLock === 'function' ? 'ready' : 'unsupported')
         }
-        const captureFailed = () => {if (isFocused()) setCapture('denied')}
+        const captureFailed = () => {if (isFocused() && document.pointerLockElement !== element) setCapture('denied')}
         let shown = neutral
         let lastPress = ''
         let frame: number

@@ -4,7 +4,11 @@ export async function readLocalArtwork(file: File, width: number, height: number
     if (!imageFileTypes.split(',').includes(file.type) || file.size > 12 * 1024 * 1024) {
         throw Error('Choose a PNG, JPEG or WebP image under 12 MB.')
     }
-    const image = await createImageBitmap(file)
+    return resizeLocalArtwork(file, width, height, maxLength)
+}
+
+export async function resizeLocalArtwork(blob: Blob, width: number, height: number, maxLength: number) {
+    const image = await createImageBitmap(blob)
     try {
         const canvas = document.createElement('canvas')
         const scale = Math.min(width / image.width, height / image.height, 1)

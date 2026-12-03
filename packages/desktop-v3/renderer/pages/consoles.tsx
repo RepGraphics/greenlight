@@ -101,8 +101,14 @@ export default function ConsolesPage(){
             return {...previous,lastPlayedConsoles:id?[{account:uhs,id},...others]:others}
         })
     }
+    const openCheck=(target:ConsoleSummary)=>{setChecking(target);void load()}
+    const check=checking&&<ConsolePlayCheck name={checkedConsole?.name??checking.name} lookup={lookup} loading={loading}
+        account={{authorized,region}} onRefresh={load} onClose={()=>setChecking(null)}
+        onWake={desktop?window.greenlightDesktop?.consoles?.wake:undefined}
+        onOpenSetup={selected?undefined:()=>{if(checkedConsole){setChecking(null);setSelected(checkedConsole)}}}/>
     if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'home'}}
-        onExit={()=>setSelected(null)} onPlaybackReady={()=>rememberConsole(selected.id)}/>
+        onExit={()=>{setChecking(null);setSelected(null)}} onPlaybackReady={()=>rememberConsole(selected.id)}
+        onCheckConsole={()=>openCheck(selected)} consoleCheck={check}/>
     return <DashboardLayout>
         <Head><title>StreamCloud — My Consoles</title></Head>
         <header className="v3-page-header v3-consoles-header">
@@ -167,7 +173,7 @@ export default function ConsolesPage(){
                             <p className={ready?'v3-console-ready':'v3-muted'}>{ready?'Remote Play enabled':'Check this Xbox’s Remote Play setup.'}</p>
                             <div className="v3-actions">
                                 <button type="button" disabled={!ready||!canStart} className="v3-button v3-button-primary" onClick={()=>setSelected(item)}>Remote Play <ArrowRight size={16} aria-hidden="true"/></button>
-                                <button type="button" className="v3-button v3-button-secondary" aria-label={'Check Remote Play for '+item.name} onClick={()=>{setChecking(item);void load()}}><Stethoscope size={16} aria-hidden="true"/> Check Remote Play</button>
+                                <button type="button" className="v3-button v3-button-secondary" aria-label={'Check Remote Play for '+item.name} onClick={()=>openCheck(item)}><Stethoscope size={16} aria-hidden="true"/> Check Remote Play</button>
                                 <button type="button" disabled={!preferencesReady} className="v3-button v3-button-secondary" aria-label={'Personalize '+item.name} onClick={()=>setEditing({...item,name:item.originalName})}><Palette size={16} aria-hidden="true"/> Personalize</button>
                             </div>
                         </div>
@@ -175,10 +181,7 @@ export default function ConsolesPage(){
                 })}
             </div>
         </section>
-        {checking&&<ConsolePlayCheck name={checkedConsole?.name??checking.name} lookup={lookup} loading={loading}
-            account={{authorized,region}} onRefresh={load} onClose={()=>setChecking(null)}
-            onWake={desktop?window.greenlightDesktop?.consoles?.wake:undefined}
-            onOpenSetup={()=>{if(checkedConsole){setChecking(null);setSelected(checkedConsole)}}}/>}
+        {check}
         {editing&&<EditConsoleAppearance key={editing.id} originalName={editing.name}
             value={appearances.get(editing.id)??{account:uhs,id:editing.id,icon:'console'}}
             onClose={()=>setEditing(null)}

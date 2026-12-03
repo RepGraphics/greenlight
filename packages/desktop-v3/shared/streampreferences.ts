@@ -34,6 +34,7 @@ export interface StreamPreferences {
     resolution: 720 | 1080
     bitrate: number
     showStats: boolean
+    keepScreenAwake: boolean
     startPage: 'cloud' | 'consoles'
     recordSessionHistory: boolean
     multipleControllers: boolean
@@ -48,6 +49,7 @@ export interface StreamPreferences {
     remoteResolution: 720 | 1080 | null
     remoteBitrate: number | null
     remoteAutoReconnect: boolean
+    remoteAdaptiveReconnect: boolean
     gameLanguage: string
     volume: number
     muted: boolean
@@ -65,6 +67,12 @@ export interface StreamPreferences {
     libraryLayout: 'grid' | 'list'
     librarySort: CloudSort
     showUnavailable: boolean
+    friendsFilter: 'all' | 'online' | 'offline' | 'favorites'
+    friendsSort: 'online' | 'name' | 'reverse' | 'favorites'
+    achievementGamesFilter: 'all' | 'started' | 'complete'
+    achievementGamesSort: 'default' | 'name' | 'recent' | 'score' | 'completion'
+    achievementsFilter: 'all' | 'unlocked' | 'locked'
+    achievementsSort: 'default' | 'name' | 'points'
     targetSetups: SavedTargetSetup[]
     consoleAppearances: ConsoleAppearance[]
     consolePins: ConsoleReference[]
@@ -73,14 +81,16 @@ export interface StreamPreferences {
 }
 
 export const defaultStreamPreferences: StreamPreferences = {
-    resolution: 1080, bitrate: 0, showStats: true, startPage: 'cloud', recordSessionHistory: false, multipleControllers: true,
+    resolution: 1080, bitrate: 0, showStats: true, keepScreenAwake: false, startPage: 'cloud', recordSessionHistory: false, multipleControllers: true,
     keyboard: false, keyboardControls: normalizeKeyboardController(null), ...normalizeAppearance(null,null), vibration: true, preset: 'standard', deadzone: null,
     playbackShortcuts: normalizePlaybackShortcuts(null),
-    remoteResolution: null, remoteBitrate: null, remoteAutoReconnect: false, gameLanguage: '',
+    remoteResolution: null, remoteBitrate: null, remoteAutoReconnect: false, remoteAdaptiveReconnect: false, gameLanguage: '',
     volume: 1, muted: false, videoFilters: validateVideoFilters(null), videoUpscale: 'off',
     consolePaired: false, touch: 'off', invertY: null, swapSticks: null, buttonMapping: null,
     clipSeconds: 60, clipBitrate: 3000000, replaySeconds: 30, captureAudio: true,
     libraryLayout: 'grid', librarySort: 'az', showUnavailable: false, targetSetups: [], consoleAppearances: [], consolePins: [], lastPlayedConsoles: [], profileAppearances: [],
+    friendsFilter: 'all', friendsSort: 'online',
+    achievementGamesFilter: 'all', achievementGamesSort: 'default', achievementsFilter: 'all', achievementsSort: 'default',
 }
 
 export function normalizeStreamPreferences(input: unknown): StreamPreferences {
@@ -92,6 +102,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         resolution: value.resolution === 720 ? 720 : defaults.resolution,
         bitrate: validSessionBitrate(value.bitrate) ? value.bitrate : defaults.bitrate,
         showStats: typeof value.showStats === 'boolean' ? value.showStats : defaults.showStats,
+        keepScreenAwake: value.keepScreenAwake === true,
         startPage: value.startPage === 'consoles' ? 'consoles' : defaults.startPage,
         recordSessionHistory: value.recordSessionHistory === true,
         multipleControllers: typeof value.multipleControllers === 'boolean' ? value.multipleControllers : defaults.multipleControllers,
@@ -105,6 +116,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         remoteResolution: value.remoteResolution === 720 || value.remoteResolution === 1080 ? value.remoteResolution : null,
         remoteBitrate: validSessionBitrate(value.remoteBitrate) ? value.remoteBitrate : null,
         remoteAutoReconnect: value.remoteAutoReconnect === true,
+        remoteAdaptiveReconnect: value.remoteAdaptiveReconnect === true,
         gameLanguage: streamLanguages.find(language => language === value.gameLanguage) ?? '',
         volume: typeof value.volume === 'number' && value.volume >= 0 && value.volume <= 1 ? value.volume : defaults.volume,
         muted: value.muted === true,
@@ -123,6 +135,12 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         libraryLayout: value.libraryLayout === 'list' ? 'list' : 'grid',
         librarySort: value.librarySort === 'za' || value.librarySort === 'publisher' || value.librarySort === 'recent' ? value.librarySort : defaults.librarySort,
         showUnavailable: value.showUnavailable === true,
+        friendsFilter: value.friendsFilter === 'online' || value.friendsFilter === 'offline' || value.friendsFilter === 'favorites' ? value.friendsFilter : defaults.friendsFilter,
+        friendsSort: value.friendsSort === 'name' || value.friendsSort === 'reverse' || value.friendsSort === 'favorites' ? value.friendsSort : defaults.friendsSort,
+        achievementGamesFilter: value.achievementGamesFilter === 'started' || value.achievementGamesFilter === 'complete' ? value.achievementGamesFilter : defaults.achievementGamesFilter,
+        achievementGamesSort: value.achievementGamesSort === 'name' || value.achievementGamesSort === 'recent' || value.achievementGamesSort === 'score' || value.achievementGamesSort === 'completion' ? value.achievementGamesSort : defaults.achievementGamesSort,
+        achievementsFilter: value.achievementsFilter === 'locked' || value.achievementsFilter === 'unlocked' ? value.achievementsFilter : defaults.achievementsFilter,
+        achievementsSort: value.achievementsSort === 'name' || value.achievementsSort === 'points' ? value.achievementsSort : defaults.achievementsSort,
         targetSetups: normalizeTargetSetups(value.targetSetups),
         consoleAppearances: normalizeConsoleAppearances(value.consoleAppearances),
         consolePins: normalizeConsoleReferences(value.consolePins),

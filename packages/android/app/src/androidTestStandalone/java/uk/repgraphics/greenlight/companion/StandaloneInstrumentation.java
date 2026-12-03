@@ -21,6 +21,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +30,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 public final class StandaloneInstrumentation extends Instrumentation {
+    private static final String SETTINGS_NAME = "greenlight-v3-settings.json";
+    private static final String SETTINGS_BYTES = "{\"fixture\":true}";
+
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         start();
@@ -36,7 +41,9 @@ public final class StandaloneInstrumentation extends Instrumentation {
     @Override public void onStart() {
         Bundle output = new Bundle();
         try {
-            WebView web = verifyFullscreen();
+            Activity activity = openStandalone();
+            WebView web = loadedWebView(activity);
+            verifyFullscreen(activity, web);
             output.putString("stream", "Fullscreen playback surface passed");
             verifyArtworkPolicy(web);
             output.putString("artwork", "Artwork cache and packaged content policy passed");
@@ -44,6 +51,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("export", "File export through Android picker passed");
             verifySettingsImport(web);
             output.putString("import", "Settings import through Android picker passed");
+            verifyExport(web, "greenlight-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
+            output.putString("history", "Session history CSV export passed");
+            verifyPreferencesReopen(activity, web);
+            output.putString("storage", "Saved V3 appearance restored after reopening");
             finish(Activity.RESULT_OK, output);
         } catch (AssertionError | RuntimeException error) {
             output.putString("failure", error.getMessage());
@@ -51,9 +62,12 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
-    private WebView verifyFullscreen() {
+    private Activity openStandalone() {
         Intent intent = new Intent(getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Activity activity = startActivitySync(intent);
+        return startActivitySync(intent);
+    }
+
+    private WebView loadedWebView(Activity activity) {
         waitForIdleSync();
         AtomicReference<WebView> browser = new AtomicReference<>();
         runOnMainSync(() -> browser.set(findWebView(activity.findViewById(android.R.id.content))));
@@ -62,6 +76,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
         await(() -> "\"complete\"".equals(evaluate(web, "document.readyState"))
             && "true".equals(evaluate(web, "location.origin === 'https://appassets.androidplatform.net'")),
             "packaged renderer did not load");
+        return web;
+    }
+
+    private void verifyFullscreen(Activity activity, WebView web) {
         AtomicReference<ViewGroup> container = new AtomicReference<>();
         int[] point = new int[2];
         runOnMainSync(() -> {
@@ -97,7 +115,6 @@ public final class StandaloneInstrumentation extends Instrumentation {
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         await(() -> "true".equals(evaluate(web, "document.fullscreenElement === null"))
             && restored(window, activity), "Android Back did not restore the same player view");
-        return web;
     }
 
     private void verifyArtworkPolicy(WebView web) {
@@ -118,7 +135,26 @@ public final class StandaloneInstrumentation extends Instrumentation {
     }
 
     private void verifyFileSave(WebView web) {
-        sendExport(web, "abcde000-0000-4000-8000-000000000001");
+        verifyExport(web, SETTINGS_NAME, "application/json", SETTINGS_BYTES);
+        await(() -> windowFocused(web), "Greenlight did not regain focus after saving");
+        sendExport(web, SETTINGS_NAME, "application/json", SETTINGS_BYTES);
+        UiAutomation automation = getUiAutomation();
+        await(() -> {
+            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
+            return window != null && window.getPackageName() != null
+                && window.getPackageName().toString().endsWith("documentsui");
+        }, "the Android file picker did not reopen");
+        try (ParcelFileDescriptor ignored = automation.executeShellCommand("input keyevent 4")) {
+            // Android Back dismisses the system picker.
+        } catch (IOException error) {
+            throw new AssertionError("the file picker could not be dismissed", error);
+        }
+        await(() -> "\"cancelled\"".equals(evaluate(web, "window.exportResult")), "cancelled save was not acknowledged");
+    }
+
+    private void verifyExport(WebView web, String name, String mime, String expected) {
+        await(() -> windowFocused(web), "Greenlight did not regain focus before saving " + name);
+        sendExport(web, name, mime, expected);
         UiAutomation automation = getUiAutomation();
         await(() -> {
             AccessibilityNodeInfo window = automation.getRootInActiveWindow();
@@ -136,31 +172,36 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }, "the Android file picker did not offer a Save action");
         await(() -> "\"saved\"".equals(evaluate(web, "window.exportResult")), "file save was not acknowledged");
 
-        ParcelFileDescriptor file = automation.executeShellCommand("cat /sdcard/Download/greenlight-v3-settings.json");
+        ParcelFileDescriptor file = automation.executeShellCommand("cat /sdcard/Download/" + name);
         try (InputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(file)) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] buffer = new byte[256];
             int count;
             while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            require("{\"fixture\":true}".equals(bytes.toString(StandardCharsets.UTF_8.name())),
+            require(expected.equals(bytes.toString(StandardCharsets.UTF_8.name())),
                 "the exported file differed from the renderer bytes");
         } catch (IOException error) {
             throw new AssertionError("the exported file could not be read", error);
         }
+    }
 
-        await(() -> windowFocused(web), "Greenlight did not regain focus after saving");
-        sendExport(web, "abcde000-0000-4000-8000-000000000002");
-        await(() -> {
-            AccessibilityNodeInfo window = automation.getRootInActiveWindow();
-            return window != null && window.getPackageName() != null
-                && window.getPackageName().toString().endsWith("documentsui");
-        }, "the Android file picker did not reopen");
-        try (ParcelFileDescriptor ignored = automation.executeShellCommand("input keyevent 4")) {
-            // Android Back dismisses the system picker.
-        } catch (IOException error) {
-            throw new AssertionError("the file picker could not be dismissed", error);
+    private void verifyPreferencesReopen(Activity activity, WebView web) {
+        String key = "'greenlight.v3.stream-preferences'";
+        String previous = evaluate(web, "localStorage.getItem(" + key + ")");
+        evaluate(web, "localStorage.setItem(" + key + ", JSON.stringify({theme: 'midnight', accent: 'violet'}))");
+        runOnMainSync(activity::finish);
+        waitForIdleSync();
+        await(activity::isDestroyed, "the original standalone activity did not close");
+        WebView reopened = loadedWebView(openStandalone());
+        try {
+            await(() -> "true".equals(evaluate(reopened, """
+                document.querySelector('.v3-appearance[data-theme="midnight"][data-accent="violet"]') !== null
+                """)), "the renderer did not restore the saved appearance after reopening");
+        } finally {
+            String restore = "null".equals(previous) ? "localStorage.removeItem(" + key + ")"
+                : "localStorage.setItem(" + key + ", " + previous + ")";
+            evaluate(reopened, restore);
         }
-        await(() -> "\"cancelled\"".equals(evaluate(web, "window.exportResult")), "cancelled save was not acknowledged");
     }
 
     private void verifySettingsImport(WebView web) {
@@ -213,13 +254,14 @@ public final class StandaloneInstrumentation extends Instrumentation {
         return false;
     }
 
-    private void sendExport(WebView web, String id) {
+    private void sendExport(WebView web, String name, String mime, String contents) {
+        byte[] bytes = contents.getBytes(StandardCharsets.UTF_8);
         require("true".equals(evaluate(web, """
             (() => {
                 const bridge = window.greenlightExport
                 if (!bridge) return false
                 const id = '%s'
-                const bytes = '{"fixture":true}'
+                const base64 = '%s'
                 const post = (action, data) => bridge.postMessage(JSON.stringify({id, action, ...data}))
                 let step = 0
                 window.exportResult = 'pending'
@@ -229,15 +271,16 @@ public final class StandaloneInstrumentation extends Instrumentation {
                     if (reply.state !== 'ready') {
                         window.exportResult = reply.state
                     } else if (step++ === 0) {
-                        post('chunk', {offset: 0, base64: btoa(bytes)})
+                        post('chunk', {offset: 0, base64})
                     } else {
                         post('save', {})
                     }
                 }
-                post('begin', {name:'greenlight-v3-settings.json', mime:'application/json', size:bytes.length})
+                post('begin', {name:'%s', mime:'%s', size:%d})
                 return true
             })()
-            """.formatted(id))), "the packaged renderer could not start a file export");
+            """.formatted(UUID.randomUUID(), Base64.getEncoder().encodeToString(bytes), name, mime, bytes.length))),
+            "the packaged renderer could not start a file export");
     }
 
     @android.annotation.TargetApi(30)

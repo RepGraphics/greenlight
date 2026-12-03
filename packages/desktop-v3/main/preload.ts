@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {DesktopBridge} from '../shared/desktopcontracts'
 
 const trpcIpcHandler = {
@@ -14,6 +14,14 @@ const desktop: DesktopBridge = {
   preferences: {
     load: () => ipcRenderer.invoke('desktop:preferences:load'),
     save: value => ipcRenderer.invoke('desktop:preferences:save', value),
+  },
+  windowVisibility: {
+    isVisible: () => ipcRenderer.invoke('desktop:window:visible'),
+    subscribe: onChange => {
+      const listener = (_event: IpcRendererEvent, visible: boolean) => onChange(visible)
+      ipcRenderer.on('desktop:window:visibility', listener)
+      return () => { ipcRenderer.removeListener('desktop:window:visibility', listener) }
+    },
   },
   captureExport: {
     choose: count => ipcRenderer.invoke('desktop:capture-export:choose', count),

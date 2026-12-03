@@ -6,11 +6,15 @@ export const keyboardActions = [
     'LeftUp','LeftDown','LeftLeft','LeftRight','RightUp','RightDown','RightLeft','RightRight',
 ] as const
 export type KeyboardAction = typeof keyboardActions[number]
+export type KeyboardBindingSlot = 'primary' | 'alternate'
 export type KeyboardController = {
     bindings: Record<KeyboardAction, string>
+    alternateBindings?: Partial<Record<KeyboardAction, string>>
     mouseStick: 'off' | 'right' | 'left'
     sensitivity: number
+    verticalSensitivity?: number
     invertMouseY: boolean
+    rawMouse?: boolean
 }
 const defaultBindings: KeyboardController['bindings'] = {
     A:'Enter',B:'Backspace',X:'KeyX',Y:'KeyY',LeftShoulder:'BracketLeft',RightShoulder:'BracketRight',
@@ -20,18 +24,31 @@ const defaultBindings: KeyboardController['bindings'] = {
 }
 const bindingPattern = /^(?:Key[A-Z]|Digit[0-9]|Numpad(?:[0-9]|Add|Subtract|Multiply|Divide|Decimal|Enter)|Mouse[0-4]|Wheel(?:Up|Down)|Arrow(?:Up|Down|Left|Right)|Space|Enter|Backspace|Shift(?:Left|Right)|Bracket(?:Left|Right)|Backquote|Backslash|Slash|Minus|Equal|Semicolon|Quote|Comma|Period|Insert|Delete|Home|End|PageUp|PageDown|CapsLock)$/
 export const validControllerBinding = (value: unknown): value is string => typeof value === 'string' && bindingPattern.test(value)
+const normalizeSensitivity = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? Math.min(4, Math.max(.25, value)) : undefined
 
 export function normalizeKeyboardController(value: unknown): KeyboardController {
     const input = value && typeof value === 'object' ? value as Partial<KeyboardController> : {}
+    const verticalSensitivity = normalizeSensitivity(input.verticalSensitivity)
     const bindings = {...defaultBindings}
     for (const action of keyboardActions) {
         const code = input.bindings?.[action]
         if (code === '' || validControllerBinding(code)) bindings[action] = code
     }
+    const used = new Set(Object.values(bindings))
+    const alternateBindings: KeyboardController['alternateBindings'] = {}
+    for (const action of keyboardActions) {
+        const code = input.alternateBindings?.[action]
+        if (!validControllerBinding(code) || used.has(code)) continue
+        alternateBindings[action] = code
+        used.add(code)
+    }
     return {
         bindings, mouseStick: input.mouseStick === 'left' || input.mouseStick === 'right' ? input.mouseStick : 'off',
-        sensitivity: typeof input.sensitivity === 'number' && Number.isFinite(input.sensitivity) ? Math.min(4, Math.max(.25, input.sensitivity)) : 1,
+        ...(Object.keys(alternateBindings).length ? {alternateBindings} : {}),
+        sensitivity: normalizeSensitivity(input.sensitivity) ?? 1,
+        ...(verticalSensitivity !== undefined ? {verticalSensitivity} : {}),
         invertMouseY: input.invertMouseY === true,
+        ...(input.rawMouse === true ? {rawMouse:true} : {}),
     }
 }
 
@@ -40,11 +57,19 @@ export const mouseKeyboardPreset = () => normalizeKeyboardController({
     mouseStick:'right',
 })
 
-export function bindKeyboardAction(settings: KeyboardController, action: KeyboardAction, code: string) {
+export function bindKeyboardAction(settings: KeyboardController, action: KeyboardAction, code: string, slot: KeyboardBindingSlot = 'primary') {
     if (code !== '' && !validControllerBinding(code)) return settings
-    const bindings = {...settings.bindings}
-    if (code) for (const target of keyboardActions) if (bindings[target] === code) bindings[target] = ''
-    return {...settings, bindings: {...bindings, [action]: code}}
+    const {bindings: primary, alternateBindings: alternate, ...options} = settings
+    const bindings = {...primary}
+    const alternateBindings = {...alternate}
+    if (code) for (const target of keyboardActions) {
+        if (bindings[target] === code) bindings[target] = ''
+        if (alternateBindings[target] === code) delete alternateBindings[target]
+    }
+    if (slot === 'primary') bindings[action] = code
+    else if (code) alternateBindings[action] = code
+    else delete alternateBindings[action]
+    return {...options, bindings, ...(Object.keys(alternateBindings).length ? {alternateBindings} : {})}
 }
 
 export function controllerVector(x: number, y: number) {
@@ -62,11 +87,11 @@ export class MouseStickMotion {
         if (Number.isFinite(x)) this.x = Math.max(-4096, Math.min(4096, this.x + x))
         if (Number.isFinite(y)) this.y = Math.max(-4096, Math.min(4096, this.y + y))
     }
-    sample(now: number, sensitivity: number, invert: boolean) {
+    sample(now: number, sensitivity: number, invert: boolean, verticalSensitivity = sensitivity) {
         const elapsed = Math.min(40, Math.max(8, this.previous === undefined ? 16 : now - this.previous))
         this.previous = now
-        const scale = sensitivity / (elapsed * 1.4)
-        const vector = controllerVector(this.x * scale, this.y * scale * (invert ? -1 : 1))
+        const frameScale = elapsed * 1.4
+        const vector = controllerVector(this.x * (sensitivity / frameScale), this.y * (verticalSensitivity / frameScale) * (invert ? -1 : 1))
         this.moving = this.x !== 0 || this.y !== 0
         this.x = 0
         this.y = 0
@@ -83,11 +108,18 @@ export class KeyboardControllerInput {
     private lockedSurface?: HTMLElement
     private generation = 0
     private requested = false
+    private requestingRaw = false
     private releaseFrame = false
+    private readonly mapping: Record<string, string | readonly string[]>
     readonly usesMouse: boolean
 
     constructor(private readonly options: KeyboardController, private readonly surface: () => HTMLElement | undefined) {
-        this.usesMouse = options.mouseStick !== 'off' || Object.values(options.bindings).some(code => /^(?:Mouse|Wheel)/.test(code))
+        this.mapping = {...options.bindings}
+        for (const action of keyboardActions) {
+            const alternate = options.alternateBindings?.[action]
+            if (alternate) this.mapping[action] = [options.bindings[action], alternate]
+        }
+        this.usesMouse = options.mouseStick !== 'off' || Object.values(this.mapping).flat().some(code => /^(?:Mouse|Wheel)/.test(code))
     }
 
     get pending() { return this.state.pending || this.motion.pending || this.releaseFrame }
@@ -102,6 +134,7 @@ export class KeyboardControllerInput {
     private unlock = () => {
         this.generation++
         this.requested = false
+        this.requestingRaw = false
         this.clear()
         if (this.ownsLock()) document.exitPointerLock()
     }
@@ -116,18 +149,31 @@ export class KeyboardControllerInput {
         const generation = ++this.generation
         this.requested = true
         try {
-            await surface.requestPointerLock()
+            if (this.options.rawMouse && this.options.mouseStick !== 'off') {
+                this.requestingRaw = true
+                try {
+                    await surface.requestPointerLock({unadjustedMovement:true})
+                } catch (error) {
+                    if (generation !== this.generation) return
+                    if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') throw error
+                    await surface.requestPointerLock()
+                }
+            } else await surface.requestPointerLock()
             const owner = mouseOwners.get(surface)
             if (generation !== this.generation && document.pointerLockElement === surface && !owner?.requested) document.exitPointerLock()
         } catch {
             if (generation === this.generation) this.unlock()
+        } finally {
+            if (generation === this.generation) this.requestingRaw = false
         }
     }
     private onLockChange = () => { if (this.requested && !this.ownsLock()) this.unlock() }
+    // The raw request can emit an error before rejecting with NotSupportedError.
+    private onLockError = () => { if (!this.requestingRaw) this.onLockChange() }
     private onVisibility = () => { if (document.hidden) this.unlock() }
     private onFocusOut = (event: FocusEvent) => { if (event.target === this.surface()) this.unlock() }
     private down = (event: KeyboardEvent) => {
-        if (this.focus() && this.state.press(event, this.options.bindings, isEditableGamepadTarget(event.target))) event.preventDefault()
+        if (this.focus() && this.state.press(event, this.mapping, isEditableGamepadTarget(event.target))) event.preventDefault()
     }
     private up = (event: KeyboardEvent) => { if (this.state.release(event)) event.preventDefault() }
     private mouseMove = (event: MouseEvent) => {
@@ -136,14 +182,14 @@ export class KeyboardControllerInput {
     private mouseButton = (event: MouseEvent) => {
         if (!this.ownsLock() || !this.focus()) return
         const code = 'Mouse' + event.button
-        if (event.type === 'mousedown') this.state.press({key: code, code}, this.options.bindings)
+        if (event.type === 'mousedown') this.state.press({key: code, code}, this.mapping)
         else this.state.release({key: code, code})
         event.preventDefault()
     }
     private wheel = (event: WheelEvent) => {
         if (!this.ownsLock() || !this.focus() || !event.deltaY) return
         const code = event.deltaY < 0 ? 'WheelUp' : 'WheelDown'
-        if (this.state.press({key: code, code}, this.options.bindings)) {
+        if (this.state.press({key: code, code}, this.mapping)) {
             this.state.release({key: code, code})
             event.preventDefault()
         }
@@ -159,7 +205,7 @@ export class KeyboardControllerInput {
         document.addEventListener('visibilitychange', this.onVisibility)
         if (!this.usesMouse) return
         document.addEventListener('pointerlockchange', this.onLockChange)
-        document.addEventListener('pointerlockerror', this.onLockChange)
+        document.addEventListener('pointerlockerror', this.onLockError)
         window.addEventListener('mousemove', this.mouseMove)
         window.addEventListener('mousedown', this.mouseButton)
         window.addEventListener('mouseup', this.mouseButton)
@@ -178,7 +224,7 @@ export class KeyboardControllerInput {
         document.removeEventListener('visibilitychange', this.onVisibility)
         if (!this.usesMouse) return
         document.removeEventListener('pointerlockchange', this.onLockChange)
-        document.removeEventListener('pointerlockerror', this.onLockChange)
+        document.removeEventListener('pointerlockerror', this.onLockError)
         window.removeEventListener('mousemove', this.mouseMove)
         window.removeEventListener('mousedown', this.mouseButton)
         window.removeEventListener('mouseup', this.mouseButton)
@@ -189,7 +235,7 @@ export class KeyboardControllerInput {
     sample(now: number) {
         const held = new Set(this.state.read())
         const axes: Record<string, number> = {}
-        const mouse = this.motion.sample(now, this.options.sensitivity, this.options.invertMouseY)
+        const mouse = this.motion.sample(now, this.options.sensitivity, this.options.invertMouseY, this.options.verticalSensitivity)
         for (const side of ['Left', 'Right']) {
             const on = (direction: string) => Number(held.delete(side + direction))
             const x = on('Right') - on('Left')

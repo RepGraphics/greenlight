@@ -16,7 +16,7 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
     account: {authorized: boolean; region: boolean}
     onRefresh: () => void
     onWake?: (id: string) => Promise<ConsoleWakeResult>
-    onOpenSetup: () => void
+    onOpenSetup?: () => void
     onClose: () => void
 }) {
     const dialog = useRef<HTMLDialogElement>(null)
@@ -36,7 +36,7 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
     const checkingPower = wake === 'sent' || wake === 'already-on'
     const checks = (!loading || checkingPower) && device ? remotePlayChecks(lookup, account, device) : null
     const canWake = Boolean(onWake && console?.remoteManagementEnabled === true && !powerOn)
-    const openSetup = Boolean(checks && console && consoleReady(console) && account.authorized && account.region && device?.webrtc)
+    const openSetup = Boolean(onOpenSetup && checks && console && consoleReady(console) && account.authorized && account.region && device?.webrtc)
     const featuresDisabled = console?.remoteManagementEnabled === false || console?.consoleStreamingEnabled === false
 
     useEffect(() => {
@@ -78,7 +78,7 @@ export default function ConsolePlayCheck({name, lookup, loading, account, onRefr
                     </div>)}
                 </dl>
                 {featuresDisabled && <p>Enable remote features in your Xbox settings, then recheck.</p>}
-                <p className="v3-muted">Start a session to test the network route and video playback.</p>
+                {onOpenSetup&&<p className="v3-muted">Start a session to test the network route and video playback.</p>}
             </>}
             <div className="v3-actions">
                 {openSetup && <button type="button" className="v3-button v3-button-primary" disabled={loading || wake === 'pending'} onClick={onOpenSetup}>Open stream setup</button>}

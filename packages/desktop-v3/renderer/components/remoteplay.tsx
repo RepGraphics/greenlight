@@ -1,16 +1,16 @@
-import {useCallback,useEffect,useEffectEvent,useRef,useState,type CSSProperties} from 'react'
+import {useCallback,useEffect,useEffectEvent,useRef,useState,type CSSProperties,type ReactNode} from 'react'
 import dynamic from 'next/dynamic'
 import Head from 'next/head'
-import {ArrowLeft, LoaderCircle, Play, RotateCcw} from 'lucide-react'
+import {ArrowLeft, LoaderCircle, Play, RotateCcw, Stethoscope} from 'lucide-react'
 import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinput'
 import CaptureControls from './capturecontrols'
 import {WebCaptureSession,webCaptureMedia,type WebCaptureState} from '../utils/webcapture'
 import StreamWorkspace from './streamworkspace'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
-import {webQualityAdvice} from '../utils/webqualityadvice'
+import {webQualityAdvice,webRecoveryBitrate} from '../utils/webqualityadvice'
 import {appendWebDiagnostic,type WebDiagnosticAttempt} from '../utils/webdiagnostics'
-import type {DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
+import type {DiagnosticRequest,DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {appendConnectionEvent,connectionStageLabels,type ConnectionEvent,type ConnectionStage} from '../../../desktop/renderer/lib/connectiontimeline'
 import {addSession,makeSessionRecord,type SessionRecord} from '../../../desktop/renderer/lib/sessionhistory'
 import ControllerCalibration from './controllercalibration'
@@ -38,7 +38,9 @@ import type {communicationHandler} from '@greenlight/player/client'
 
 const SharedPlayer=dynamic(()=>import('@greenlight/player/client').then(module=>module.StreamPlayer),{ssr:false})
 type Phase='idle'|'starting'|'playing'|'startFailed'|'stopping'|'stopFailed'
-type EndAction={destination:'browse'|'setup'|'reconnect';nextBitrate?:number}
+type StreamQuality=Pick<DiagnosticRequest,'resolution'|'bitrate'>
+type ReconnectAction={destination:'reconnect';quality?:StreamQuality;trigger:Exclude<DiagnosticRequest['trigger'],'start'>}
+type EndAction={destination:'browse'|'setup';quality?:StreamQuality}|ReconnectAction
 const connectionFailureMessage: Record<string,string> = {
     'sdp-offer': 'StreamCloud couldn’t prepare the WebRTC offer.',
     'sdp-exchange': 'Xbox didn’t complete the WebRTC offer exchange.',
@@ -51,7 +53,7 @@ const connectionFailureMessage: Record<string,string> = {
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
 }
-type RemotePlayProps={target:WebStreamTarget;onExit:()=>void;onPlaybackReady?:()=>void}
+type RemotePlayProps={target:WebStreamTarget;onExit:()=>void;onPlaybackReady?:()=>void;onCheckConsole?:()=>void;consoleCheck?:ReactNode}
 
 export default function RemotePlay(props:RemotePlayProps){
     const {ready}=useStreamPreferences()
@@ -59,7 +61,7 @@ export default function RemotePlay(props:RemotePlayProps){
     return <RemotePlaySession key={props.target.type+':'+props.target.id} {...props}/>
 }
 
-function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
+function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,consoleCheck}:RemotePlayProps){
     const {getxHomeToken,getxCloudToken,getUserRefreshToken,authState,desktop,setupPresets,rememberSetup,forgetSetup}=useAuth()
     const {preferences,savePreferences,storageAvailable}=useStreamPreferences()
     const cloud=target.type==='cloud'
@@ -84,6 +86,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
     const [timeline,setTimeline]=useState<ConnectionEvent[]>([])
     const latestTimeline=useRef<ConnectionEvent[]>([])
     const historyAttempt=useRef<{startedAt:number;connectedAt:number;stoppedAt?:number}|null>(null)
+    const [attemptRequest,setAttemptRequest]=useState<DiagnosticRequest>()
     const [previousAttempts,setPreviousAttempts]=useState<WebDiagnosticAttempt[]>([])
     const [failureReason,setFailureReason]=useState('')
     const [startupFailure,setStartupFailure]=useState<StartFailureReason>('start-unconfirmed')
@@ -92,11 +95,12 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
     const savingTarget=useRef(false)
     const [targetPending,setTargetPending]=useState(false)
     const endAction=useRef<EndAction>({destination:'browse'})
-    const [reconnectAfterStop,setReconnectAfterStop]=useState(false)
+    const [pendingReconnect,setPendingReconnect]=useState<ReconnectAction|null>(null)
     const diagnosticStart=useRef(0)
     const [adapter,setAdapter]=useState<communicationHandler|null>(null)
     const [resolution,setResolution]=useState(initial.resolution)
     const [bitrate,setBitrate]=useState(initial.bitrate)
+    const [qualityDraft,setQualityDraft]=useState<StreamQuality|null>(null)
     const [consolePaired,setConsolePaired]=useState(initial.consolePaired)
     const [multipleControllers,setMultipleControllers]=useState(initial.multipleControllers)
     const [keyframe,setKeyframe]=useState(0)
@@ -130,7 +134,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
     const transition=(value:Phase)=>{phaseRef.current=value;if(mounted.current)setPhase(value)}
     const setEndAction=(action:EndAction)=>{
         endAction.current=action
-        setReconnectAfterStop(action.destination==='reconnect')
+        setPendingReconnect(action.destination==='reconnect'?action:null)
     }
     const markConnectionStage=(stage:ConnectionStage)=>{
         const elapsed=(performance.now()-diagnosticStart.current)/1000
@@ -176,12 +180,14 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             if(phaseRef.current!=='idle')void lifecycle.current.end()
         }
     },[captureSession,recordHistory])
-    const start=(resetAutomaticRetry=false)=>{
+    const start=(request:DiagnosticRequest={resolution,bitrate,trigger:'start'})=>{
         if(phaseRef.current!=='idle')return
-        if(resetAutomaticRetry)setAutomaticRetryAvailable(true)
+        if(request.trigger==='start'||request.trigger==='quality-restart')setAutomaticRetryAvailable(true)
+        setAttemptRequest(request)
         setLeaveRequested(false)
         setVideoReady(false)
         setPlayedVideo(false)
+        setQualityDraft(null)
         historyAttempt.current=preferences.recordSessionHistory?{startedAt:Date.now(),connectedAt:0}:null
         latestSamples.current=[]
         latestTimeline.current=[]
@@ -202,7 +208,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
                 ice:input=>client.streaming_send_ice_candidates.mutate(input),
                 connect:input=>client.streaming_send_msal_token.mutate(input),
                 keepalive:input=>client.streaming_send_keepalive.mutate(input),
-            },{id:target.id,type:target.type,host,language:preferences.gameLanguage||token.language,resolution},token,authorization,stage=>{
+            },{id:target.id,type:target.type,host,language:preferences.gameLanguage||token.language,resolution:request.resolution},token,authorization,stage=>{
                 if(!mounted.current||phaseRef.current!=='playing')return
                 markConnectionStage(stage)
                 if(stage==='queued')setStatus('Queued')
@@ -245,24 +251,29 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
         if(!stopped){transition('stopFailed');return}
 
         recordHistory('ended')
-        const {destination,nextBitrate}=endAction.current
+        const next=endAction.current
+        const {destination,quality}=next
         setEndAction({destination:'browse'})
         transition('idle');setStatus('Initializing');setGuideMissing(false)
         if(destination==='browse'){onExit();return}
-        if(status==='Error'||status==='Failed'){
-            const ended={state:status,reason:failureReason,samples:latestSamples.current,timeline:latestTimeline.current}
+        if(attemptRequest){
+            const ended={state:status,reason:failureReason,samples:latestSamples.current,timeline:latestTimeline.current,request:attemptRequest}
             setPreviousAttempts(attempts=>[...attempts.slice(-2),ended])
         }
-        if(destination==='reconnect'){start();return}
+        if(quality){setResolution(quality.resolution);setBitrate(quality.bitrate)}
+        if(next.destination==='reconnect'){start({...(quality??{resolution,bitrate}),trigger:next.trigger});return}
+        setAttemptRequest(undefined)
         latestTimeline.current=[];setTimeline([]);setSamples([]);setFailureReason('')
-        if(nextBitrate!==undefined)setBitrate(nextBitrate)
     }
     const retryDelay=phase==='playing'&&status==='Error'&&automaticRetryAvailable
         ? playbackRecoveryDelay(preferences.remoteAutoReconnect,cloud,playedVideo,failureReason):null
     const retryAfterFailure=useEffectEvent(()=>{
         if(!mounted.current||phaseRef.current!=='playing'||retryDelay===null)return
         setAutomaticRetryAvailable(false)
-        void end({destination:'reconnect'})
+        const elapsed=(performance.now()-diagnosticStart.current)/1000
+        const nextBitrate=webRecoveryBitrate(latestSamples.current,bitrate,elapsed,failureReason,preferences.remoteAdaptiveReconnect)
+        const quality=nextBitrate===null?undefined:{resolution,bitrate:nextBitrate}
+        void end({destination:'reconnect',quality,trigger:'automatic-reconnect'})
     })
     useEffect(()=>{
         if(retryDelay===null)return
@@ -270,11 +281,15 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
         automaticRetryTimer.current=timer
         return()=>clearTimeout(timer)
     },[retryDelay])
+    const cancelAutomaticRetry=()=>{
+        clearTimeout(automaticRetryTimer.current)
+        setAutomaticRetryAvailable(false)
+    }
     const advice=phase==='playing'&&status==='Connected'?webQualityAdvice(samples,bitrate,Math.max(0,(typeof performance==='undefined'?0:performance.now())-diagnosticStart.current)/1000,status):null
     const applyAdvice=()=>{
         if(phaseRef.current!=='playing'||status!=='Connected')return
         const cap=webQualityAdvice(samples,bitrate,(performance.now()-diagnosticStart.current)/1000,status)
-        if(cap!==null)void end({destination:'setup',nextBitrate:cap})
+        if(cap!==null)void end({destination:'setup',quality:{resolution,bitrate:cap}})
     }
     const saveSetupDefaults=()=>{
         void savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
@@ -311,9 +326,22 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
         setSetupMessage(saved?success:'This change applies until the window closes. Local storage is unavailable.')
     }
     const button='v3-button v3-button-secondary'
-    const diagnostics={samples,timeline,type:target.type,status,reason:failureReason,previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice}
+    const checkConsole=onCheckConsole&&<button type="button" className={button} onClick={()=>{
+        if(phaseRef.current==='stopping'||phaseRef.current==='starting')return
+        if(phaseRef.current==='playing')cancelAutomaticRetry()
+        onCheckConsole()
+    }}><Stethoscope size={16} aria-hidden="true"/> Check this Xbox</button>
+    const completedAttempt=phase==='idle'?previousAttempts.at(-1):undefined
+    const diagnosticAttempt=completedAttempt??{samples,timeline,state:status,reason:failureReason,request:attemptRequest}
+    const diagnostics={
+        ...diagnosticAttempt,timeline:diagnosticAttempt.timeline??[],type:target.type,status:diagnosticAttempt.state,
+        previousAttempts:completedAttempt?previousAttempts.slice(0,-1):previousAttempts,recommendedCap:advice,onApplyRecommendation:applyAdvice,
+    }
     const playing=phase==='playing'&&adapter!==null&&status!=='Error'
     const connected=playing&&status==='Connected'
+    const requestedQuality=qualityDraft??{resolution,bitrate}
+    const activeCapture=capture.phase!=='idle'&&capture.phase!=='ready'&&capture.phase!=='failed'
+    const canRestartQuality=connected&&videoReady&&!activeCapture&&(requestedQuality.resolution!==resolution||requestedQuality.bitrate!==bitrate)
     useEffect(()=>{
         if(!connected||!videoReady||playedVideo||phaseRef.current!=='playing')return
         setPlayedVideo(true)
@@ -349,7 +377,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
                         </select></label>
                         {upscaleStatus&&<p role="status" className="v3-muted">{upscaleStatus}</p>}
                         <PictureInPictureControl surface={()=>playerSurface.current}/>
-                        <ScreenWakeControl/>
+                        <ScreenWakeControl playing={connected&&videoReady}/>
                         <button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup()}>Save setup for {targetLabel}</button>
                         <button type="button" className={button} onClick={rememberCurrentSetup}>Remember current setup for this sign-in</button>
                         {setupMessage&&<p role="status">{setupMessage}</p>}
@@ -378,6 +406,23 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
                             <button type="button" className={button} aria-pressed={showStats} onClick={()=>setShowStats(value=>!value)}>Streaming statistics</button>
                             <button type="button" className={button} disabled={!connected} onClick={()=>setKeyframe(value=>value+1)}>Request video refresh</button>
                         </div>
+                        <section className="v3-stream-quality" aria-labelledby="v3-stream-quality-title">
+                            <h3 id="v3-stream-quality-title">Requested stream quality</h3>
+                            <div className="v3-stream-quality-options">
+                                <label className="v3-setting">Resolution <select className="v3-field" value={requestedQuality.resolution} onChange={event=>{
+                                    setQualityDraft({...requestedQuality,resolution:event.target.value==='720'?720:1080})
+                                }}><option value="720">720p</option><option value="1080">1080p</option></select></label>
+                                <label className="v3-setting">Requested bitrate <select className="v3-field" value={requestedQuality.bitrate} onChange={event=>{
+                                    const cap=parseSessionBitrate(event.target.value)
+                                    if(cap!==null)setQualityDraft({...requestedQuality,bitrate:cap})
+                                }}>{sessionBitrates.map(cap=><option key={cap} value={cap}>{sessionBitrateLabel(cap,'Automatic')}</option>)}</select></label>
+                            </div>
+                            <p className="v3-muted">Restarting closes this session and requests the selected quality. {cloud&&'You may rejoin the Xbox Cloud Gaming queue.'}</p>
+                            {activeCapture&&<p className="v3-muted">Finish the active capture or stop instant replay before restarting.</p>}
+                            <button type="button" className={button} disabled={!canRestartQuality} onClick={()=>{
+                                if(canRestartQuality&&phaseRef.current==='playing')void end({destination:'reconnect',quality:requestedQuality,trigger:'quality-restart'})
+                            }}><RotateCcw size={16} aria-hidden="true"/> Restart with selected quality</button>
+                        </section>
                         <StreamDiagnostics {...diagnostics} embedded/>
                         <button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>
                     </>,
@@ -405,7 +450,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
                         useWebGpu={false}
                         {...inputOptions}
                         {...controllerOptions}
-                        videoBitrate={bitrate}
+                        videoBitrate={attemptRequest?.bitrate??bitrate}
                         volume={volume}
                         muted={muted}
                         microphone={micAvailable&&connected&&microphoneRequested(mic)}
@@ -468,7 +513,8 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             <p className="v3-muted">Xbox and your connection determine the incoming picture. GPU upscaling applies to playback on this screen.</p>
             {!inputOptions.consoleController&&<ControllerCalibration deadzone={profile.v3_deadzone} onApply={value=>{setProfile(previous=>({...previous,v3_deadzone:value}));setPreset('custom')}}/>}
             <div className="v3-actions">
-                <button type="button" className="v3-button v3-button-primary" onClick={()=>start(true)}><Play size={17} aria-hidden="true"/> Start {mode}</button>
+                <button type="button" className="v3-button v3-button-primary" onClick={()=>start()}><Play size={17} aria-hidden="true"/> Start {mode}</button>
+                {checkConsole}
                 <button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup()}>Save setup for {targetLabel}</button>
                 {savedTarget&&<button type="button" className={button} disabled={targetPending} onClick={()=>void saveTargetSetup(true)}>Clear saved setup</button>}
             </div>
@@ -493,13 +539,11 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             {cloud&&<p>Reconnecting may put you back in the Xbox Cloud Gaming queue.</p>}
             {retryDelay!==null&&<div className="v3-actions">
                 <p role="status">StreamCloud will attempt an automatic reconnect shortly.</p>
-                <button type="button" className={button} onClick={()=>{
-                    clearTimeout(automaticRetryTimer.current)
-                    setAutomaticRetryAvailable(false)
-                }}>Cancel automatic reconnect</button>
+                <button type="button" className={button} onClick={cancelAutomaticRetry}>Cancel automatic reconnect</button>
             </div>}
             <div className="v3-actions">
-                <button type="button" className="v3-button v3-button-primary" onClick={()=>void end({destination:'reconnect'})}><RotateCcw size={17} aria-hidden="true"/> Reconnect</button>
+                <button type="button" className="v3-button v3-button-primary" onClick={()=>void end({destination:'reconnect',trigger:'manual-reconnect'})}><RotateCcw size={17} aria-hidden="true"/> Reconnect</button>
+                {checkConsole}
                 <button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>
                 <button type="button" className={button} onClick={()=>void end()}>End session</button>
             </div>
@@ -509,24 +553,28 @@ function RemotePlaySession({target,onExit,onPlaybackReady}:RemotePlayProps){
             <div className="v3-actions">
                 <button type="button" className={button} onClick={()=>void end()}>Back to {cloud?'library':'consoles'}</button>
                 {startFailureDetails[startupFailure].canReturnToSetup&&<button type="button" className={button} onClick={()=>void end({destination:'setup'})}>Back to stream setup</button>}
+                {checkConsole}
             </div>
         </section>}
         {phase==='stopping'&&<section className="v3-panel v3-stream-progress">
             <LoaderCircle size={24} aria-hidden="true"/>
-            <div><h2 role="status">{reconnectAfterStop?'Closing the previous Xbox session…':'Waiting for Xbox to end the session…'}</h2>
-                {reconnectAfterStop&&<><p>StreamCloud will reconnect after Xbox confirms the previous session has ended.</p>
+            <div><h2 role="status">{pendingReconnect?'Closing the previous Xbox session…':'Waiting for Xbox to end the session…'}</h2>
+                {pendingReconnect&&<><p>StreamCloud will reconnect after Xbox confirms the previous session has ended.</p>
+                    {pendingReconnect.quality&&<p>Next request: {pendingReconnect.quality.resolution}p · {sessionBitrateLabel(pendingReconnect.quality.bitrate,'Automatic')}</p>}
                     <button type="button" className={button} onClick={()=>{if(phaseRef.current==='stopping')setEndAction({destination:'setup'})}}>Cancel reconnect</button></>}
             </div>
         </section>}
         {phase==='stopFailed'&&<section className="v3-panel v3-start-failure">
             <div role="alert"><h2>Xbox hasn’t confirmed the session ended</h2><p>A previous request may still be pending. Retry to confirm the session has ended.</p></div>
             <div className="v3-actions">
-                <button type="button" className="v3-button v3-button-primary" onClick={()=>void end(endAction.current)}>{reconnectAfterStop?'Retry reconnect':'Retry ending session'}</button>
-                {reconnectAfterStop&&<button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>}
+                <button type="button" className="v3-button v3-button-primary" onClick={()=>void end(endAction.current)}>{pendingReconnect?'Retry reconnect':'Retry ending session'}</button>
+                {pendingReconnect&&<button type="button" className={button} onClick={()=>void end({destination:'setup'})}>End stream and return to setup</button>}
+                {checkConsole}
             </div>
         </section>}
         {phase!=='idle'&&<div className="v3-retained-captures" ref={setCaptureHost}/>}
-        {(phase!=='idle'||previousAttempts.length>0)&&<StreamDiagnostics {...diagnostics}/>}
+        {(phase!=='idle'||completedAttempt)&&<StreamDiagnostics {...diagnostics}/>}
         {phase==='starting'&&<div className="v3-actions"><button type="button" className={button} onClick={()=>void end()}>Cancel and end session</button></div>}
+        {consoleCheck}
     </main></>
 }

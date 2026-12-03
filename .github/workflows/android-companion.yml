@@ -106,3 +106,5 @@ jobs:
             grep -Fq 'Artwork cache and packaged content policy passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'File export through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Settings import through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Session history CSV export passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Saved V3 appearance restored after reopening' "$RUNNER_TEMP/android-instrumentation.txt"

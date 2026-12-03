@@ -1,17 +1,16 @@
 import {useState} from 'react'
 import Head from 'next/head'
 import {RefreshCw, Search, Star, UserRound, Users} from 'lucide-react'
+import ArtworkImage from '../components/artworkimage'
 import DashboardLayout from '../components/dashboardlayout'
+import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import useXboxProfile from '../contexts/useXboxProfile'
 import useXboxFriends, {type XboxFriend} from '../contexts/useXboxFriends'
 
-type Filter = 'all' | 'online' | 'offline' | 'favorites'
-type Sort = 'online' | 'name' | 'reverse'
-
-function Avatar({name, image}: Pick<XboxFriend, 'name' | 'image'>) {
+function Avatar({name, image, lazy}: Pick<XboxFriend, 'name' | 'image'> & {lazy?: boolean}) {
     return <span className="v3-avatar" aria-hidden="true">
-        {name[0] ?? <UserRound size={20}/>}
-        {image && <img src={image} key={image} alt="" referrerPolicy="no-referrer" onError={event => {event.currentTarget.hidden = true}}/>}
+        {Array.from(name)[0] ?? <UserRound size={20}/>}
+        {image && <ArtworkImage source={image} key={image} lazy={lazy}/>}
     </span>
 }
 
@@ -19,8 +18,8 @@ export default function FriendsPage() {
     const {signedIn, profile} = useXboxProfile()
     const account = profile.data
     const [search, setSearch] = useState('')
-    const [filter, setFilter] = useState<Filter>('all')
-    const [sort, setSort] = useState<Sort>('online')
+    const {preferences, savePreferences, ready, storageAvailable} = useStreamPreferences()
+    const {friendsFilter: filter, friendsSort: sort} = preferences
     const friends = useXboxFriends()
     const searchTerm = search.trim().toLocaleLowerCase()
     const visible = (friends.data ?? []).filter(person => {
@@ -29,6 +28,7 @@ export default function FriendsPage() {
         return [person.name, person.status ?? ''].some(value => value.toLocaleLowerCase().includes(searchTerm))
     }).sort((a,b) => {
         if (sort === 'online' && a.online !== b.online) return Number(b.online)-Number(a.online)
+        if (sort === 'favorites' && a.favorite !== b.favorite) return Number(b.favorite)-Number(a.favorite)
         return (sort === 'reverse' ? -1 : 1) * a.name.localeCompare(b.name)
     })
     return <DashboardLayout>
@@ -42,20 +42,27 @@ export default function FriendsPage() {
         </section>}
         <div className="v3-filters v3-section-spacing v3-browse-filters">
             <label className="v3-search"><Search size={17} aria-hidden="true"/><input className="v3-field" type="search" maxLength={100} placeholder="Search friends" aria-label="Search friends" value={search} onChange={event=>setSearch(event.target.value)}/></label>
-            <select className="v3-field" aria-label="Filter friends" value={filter} onChange={event=>setFilter(event.target.value as Filter)}>
+            <select className="v3-field" aria-label="Filter friends" value={filter} disabled={!ready} onChange={event => {
+                const friendsFilter = event.target.value as typeof filter
+                void savePreferences(previous => ({...previous, friendsFilter}))
+            }}>
                 <option value="all">All friends</option><option value="online">Online</option><option value="offline">Offline</option><option value="favorites">Favourites</option>
             </select>
-            <select className="v3-field" aria-label="Sort friends" value={sort} onChange={event=>setSort(event.target.value as Sort)}>
-                <option value="online">Online first</option><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option>
+            <select className="v3-field" aria-label="Sort friends" value={sort} disabled={!ready} onChange={event => {
+                const friendsSort = event.target.value as typeof sort
+                void savePreferences(previous => ({...previous, friendsSort}))
+            }}>
+                <option value="online">Online first</option><option value="favorites">Favourites first</option><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option>
             </select>
         </div>
+        {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Friends preferences apply until this window closes.</p>}
         {signedIn && friends.isPending && <p role="status">Loading Xbox friends…</p>}
         {(!signedIn || friends.isError) && <p className="v3-notice v3-section-spacing" role="alert">Couldn’t load Xbox friends. {signedIn ? 'Refresh to try again.' : 'Sign in again.'}</p>}
         {friends.isSuccess && <p className="v3-browse-count" role="status">{visible.length} of {friends.data.length} friends</p>}
         {friends.isSuccess && visible.length === 0 && <section className="v3-panel v3-empty v3-section-spacing"><Users size={30} aria-hidden="true"/><h2>{searchTerm || filter!=='all' ? 'No matching friends' : 'No friends to show'}</h2></section>}
         {visible.length > 0 && <ul className="v3-panel v3-people v3-section-spacing" aria-label="Xbox friends">
             {visible.map(person => <li key={person.id}>
-                <Avatar {...person}/>
+                <Avatar name={person.name} image={person.image} lazy/>
                 <div><strong>{person.name}{person.favorite&&<Star size={13} aria-label="Favourite" className="v3-friend-star"/>}</strong><p>{person.status || (person.online ? 'Online' : 'Offline')}</p></div>
                 {person.online && <span className="v3-console-ready">Online</span>}
             </li>)}

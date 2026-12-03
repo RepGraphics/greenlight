@@ -286,6 +286,7 @@
 .v3-keyboard-editor { min-width: 0; padding: 12px; border: 1px solid var(--v3-border); border-radius: 9px; background: var(--v3-surface); }
 .v3-keyboard-editor summary { cursor: pointer; font-weight: 650; }
 .v3-keyboard-fields { display: grid; gap: 11px; padding-top: 13px; }
+.v3-keyboard-selection { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: 10px; }
 .v3-keyboard-map { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 5px; }
 .v3-keyboard-map > div { min-width: 0; padding: 6px 8px; border: 1px solid var(--v3-border); border-radius: 6px; }
 .v3-keyboard-map dt { color: var(--v3-muted); font-size: .76rem; }
@@ -446,6 +447,16 @@
 .v3-activity-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .v3-activity-controls .v3-setting { flex: 0 1 auto; min-width: 0; }
 .v3-activity-controls .v3-field { min-height: 36px; }
+.v3-diagnostic-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.v3-diagnostic-file { display: grid; align-content: start; gap: 9px; min-width: 0; padding: 12px; border: 1px solid var(--v3-border); border-radius: 8px; }
+.v3-diagnostic-picker .v3-button { justify-self: start; }
+.v3-diagnostic-picker:has(input:focus-visible) .v3-button { outline: 2px solid var(--v3-accent); outline-offset: 3px; }
+.v3-diagnostic-picker:has(input:disabled) .v3-button { opacity: .45; cursor: default; }
+.v3-diagnostic-file-details { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: .85rem; }
+.v3-diagnostic-file-details > div { min-width: 0; overflow-wrap: anywhere; }
+.v3-diagnostic-saved { display: grid; gap: 8px; }
+.v3-diagnostic-saved li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 9px 14px; padding: 10px 12px; border: 1px solid var(--v3-border); border-radius: 8px; }
+.v3-diagnostic-saved p { font-size: .85rem; }
 .v3-activity-confirm { display: grid; gap: 9px; }
 .v3-activity-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: 8px; }
 .v3-activity-metrics > div { min-width: 0; padding: 8px 11px; border: 1px solid var(--v3-border); border-radius: 7px; background: var(--v3-background); }
@@ -462,12 +473,18 @@
 .v3-history-outcome[data-outcome='interrupted'] { color: #f1d09e; }
 .v3-activity-graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 10px; }
 .v3-capture-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 10px; }
-.v3-capture-item { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-height: 70px; padding: 11px 13px; text-align: start; }
-.v3-capture-item:hover:enabled { border-color: #57706e; background: var(--v3-control); }
-.v3-capture-selection { cursor: pointer; }
-.v3-capture-selection input { flex: none; width: 18px; height: 18px; accent-color: var(--v3-accent); }
-.v3-capture-selection[data-selected='true'] { border-color: var(--v3-accent); background: var(--v3-control); }
-.v3-capture-item-icon { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 8px; background: var(--v3-control); color: var(--v3-accent); }
+.v3-capture-item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 70px; padding: 11px 13px; }
+.v3-capture-item:has(button:enabled):hover, .v3-capture-item:has(input:enabled):hover { border-color: #57706e; background: var(--v3-control); }
+.v3-capture-item[data-selected] { padding-inline-start: 42px; }
+.v3-capture-item[data-selected='true'] { border-color: var(--v3-accent); background: var(--v3-control); }
+.v3-capture-trigger { flex: 1; min-width: 0; text-align: start; cursor: pointer; }
+.v3-capture-trigger::after { content: ''; position: absolute; inset: 0; }
+.v3-capture-trigger:disabled, .v3-capture-selection:has(input:disabled) { cursor: default; }
+.v3-capture-item:has(button:focus-visible), .gl-gamepad-focus .v3-capture-item:has(button:focus) { outline: 2px solid var(--v3-accent); outline-offset: 3px; }
+.v3-dashboard .v3-capture-trigger:focus { outline: none; }
+.v3-capture-selection input { position: absolute; z-index: 1; inset-inline-start: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; accent-color: var(--v3-accent); }
+.v3-capture-thumbnail { position: relative; display: grid; flex: none; width: clamp(72px, 11vw, 112px); aspect-ratio: 16 / 9; overflow: hidden; place-items: center; border-radius: 6px; background: var(--v3-control); color: var(--v3-accent); }
+.v3-capture-thumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .v3-capture-item-text { display: grid; min-width: 0; gap: 4px; }
 .v3-capture-item-text strong { overflow-wrap: anywhere; font-size: .9rem; }
 .v3-capture-item-text small { color: var(--v3-muted); font-size: .76rem; }
@@ -500,6 +517,7 @@
 .v3-switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: #c0c9d4; }
 .v3-switch:checked { border-color: var(--v3-accent); background: var(--v3-accent); }
 .v3-switch:checked::before { left: 19px; background: #182b25; }
+.v3-switch:disabled { opacity: .5; cursor: default; }
 .v3-preference-rows details { width: auto; margin: 10px; }
 .v3-preference-rows summary { font-size: .875rem; }
 .v3-input-file { width: 100%; min-width: 0; color: var(--v3-muted); font-size: .8rem; }
@@ -577,6 +595,9 @@
 .v3-playback-section { display: grid; align-content: start; justify-items: start; gap: 10px; font-size: .875rem; }
 .v3-playback-section > details, .v3-playback-section > section { width: 100%; margin: 0; }
 .v3-playback-section label { max-width: 100%; }
+.v3-stream-quality { display: grid; justify-items: start; gap: 10px; padding: 12px; border: 1px solid var(--v3-border); border-radius: 8px; }
+.v3-stream-quality h3 { font-weight: 650; }
+.v3-stream-quality-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .v3-playback-audio, .v3-playback-audio label, .v3-playback-actions, .v3-playback-indicators, .v3-playback-indicators span { display: flex; align-items: center; gap: 8px; }
 .v3-playback-audio label { color: var(--v3-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .v3-playback-audio input { width: clamp(46px, 9vw, 120px); accent-color: var(--v3-accent); }

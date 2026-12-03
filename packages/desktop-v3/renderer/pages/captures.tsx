@@ -9,10 +9,51 @@ import {recordingLimitBytes} from '../../../desktop/renderer/lib/streamrecording
 import DashboardLayout from '../components/dashboardlayout'
 import {useAuth} from '../contexts/AuthContext'
 import {saveWebFile} from '../utils/savefile'
+import {resizeLocalArtwork} from '../utils/localart'
 
 const secondary='v3-button v3-button-secondary'
 const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
 const storageSize=(bytes:number)=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MiB':Math.ceil(bytes/1024)+' KiB'
+
+function CaptureThumbnail({id, kind}: Pick<CaptureInfo, 'id' | 'kind'>) {
+    const thumbnail = useRef<HTMLSpanElement>(null)
+    const [source, setSource] = useState<string>()
+    const Icon = kind === 'screenshot' ? ImageIcon : Film
+
+    useEffect(() => {
+        if (kind !== 'screenshot' || !thumbnail.current) return
+        let cancelled = false
+        const load = async () => {
+            try {
+                const capture = await getCapture(id)
+                if (cancelled || capture?.kind !== 'screenshot' || capture.blob.type !== 'image/png') return
+                const image = await resizeLocalArtwork(capture.blob, 224, 126, 56000)
+                if (!cancelled) setSource(image)
+            } catch {
+                // Keep the screenshot icon when the stored image cannot be decoded.
+            }
+        }
+        let observer: IntersectionObserver | undefined
+        if (typeof IntersectionObserver === 'undefined') {
+            void load()
+        } else {
+            observer = new IntersectionObserver(entries => {
+                if (!entries.some(entry => entry.isIntersecting)) return
+                observer?.disconnect()
+                void load()
+            }, {rootMargin: '160px'})
+            observer.observe(thumbnail.current)
+        }
+        return () => {
+            cancelled = true
+            observer?.disconnect()
+        }
+    }, [id, kind])
+
+    return <span ref={thumbnail} className="v3-capture-thumbnail" aria-hidden="true">
+        {source ? <img src={source} alt="" decoding="async" onError={() => setSource(undefined)}/> : <Icon size={22}/>}
+    </span>
+}
 
 function CaptureDialog({capture,onClose,onRename,onDelete}:{capture:Capture;onClose:()=>void;onRename:(name:string)=>void;onDelete:()=>void}){
     const dialog=useRef<HTMLDialogElement>(null)
@@ -254,13 +295,10 @@ export default function CapturesPage(){
             </section>}
             {visible.length>0?<ul className="v3-capture-list v3-section-spacing" aria-label="Saved captures" aria-busy={opening||selectionBusy}>
                 {visible.map(item=>{
-                    const Icon=item.kind==='screenshot'?ImageIcon:Film
-                    const description=<>
-                        <span className="v3-capture-item-icon"><Icon size={22} aria-hidden="true"/></span>
-                        <span className="v3-capture-item-text"><strong>{item.name}</strong><small>{item.kind==='screenshot'?'Screenshot':'Clip'} · {dateFormat.format(item.createdAt)} · {storageSize(item.size)}</small></span>
-                    </>
-                    return <li key={item.id}>{selection
-                        ? <label className="v3-capture-item v3-panel v3-capture-selection" data-selected={selection.has(item.id)}>
+                    const description=<span className="v3-capture-item-text"><strong>{item.name}</strong><small>{item.kind==='screenshot'?'Screenshot':'Clip'} · {dateFormat.format(item.createdAt)} · {storageSize(item.size)}</small></span>
+                    return <li key={item.id} className="v3-capture-item v3-panel" data-selected={selection?.has(item.id)}>
+                        <CaptureThumbnail id={item.id} kind={item.kind}/>
+                        {selection ? <label className="v3-capture-trigger v3-capture-selection">
                             <input type="checkbox" checked={selection.has(item.id)} disabled={selectionBusy} aria-label={'Select '+item.name} onChange={event=>{
                                 const checked=event.target.checked
                                 setSelection(previous=>{
@@ -271,7 +309,7 @@ export default function CapturesPage(){
                                     return next
                                 })
                             }}/>{description}</label>
-                        : <button type="button" className="v3-capture-item v3-panel" disabled={opening} aria-label={'Preview '+item.name} onClick={()=>void open(item.id)}>{description}</button>}
+                        : <button type="button" className="v3-capture-trigger" disabled={opening} aria-label={'Preview '+item.name} onClick={()=>void open(item.id)}>{description}</button>}
                     </li>
                 })}
             </ul>:!error&&<section className="v3-panel v3-empty v3-section-spacing"><Images size={30} aria-hidden="true"/>

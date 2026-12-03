@@ -107,10 +107,38 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
 
 test('automatic Remote Play reconnect defaults off and preserves an explicit opt-in',()=>{
     assert.equal(defaultStreamPreferences.remoteAutoReconnect,false)
+    assert.equal(defaultStreamPreferences.remoteAdaptiveReconnect,false)
     assert.equal(normalizeStreamPreferences({remoteAutoReconnect:'true'}).remoteAutoReconnect,false)
-    const enabled=normalizeStreamPreferences({remoteAutoReconnect:true})
+    assert.equal(normalizeStreamPreferences({remoteAdaptiveReconnect:'true'}).remoteAdaptiveReconnect,false)
+    const enabled=normalizeStreamPreferences({remoteAutoReconnect:true,remoteAdaptiveReconnect:true})
     assert.equal(normalizeStreamPreferences(JSON.parse(JSON.stringify(enabled))).remoteAutoReconnect,true)
     assert.equal(portableStreamPreferences(enabled).remoteAutoReconnect,true)
+    assert.equal(portableStreamPreferences(enabled).remoteAdaptiveReconnect,true)
+})
+
+test('keeping the screen awake is opt-in and restores from settings backups', () => {
+    assert.equal(defaultStreamPreferences.keepScreenAwake, false)
+    assert.equal(normalizeStreamPreferences({keepScreenAwake:'true'}).keepScreenAwake, false)
+    const saved = normalizeStreamPreferences({keepScreenAwake:true})
+    const restored = normalizeStreamPreferences(JSON.parse(JSON.stringify(portableStreamPreferences(saved))))
+    assert.equal(restored.keepScreenAwake, true)
+})
+
+test('friends and achievements browse choices restore from settings backups', () => {
+    const options = {
+        friendsFilter: 'favorites', friendsSort: 'favorites',
+        achievementGamesFilter: 'complete', achievementGamesSort: 'completion',
+        achievementsFilter: 'locked', achievementsSort: 'points',
+    }
+    const saved = normalizeStreamPreferences(options)
+    assert.deepEqual(saved, {...defaultStreamPreferences, ...options})
+    const restored = normalizeStreamPreferences(JSON.parse(JSON.stringify(portableStreamPreferences(saved))))
+    assert.deepEqual(restored, saved)
+    assert.deepEqual(normalizeStreamPreferences({
+        friendsFilter: 'unknown', friendsSort: 'unknown',
+        achievementGamesFilter: true, achievementGamesSort: 'unknown',
+        achievementsFilter: [], achievementsSort: 'unknown',
+    }), defaultStreamPreferences)
 })
 
 test('V3 playback shortcuts validate function keys, conflicts and settings backups',()=>{

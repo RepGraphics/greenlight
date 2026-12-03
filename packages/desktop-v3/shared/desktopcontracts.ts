@@ -38,6 +38,10 @@ export interface DesktopBridge {
         load: () => Promise<StreamPreferences | null>
         save: (value: StreamPreferences) => Promise<void>
     }
+    windowVisibility: {
+        isVisible: () => Promise<boolean>
+        subscribe: (onChange: (visible: boolean) => void) => () => void
+    }
     captureExport: {
         choose: (count: number) => Promise<string | null>
         write: (id: string, capture: {name: string; kind: CaptureKind; bytes: Uint8Array}) => Promise<string>

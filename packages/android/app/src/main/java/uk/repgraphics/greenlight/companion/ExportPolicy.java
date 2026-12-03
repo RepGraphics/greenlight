@@ -20,6 +20,7 @@ final class ExportPolicy {
             case "application/json" -> bytes <= 2L * 1024 * 1024
                 && ("greenlight-v3-settings.json".equals(name) || "greenlight-web-diagnostics.json".equals(name));
             case "text/plain" -> bytes <= 65536 && "streamcloud-remote-play-check.txt".equals(name);
+            case "text/csv" -> bytes <= 65536 && "greenlight-session-history.csv".equals(name);
             default -> false;
         };
     }

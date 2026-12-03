@@ -6,16 +6,13 @@ import {useInfiniteQuery, useQuery} from '@tanstack/react-query'
 import {ArrowLeft, ChevronRight, LockKeyhole, RefreshCw, Search, Trophy} from 'lucide-react'
 import DashboardLayout from '../components/dashboardlayout'
 import GameArt from '../components/gameart'
+import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import useXboxProfile from '../contexts/useXboxProfile'
 import {useTRPCClient} from '../utils/trpc'
 import {xboxStoreArtwork} from '../../shared/xboxart'
 
 type Account = ReturnType<typeof useXboxProfile>['credentials'] & {xuid: string}
 type Page<Item> = {items: Item[]; next?: string}
-type Filter = 'all' | 'unlocked' | 'locked'
-type GameSort = 'default' | 'name' | 'recent' | 'score' | 'completion'
-type ProgressFilter = 'all' | 'started' | 'complete'
-type DetailSort = 'default' | 'name' | 'points'
 
 function nextPage(page: Page<unknown>, _pages: Page<unknown>[], _param: string | undefined, previous: (string | undefined)[]) {
     return previous.includes(page.next) ? undefined : page.next
@@ -44,8 +41,8 @@ function LoadMore({pending, load}: {pending: boolean; load: () => void}) {
 function Games({account,search,onSearch}: {account: Account;search: string;onSearch: (value: string)=>void}) {
     const client = useTRPCClient()
     const {xuid, ...token} = account
-    const [sort, setSort] = useState<GameSort>('default')
-    const [progress, setProgress] = useState<ProgressFilter>('all')
+    const {preferences, savePreferences, ready, storageAvailable} = useStreamPreferences()
+    const {achievementGamesSort: sort, achievementGamesFilter: progress} = preferences
     const query = useInfiniteQuery({
         queryKey: ['xbox-achievements', token.uhs, xuid],
         queryFn: ({pageParam, signal}) => client.achievements_get_games.query({xuid, token, continuationToken: pageParam}, {signal}),
@@ -86,13 +83,20 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
                 <Search size={17} aria-hidden="true"/>
                 <input className="v3-field" type="search" aria-label="Search loaded games" placeholder="Search loaded games" value={search} onChange={event => onSearch(event.target.value)} maxLength={100}/>
             </label>
-            <select className="v3-field" aria-label="Filter achievement games" value={progress} onChange={event=>setProgress(event.target.value as ProgressFilter)}>
+            <select className="v3-field" aria-label="Filter achievement games" value={progress} disabled={!ready} onChange={event => {
+                const achievementGamesFilter = event.target.value as typeof progress
+                void savePreferences(previous => ({...previous, achievementGamesFilter}))
+            }}>
                 <option value="all">All progress</option><option value="started">In progress</option><option value="complete">Gamerscore complete</option>
             </select>
-            <select className="v3-field" aria-label="Sort achievement games" value={sort} onChange={event=>setSort(event.target.value as GameSort)}>
+            <select className="v3-field" aria-label="Sort achievement games" value={sort} disabled={!ready} onChange={event => {
+                const achievementGamesSort = event.target.value as typeof sort
+                void savePreferences(previous => ({...previous, achievementGamesSort}))
+            }}>
                 <option value="default">Xbox order</option><option value="name">Title A–Z</option><option value="recent">Last unlock</option><option value="score">Gamerscore earned</option><option value="completion">Gamerscore completion</option>
             </select>
         </div>}
+        {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Achievement preferences apply until this window closes.</p>}
         {query.isPending && <p role="status">Loading Xbox achievements…</p>}
         {query.isError && <p className="v3-notice" role="alert">Couldn’t load Xbox achievements. Try again.</p>}
         {query.isSuccess && allGames.length>0&&<p role="status" className="v3-browse-count">{games.length} of {allGames.length} loaded games</p>}
@@ -125,9 +129,9 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
 
 function GameAchievements({account, title}: {account: Account; title: string}) {
     const client = useTRPCClient()
-    const [filter, setFilter] = useState<Filter>('all')
     const [search,setSearch] = useState('')
-    const [sort,setSort] = useState<DetailSort>('default')
+    const {preferences, savePreferences, ready, storageAvailable} = useStreamPreferences()
+    const {achievementsFilter: filter, achievementsSort: sort} = preferences
     const {xuid, ...token} = account
     const query = useInfiniteQuery({
         queryKey: ['xbox-achievements', token.uhs, xuid, title],
@@ -152,7 +156,9 @@ function GameAchievements({account, title}: {account: Account; title: string}) {
             <Refresh pending={query.isFetching} refresh={() => void query.refetch()}/>
         </header>
         {items.length > 0 && <div className="v3-collections v3-section-spacing" role="group" aria-label="Filter achievements">
-            {(['all', 'unlocked', 'locked'] as const).map(option => <button key={option} type="button" aria-pressed={filter === option} onClick={() => setFilter(option)}>
+            {(['all', 'unlocked', 'locked'] as const).map(option => <button key={option} type="button" aria-pressed={filter === option} disabled={!ready} onClick={() => {
+                void savePreferences(previous => ({...previous, achievementsFilter: option}))
+            }}>
                 {option.charAt(0).toUpperCase() + option.slice(1)}
             </button>)}
         </div>}
@@ -160,10 +166,14 @@ function GameAchievements({account, title}: {account: Account; title: string}) {
             <label className="v3-search"><Search size={17} aria-hidden="true"/>
                 <input className="v3-field" type="search" aria-label="Search achievements" placeholder="Search achievements" value={search} onChange={event=>setSearch(event.target.value)} maxLength={100}/>
             </label>
-            <select className="v3-field" aria-label="Sort achievements" value={sort} onChange={event=>setSort(event.target.value as DetailSort)}>
+            <select className="v3-field" aria-label="Sort achievements" value={sort} disabled={!ready} onChange={event => {
+                const achievementsSort = event.target.value as typeof sort
+                void savePreferences(previous => ({...previous, achievementsSort}))
+            }}>
                 <option value="default">Xbox order</option><option value="name">Name A–Z</option><option value="points">Gamerscore</option>
             </select>
         </div>}
+        {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Achievement preferences apply until this window closes.</p>}
         {query.isPending && <p role="status">Loading game achievements…</p>}
         {query.isError && <p className="v3-notice" role="alert">Couldn’t load this game’s achievements. Try again.</p>}
         {query.isSuccess && visible.length === 0 && <p className="v3-notice">No matching achievements on the loaded pages.</p>}

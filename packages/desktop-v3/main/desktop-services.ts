@@ -66,6 +66,15 @@ export function setupDesktopServices(trusted: TrustedFrame, owner: BrowserWindow
     handle('desktop:artwork:load', source => artwork.load(source))
     handle('desktop:preferences:load', () => settings.has('preferences') ? normalizeStreamPreferences(settings.get('preferences')) : null)
     handle('desktop:preferences:save', value => settings.set('preferences', normalizeStreamPreferences(value)))
+    const windowVisible = () => owner.isVisible() && !owner.isMinimized()
+    handle('desktop:window:visible', windowVisible)
+    const publishVisibility = () => {
+        if (!owner.webContents.isDestroyed()) owner.webContents.send('desktop:window:visibility', windowVisible())
+    }
+    owner.on('minimize', publishVisibility)
+    owner.on('restore', publishVisibility)
+    owner.on('hide', publishVisibility)
+    owner.on('show', publishVisibility)
     handle('desktop:capture-export:choose', async count => {
         if (exportBusy || typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > captureLimitCount) {
             throw Error('Capture export unavailable.')
