@@ -69,7 +69,9 @@ gradle --no-daemon :app:assembleStandaloneDebug :app:lintStandaloneDebug
 adb install -r app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
 ```
 
-Use an up-to-date Android System WebView. For a clean backend-independence check, leave Electron and the V3 backend stopped. Open the app, authorize the Microsoft device code, stream a cloud game and use Remote Play with a configured console. End both sessions from the player and verify a second session can start. The Android CI smoke test covers offline startup. The platform tests use fixture responses for sign-in, discovery and session calls.
+Use an up-to-date Android System WebView. For a clean backend-independence check, leave Electron and the V3 backend stopped. Open the app, authorize the Microsoft device code, stream a cloud game and use Remote Play with a configured console. Try Remote Play once from standby and again with the console already on. End both streaming modes from the player and verify a second session can start. If a connection fails, open **Connection history and diagnostics** and export the JSON. The Android request history identifies which connection step failed.
+
+The Android CI emulator runs the packaged Remote Play UI against test Xbox responses. It verifies standby wake, signaling failure and diagnostic export, playback from a local WebRTC peer, and session cleanup. Use the device checklist below to verify Xbox service responses and playback on physical hardware.
 
 The optional companion APK uses the original desktop and private backend modes. See the [Android guide](packages/android/README.md) for deployment requirements.
 

@@ -59,6 +59,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("import", "Settings import through Android picker passed");
             verifyExport(web, "greenlight-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
             output.putString("history", "Session history CSV export passed");
+            verifyRemotePlay(web);
+            output.putString("remotePlay", "Remote Play wake, failure diagnostics, local video and cleanup passed");
             verifyPreferencesReopen(activity, web);
             output.putString("storage", "Saved V3 appearance restored after reopening");
             finish(Activity.RESULT_OK, output);
@@ -66,6 +68,87 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("failure", error.getMessage());
             finish(Activity.RESULT_CANCELED, output);
         }
+    }
+
+    private void verifyRemotePlay(WebView web) {
+        try (InputStream script = getContext().getAssets().open("remote-play-fixture.js")) {
+            require("true".equals(evaluate(web, new String(script.readAllBytes(), StandardCharsets.UTF_8))),
+                "Remote Play fixture could not replace the Xbox bridge");
+        } catch (IOException error) {
+            throw new AssertionError("Remote Play fixture could not be loaded", error);
+        }
+        try {
+            clickControl(web, "button", "Sign in with Microsoft");
+            clickControl(web, "nav a", "Consoles");
+            clickControl(web, "article button", "Remote Play", "Fixture Standby Xbox");
+            clickControl(web, "button", "Start Remote Play");
+            verifyRemotePlayReport(web);
+            clickControl(web, "button", "End stream and return to setup");
+            clickControl(web, "button", "Back to consoles");
+            clickControl(web, "article button", "Remote Play", "Fixture Awake Xbox");
+            clickControl(web, "button", "Start Remote Play");
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
+                    const video = document.querySelector('#playerContainer video')
+                    return window.remotePlayFixture.handshake && video?.videoWidth === 320
+                        && video.videoHeight === 180 && video.currentTime > 0
+                })()
+                """)), "the powered-on Remote Play session did not render the fixture video");
+            clickControl(web, "button", "End session");
+            await(() -> "true".equals(evaluate(web, """
+                JSON.stringify(window.remotePlayFixture.attempts) ===
+                    '[["wake","power-on","play","ready","transfer","connect","provisioned","sdp","stop"],' +
+                    '["play","ready","transfer","connect","provisioned","sdp","answer","ice","ice-answer","stop"]]'
+                """)), "Remote Play request sequence or cleanup differed");
+            await(() -> "true".equals(evaluate(web, """
+                document.querySelector('h1')?.textContent === 'My Consoles'
+                """)), "ending Remote Play did not return to the console list");
+            require("\"\"".equals(evaluate(web, "window.remotePlayFixture.failure")), "unexpected Remote Play request");
+        } catch (AssertionError error) {
+            throw new AssertionError(error.getMessage() + " (fixture: "
+                + evaluate(web, "JSON.stringify(window.remotePlayFixture)") + ")", error);
+        }
+    }
+
+    private void verifyRemotePlayReport(WebView web) {
+        await(() -> "true".equals(evaluate(web, """
+            [...document.querySelectorAll('[role="alert"] h2')].some(node => node.textContent === 'Connection failed')
+            """)), "Remote Play did not show the connection failure");
+        clickControl(web, "summary", "Connection history and diagnostics");
+        clickControl(web, "button", "Save to Activity");
+        await(() -> "true".equals(evaluate(web, """
+            (() => {
+                const key = Object.keys(localStorage).find(key => key.startsWith('greenlight.v3.saved-diagnostic.'))
+                if (!key) return false
+                const {report} = JSON.parse(localStorage.getItem(key))
+                const data = JSON.parse(report)
+                const requests = data.androidRequests?.map(({step, status}) => step + ':' + status).join(',')
+                window.remotePlayFixture.lastReport = {requests, reason: data.failureReason, state: data.state}
+                if (requests !== 'wake:202,play:202,state:200,transfer:200,connect:204,sdp-send:503'
+                    || data.failureReason !== 'sdp-exchange' || report.includes('fixture-')) return false
+                localStorage.removeItem(key)
+                return true
+            })()
+            """)), "Remote Play diagnostics did not contain the expected request outcomes");
+    }
+
+    private void clickControl(WebView web, String selector, String label) {
+        clickControl(web, selector, label, "");
+    }
+
+    private void clickControl(WebView web, String selector, String label, String heading) {
+        String script = """
+            (() => {
+                const heading = '%s'
+                const control = [...document.querySelectorAll('%s')]
+                    .find(node => node.textContent.trim() === '%s' && !node.disabled
+                        && (!heading || node.closest('article')?.querySelector('h2')?.textContent === heading))
+                if (!control) return false
+                control.click()
+                return true
+            })()
+            """.formatted(heading, selector, label);
+        await(() -> "true".equals(evaluate(web, script)), "Remote Play control was unavailable: " + label + " " + heading);
     }
 
     private void verifyBridgeRejection(WebView web) {

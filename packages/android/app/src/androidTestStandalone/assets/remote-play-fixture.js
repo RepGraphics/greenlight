@@ -1,0 +1,195 @@
+(() => {
+    const region = 'https://uks.core.gssv-play-prod.xboxlive.com'
+    const session = '/v5/sessions/home/fixture-session'
+    const attempts = []
+    let awake = false
+    let active
+    let remote
+    let handshake = false
+    let failure = ''
+    const NativePeer = window.RTCPeerConnection
+    // Keep the actual WebView peer and codecs but avoid public STUN in the emulator.
+    window.RTCPeerConnection = class extends NativePeer {
+        constructor(config) { super({...config, iceServers: []}) }
+    }
+
+    const reply = (status, data) => ({status, body: data === undefined ? '' : JSON.stringify(data)})
+    const check = (condition, description) => {
+        if (!condition) throw Error(description)
+    }
+    const startPeer = async sdp => {
+        const peer = new NativePeer()
+        const candidates = []
+        peer.onicecandidate = ({candidate}) => { if (candidate) candidates.push(candidate.toJSON()) }
+        peer.ondatachannel = ({channel}) => {
+            if (channel.label !== 'message') return
+            channel.binaryType = 'arraybuffer'
+            channel.onmessage = ({data}) => {
+                const message = typeof data === 'string' ? data : new TextDecoder().decode(data)
+                if (JSON.parse(message).type !== 'Handshake') return
+                channel.send(JSON.stringify({type: 'HandshakeAck'}))
+                handshake = true
+            }
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = 320
+        canvas.height = 180
+        const context = canvas.getContext('2d')
+        let frame = 0
+        const paint = () => {
+            context.fillStyle = frame++ % 2 ? '#167a61' : '#284a68'
+            context.fillRect(0, 0, canvas.width, canvas.height)
+        }
+        paint()
+        const stream = canvas.captureStream(10)
+        const video = stream.getVideoTracks()[0]
+        const timer = setInterval(paint, 100)
+        remote = {peer, candidates, close() {
+            clearInterval(timer)
+            video.stop()
+            peer.close()
+        }}
+        await peer.setRemoteDescription({type: 'offer', sdp})
+        const transceiver = peer.getTransceivers().find(({receiver}) => receiver.track.kind === 'video')
+        await transceiver.sender.replaceTrack(video)
+        transceiver.direction = 'sendonly'
+        await peer.setLocalDescription(await peer.createAnswer())
+    }
+
+    const route = async ({url, method, body, headers}) => {
+        const target = new URL(url)
+        const path = target.pathname
+        const json = () => JSON.parse(body)
+        const form = () => new URLSearchParams(body)
+        switch (target.hostname + path) {
+            case 'login.microsoftonline.com/consumers/oauth2/v2.0/devicecode':
+                return reply(200, {
+                    user_code: 'SAMPLE', device_code: 'fixture-code', interval: 1, expires_in: 30,
+                    verification_uri: 'https://microsoft.com/devicelogin',
+                })
+            case 'login.microsoftonline.com/consumers/oauth2/v2.0/token':
+                check(form().get('device_code') === 'fixture-code', 'device code exchange')
+                return reply(200, {
+                    access_token: 'fixture-access', refresh_token: 'fixture-refresh', id_token: 'fixture-id',
+                    scope: 'xboxlive.signin', token_type: 'Bearer', expires_in: 3600, ext_expires_in: 3600,
+                })
+            case 'user.auth.xboxlive.com/user/authenticate':
+                return reply(200, {Token: 'fixture-user'})
+            case 'xsts.auth.xboxlive.com/xsts/authorize':
+                return reply(200, {Token: 'fixture-xsts', DisplayClaims: {xui: [{uhs: '42', gtg: 'Fixture Player'}]}})
+            case 'xhome.gssv-play-prod.xboxlive.com/v2/login/user':
+                return reply(200, {gsToken: 'fixture-stream', market: 'GB',
+                    offeringSettings: {regions: [{baseUri: region, isDefault: true}]}})
+            case 'xgpuweb.gssv-play-prod.xboxlive.com/v2/login/user':
+            case 'xgpuwebf2p.gssv-play-prod.xboxlive.com/v2/login/user':
+                return reply(403)
+            case 'xccs.xboxlive.com/lists/devices':
+                if (attempts[0]?.at(-1) === 'wake') attempts[0].push('power-on')
+                return reply(200, {result: [
+                    {id: 'fixture-standby', name: 'Fixture Standby Xbox', powerState: awake ? 'On' : 'ConnectedStandby',
+                        remoteManagementEnabled: true, consoleStreamingEnabled: true},
+                    {id: 'fixture-awake', name: 'Fixture Awake Xbox', powerState: 'On',
+                        remoteManagementEnabled: true, consoleStreamingEnabled: true},
+                ]})
+            case 'xccs.xboxlive.com/commands': {
+                const command = json()
+                check(method === 'POST' && command.command === 'WakeUp' && command.linkedXboxId === 'fixture-standby'
+                    && !awake && !active, 'wake must target only the standby console before provisioning')
+                awake = true
+                attempts.push(['wake'])
+                return reply(202)
+            }
+            case 'login.live.com/oauth20_token.srf':
+                check(active?.at(-1) === 'ready' && method === 'POST'
+                    && form().get('refresh_token') === 'fixture-refresh', 'transfer token exchange')
+                active.push('transfer')
+                return reply(200, {access_token: 'fixture-transfer'})
+        }
+        if (target.origin !== region) return reply(404)
+        check(headers.authorization === 'Bearer fixture-stream', 'stream authorization')
+        switch (method + ' ' + path) {
+            case 'POST /v5/sessions/home/play': {
+                const resumed = attempts[0]?.at(-1) === 'stop'
+                const expected = resumed ? 'fixture-awake' : 'fixture-standby'
+                check(!active && (resumed || attempts[0]?.at(-1) === 'power-on') && json().serverId === expected,
+                    'play must target the selected, powered-on console')
+                active = resumed ? [] : attempts[0]
+                if (resumed) attempts.push(active)
+                active.push('play')
+                return reply(202, {sessionPath: session})
+            }
+            case 'GET ' + session + '/state':
+                if (active?.at(-1) === 'play') active.push('ready')
+                if (active?.at(-1) === 'ready') return reply(200, {state: 'ReadyToConnect'})
+                check(active?.at(-1) === 'connect', 'provisioning requires console transfer')
+                active.push('provisioned')
+                return reply(200, {state: 'Provisioned'})
+            case 'POST ' + session + '/connect':
+                check(active?.at(-1) === 'transfer' && json().userToken === 'fixture-transfer', 'console transfer authorization')
+                active.push('connect')
+                return reply(204)
+            case 'POST ' + session + '/sdp': {
+                const offer = json()
+                check(active?.at(-1) === 'provisioned' && offer.messageType === 'offer'
+                    && offer.sdp.includes('m=video ') && offer.sdp.includes('m=application '), 'WebView SDP offer')
+                active.push('sdp')
+                if (attempts.length === 1) return reply(503)
+                await startPeer(offer.sdp)
+                return reply(202)
+            }
+            case 'GET ' + session + '/sdp':
+                check(remote && active?.at(-1) === 'sdp', 'SDP answer requires an offer')
+                active.push('answer')
+                return reply(200, {exchangeResponse: JSON.stringify({
+                    type: 'answer',
+                    sdp: remote.peer.localDescription.sdp.replace(/a=(?:candidate:[^\r\n]+|end-of-candidates)\r\n/g, ''),
+                })})
+            case 'POST ' + session + '/ice': {
+                const candidates = json().candidate
+                check(remote && active?.at(-1) === 'answer' && candidates.some(item => item.candidate), 'client ICE candidates')
+                for (const candidate of candidates) await remote.peer.addIceCandidate(candidate)
+                active.push('ice')
+                return reply(202)
+            }
+            case 'GET ' + session + '/ice':
+                check(remote && active?.at(-1) === 'ice', 'remote ICE candidates')
+                if (remote.peer.iceGatheringState !== 'complete') return reply(202)
+                active.push('ice-answer')
+                return reply(200, {exchangeResponse: JSON.stringify(remote.candidates)})
+            case 'POST ' + session + '/keepalive':
+                return reply(204)
+            case 'DELETE ' + session:
+                check(active?.at(-1) === (remote ? 'ice-answer' : 'sdp'), 'cleanup must end the active session')
+                remote?.close()
+                remote = undefined
+                active.push('stop')
+                active = undefined
+                return reply(204)
+            default:
+                throw Error('unexpected stream request')
+        }
+    }
+
+    const bridge = {
+        onmessage: null,
+        async postMessage(message) {
+            const request = JSON.parse(message)
+            if (request.cancel) return
+            let result
+            try {
+                result = await route(request)
+            } catch (error) {
+                failure ||= error.message
+                result = reply(500)
+            }
+            bridge.onmessage?.({data: JSON.stringify({id: request.id, ...result})})
+        },
+    }
+    Object.defineProperty(window, 'greenlightXbox', {value: bridge, configurable: true})
+    window.remotePlayFixture = {
+        attempts,
+        get failure() { return failure },
+        get handshake() { return handshake },
+    }
+    return window.greenlightXbox === bridge
+})()
