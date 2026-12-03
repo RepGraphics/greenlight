@@ -15,7 +15,7 @@ For Remote Play from standby, enable remote features and set the console to Slee
 
 The bottom navigation switches between Cloud, Consoles, Friends, Profile and Settings. On wider landscape screens these tabs sit alongside the content. Use **Profile** to see your Gamertag and Gamerscore, open Xbox Achievements or sign out. Open **Settings → Compatibility → Share diagnostics** for the Android client report. Android Back dismisses dialogs and open stream controls, leaves fullscreen, and returns from detail screens to their parent. Use **End session** when you’re done playing.
 
-In a connected stream, tap **Fullscreen** in the playback bar to hide the Android system bars and enlarge the player and its touch controls. Use Android **Back** or **Exit fullscreen** to return to the normal player layout. Volume, touch input, and other playback settings are under **Stream settings**.
+In a connected stream, tap **Fullscreen** to give the game more room. The button at the bottom of the screen shows or hides the playback toolbar. Use Android **Back** or **Exit fullscreen** on the revealed toolbar to return to the normal player layout. Touch input and other playback settings are under **Stream controls**.
 
 Sign-in credentials stay in memory for the current app session, and streaming and controller preferences stay on this device. Capture downloads, diagnostics JSON, settings backups, and CSV session history open Android’s file picker. Use **Profile → Activity** to reopen saved diagnostics, compare attempts, or export session history. To restore preferences, use **Settings → Backup → Import settings**.
 

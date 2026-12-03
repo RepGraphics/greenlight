@@ -61,8 +61,9 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("import", "Settings import through Android picker passed");
             verifyExport(web, "greenlight-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
             output.putString("history", "Session history CSV export passed");
-            verifyRemotePlay(web);
+            verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, failure diagnostics, local video and cleanup passed");
+            output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             verifyAndroidNavigation(activity, web);
             output.putString("navigation", "Android portrait and landscape navigation passed");
             verifyNativeDiagnostics(web);
@@ -78,7 +79,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
-    private void verifyRemotePlay(WebView web) {
+    private void verifyRemotePlay(Activity activity, WebView web) {
+        evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
         try (InputStream script = getContext().getAssets().open("remote-play-fixture.js")) {
             require("true".equals(evaluate(web, new String(script.readAllBytes(), StandardCharsets.UTF_8))),
                 "Remote Play fixture could not replace the Xbox bridge");
@@ -122,6 +124,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 Boolean(document.querySelector('.v3-playback-tools[hidden]'))
                     && Boolean(document.querySelector('#playerContainer video')?.videoWidth)
                 """)) && windowFocused(web), "Android Back did not close the tools while keeping the stream active");
+            verifyPlaybackToolbar(activity, web);
             clickControl(web, "button", "End session");
             await(() -> "true".equals(evaluate(web, """
                 JSON.stringify(window.remotePlayFixture.attempts) ===
@@ -136,6 +139,71 @@ public final class StandaloneInstrumentation extends Instrumentation {
             throw new AssertionError(error.getMessage() + " (fixture: "
                 + evaluate(web, "JSON.stringify(window.remotePlayFixture)") + ")", error);
         }
+    }
+
+    private void verifyPlaybackToolbar(Activity activity, WebView web) {
+        int initialOrientation = activity.getRequestedOrientation();
+        try {
+            runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+            await(() -> "true".equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
+                "the player did not rotate to landscape");
+            evaluate(web, """
+                window.playbackProbe = {
+                    video: document.querySelector('#playerContainer video'),
+                    height: document.querySelector('#playerContainer').getBoundingClientRect().height,
+                }
+                """);
+            tapWebControl(web, "button[aria-label=\"Fullscreen\"]:enabled");
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
+                    const active = document.fullscreenElement
+                    const player = document.querySelector('#playerContainer')
+                    const toolbar = document.querySelector('.v3-playback-header')
+                    return active?.classList.contains('web-fullscreen-surface')
+                        && active.querySelector('.v3-playback[data-compact]')
+                        && getComputedStyle(toolbar).display === 'none'
+                        && player.getBoundingClientRect().height > window.playbackProbe.height
+                        && player.querySelector('video') === window.playbackProbe.video
+                })()
+                """)), "fullscreen did not enlarge the same video and collapse the toolbar");
+            tapWebControl(web, "button[aria-label=\"Show playback toolbar\"]");
+            await(() -> "true".equals(evaluate(web, """
+                Boolean(document.querySelector('button[aria-label="Exit fullscreen"]')?.getBoundingClientRect().height)
+                    && Boolean(document.querySelector('.v3-playback-end')?.getBoundingClientRect().height)
+                """)), "the revealed fullscreen toolbar did not expose both exit actions");
+            tapWebControl(web, "button[aria-label=\"Hide playback toolbar\"]");
+            await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-playback[data-compact]'))")),
+                "the fullscreen toolbar could not be collapsed again");
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            await(() -> fillsSafeArea(web) && "true".equals(evaluate(web, """
+                document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
+                    && document.querySelector('#playerContainer video') === window.playbackProbe.video
+                """)), "Android Back did not restore the regular toolbar while keeping the same stream");
+        } finally {
+            runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
+        }
+    }
+
+    private void tapWebControl(WebView web, String selector) {
+        String point = evaluate(web, """
+            (() => {
+                const control = document.querySelector('%s')
+                if (!control) return ''
+                const rect = control.getBoundingClientRect()
+                if (!rect.width || !rect.height) return ''
+                return [rect.x + rect.width / 2, rect.y + rect.height / 2]
+                    .map(value => Math.round(value * devicePixelRatio)).join(',')
+            })()
+            """.formatted(selector));
+        require(point != null && point.matches("\"[0-9]+,[0-9]+\""), "control tap position was missing: " + selector);
+        String[] offset = point.substring(1, point.length() - 1).split(",");
+        int[] location = new int[2];
+        runOnMainSync(() -> {
+            ViewGroup window = (ViewGroup) web.getParent().getParent();
+            View surface = window.getChildCount() == 2 ? window.getChildAt(1) : web;
+            surface.getLocationOnScreen(location);
+        });
+        tap(location[0] + Integer.parseInt(offset[0]), location[1] + Integer.parseInt(offset[1]));
     }
 
     @android.annotation.TargetApi(30)
@@ -180,7 +248,6 @@ public final class StandaloneInstrumentation extends Instrumentation {
     }
 
     private void verifyNativeDiagnostics(WebView web) {
-        evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
         clickControl(web, "nav a", "Settings");
         clickControl(web, ".v3-android-settings-nav button", "Compatibility");
         String point = evaluate(web, """

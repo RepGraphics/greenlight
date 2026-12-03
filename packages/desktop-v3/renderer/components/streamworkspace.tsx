@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject} from 'react'
-import {Activity, Camera, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
+import {Activity, Camera, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelBottomClose, PanelBottomOpen, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
 import FullscreenSurface from './fullscreensurface'
 import {shortcutAction, shortcutKeys, type StreamAction} from '../../../desktop/renderer/lib/streamshortcuts'
 import type {PlaybackShortcuts} from '../../shared/streampreferences'
@@ -34,9 +34,11 @@ type Props = {
 }
 
 const shortcutTitle = (title: string, key: string) => key ? `${title} (${key})` : title
+const android = process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'
 
 export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,screenshotReady,onScreenshot,shortcuts,onEnd,tools,children}:Props){
     const [open,setOpen]=useState(false)
+    const [showFullscreenBars,setShowFullscreenBars]=useState(false)
     const [section,setSection]=useState<Section>('Playback')
     const toolsId=useId()
     const workspace=useRef<HTMLDivElement>(null)
@@ -80,7 +82,11 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
         window.addEventListener('keydown', onShortcut)
         return () => window.removeEventListener('keydown', onShortcut)
     }, [shortcuts])
-    return <FullscreenSurface enabled={connected}>{fullscreen=><div className="v3-playback" ref={workspace}>
+    return <FullscreenSurface enabled={connected}>{fullscreen=>{
+        const androidFullscreen=android&&fullscreen.active
+        const compact=androidFullscreen&&!showFullscreenBars&&!open
+        const toolbarLabel=compact?'Show playback toolbar':'Hide playback toolbar'
+        return <div className="v3-playback" data-compact={compact||undefined} ref={workspace}>
         <header className="v3-playback-bar v3-playback-header">
             <div className="v3-playback-identity">
                 <span className="v3-playback-icon"><Gamepad2 size={21} aria-hidden="true"/></span>
@@ -130,10 +136,19 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
                 }}><Camera size={19} aria-hidden="true"/></button>
                 <button ref={fullscreenButton} type="button" className="v3-playback-button" title={fullscreen.available?shortcutTitle(fullscreen.active?'Exit fullscreen':'Fullscreen', shortcuts.fullscreen):'Fullscreen unavailable'}
                     aria-label={fullscreen.active?'Exit fullscreen':'Fullscreen'} aria-pressed={fullscreen.active} aria-keyshortcuts={shortcuts.fullscreen||undefined} disabled={!fullscreen.available||fullscreen.busy}
-                    onClick={event=>{event.currentTarget.blur();void fullscreen.toggle()}}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
+                    onClick={event=>{
+                        event.currentTarget.blur()
+                        if(!fullscreen.active)setShowFullscreenBars(false)
+                        void fullscreen.toggle()
+                    }}>{fullscreen.active?<Minimize size={19} aria-hidden="true"/>:<Maximize size={19} aria-hidden="true"/>}</button>
                 <button ref={toolsButton} type="button" className="v3-playback-button" title={shortcutTitle('Stream controls', shortcuts.controls)} aria-label="Stream controls"
                     aria-controls={toolsId} aria-expanded={open} aria-keyshortcuts={shortcuts.controls||undefined} onClick={()=>open?close():setOpen(true)}><Settings2 size={19} aria-hidden="true"/><span>Controls</span></button>
+                {androidFullscreen&&<button type="button" className="v3-playback-button v3-playback-toolbar-toggle"
+                    aria-label={toolbarLabel} title={toolbarLabel} aria-expanded={!compact} onClick={()=>{
+                        setShowFullscreenBars(compact)
+                        setOpen(false)
+                    }}>{compact?<PanelBottomOpen size={21} aria-hidden="true"/>:<PanelBottomClose size={21} aria-hidden="true"/>}</button>}
             </div>
         </footer>
-    </div>}</FullscreenSurface>
+    </div>}}</FullscreenSurface>
 }

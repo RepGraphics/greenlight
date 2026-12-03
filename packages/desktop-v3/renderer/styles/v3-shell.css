@@ -617,6 +617,29 @@
   .v3-playback-audio, .v3-playback-actions { gap: 3px; }
   .v3-playback-actions button span, .v3-playback-audio label > span:last-child { display: none; }
 }
+.v3-platform-android .v3-playback { font-family: Roboto, system-ui, sans-serif; }
+.v3-platform-android .v3-playback-button { min-height: 48px; min-width: 48px; }
+.v3-platform-android .v3-playback button:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: -3px; }
+.v3-platform-android .v3-playback-sections button { flex-wrap: wrap; column-gap: 4px; }
+.v3-playback[data-compact] { grid-template-rows: minmax(0, 1fr); }
+.v3-playback[data-compact] :is(.v3-playback-header, .v3-playback-audio, .v3-playback-actions > button:not(.v3-playback-toolbar-toggle)) { display: none; }
+.v3-playback[data-compact] .v3-playback-footer {
+  position: absolute;
+  inset-inline-start: 50%;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  gap: 4px;
+  padding: 0 4px;
+  border: 1px solid #ffffff33;
+  border-radius: 999px;
+  background: #111419df;
+}
+.v3-playback[data-compact] .v3-playback-indicators { padding-inline-start: 8px; }
+.v3-playback[data-compact] .v3-playback-viewport .gl-performance-hud { top: 3%; bottom: auto; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .v3-platform-android .v3-playback-tools { position: fixed; z-index: 3; width: min(100%, 420px); }
+}
 .v3-profile { display: flex; gap: 12px; align-items: center; padding: 15px; }
 .v3-profile-banner { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: space-between; gap: clamp(15px, 4vw, 54px); min-height: 305px; padding: clamp(20px, 4vw, 44px); overflow: hidden; border: 1px solid #3d5752; border-radius: 18px; background: radial-gradient(ellipse at 87% 31%, #477f69 0%, #254841 32%, #172b2f 61%, #142026 100%); }
 .v3-profile-backdrop { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
