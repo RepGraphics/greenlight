@@ -69,7 +69,7 @@ export default function FriendsPage() {
 
     const visible = friends.filter(person => person.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
     return <DashboardLayout>
-        <Head><title>Greenlight V3 — Friends</title></Head>
+        <Head><title>StreamCloud V3 — Friends</title></Head>
         <header className="v3-page-header">
             <div><h1>Friends</h1><p>See who’s online on Xbox.</p></div>
             <button className="v3-button v3-button-secondary" type="button" disabled={loading || !uhs || !token} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>

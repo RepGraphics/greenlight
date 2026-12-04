@@ -172,7 +172,7 @@ function SettingsInput() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('settings.input.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('settings.input.pageTitle')}</title>
             </Head>
 
             <SettingsSidebar>

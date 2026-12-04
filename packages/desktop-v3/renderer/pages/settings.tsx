@@ -78,18 +78,18 @@ export default function SettingsPage() {
             const data = JSON.parse(await file.text())
             if (data?.format !== backupFormat || data.version !== 1 || !data.preferences
                 || typeof data.preferences !== 'object' || Array.isArray(data.preferences)) throw Error('Invalid backup')
-            if (!window.confirm('Replace your current Greenlight preferences with this backup?')) return
+            if (!window.confirm('Replace your current StreamCloud preferences with this backup?')) return
             savePreferences(normalizeStreamPreferences(data.preferences))
             setBackupError(false)
             setBackupStatus('Settings imported.')
         } catch {
             setBackupError(true)
-            setBackupStatus('Couldn’t read this file as a Greenlight V3 settings backup.')
+            setBackupStatus('Couldn’t read this file as a StreamCloud V3 settings backup.')
         }
     }
 
     return <DashboardLayout>
-        <Head><title>Settings · Greenlight V3</title></Head>
+        <Head><title>Settings · StreamCloud V3</title></Head>
         <header className="v3-page-header">
             <div><h1>Settings</h1><p>Preferences are saved on this device.</p></div>
         </header>
@@ -231,7 +231,7 @@ export default function SettingsPage() {
             <Row title="Export settings" description="Download a JSON file containing your preferences.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={exportBackup}>Export settings</button>
             </Row>
-            <Row id="preferences-import" title="Import settings" description="Load a Greenlight V3 preferences backup from this device.">
+            <Row id="preferences-import" title="Import settings" description="Load a StreamCloud V3 preferences backup from this device.">
                 <input id="preferences-import" className="v3-input-file" type="file" accept=".json,application/json" onChange={event => {
                     const file = event.target.files?.[0]
                     event.target.value = ''
@@ -240,7 +240,7 @@ export default function SettingsPage() {
             </Row>
             <Row title="Restore defaults" description="Reset all V3 preferences on this device.">
                 <button type="button" className="v3-button v3-button-secondary" onClick={() => {
-                    if (window.confirm('Restore all Greenlight V3 settings to their defaults?')) {
+                    if (window.confirm('Restore all StreamCloud V3 settings to their defaults?')) {
                         savePreferences(defaultStreamPreferences)
                         setBackupError(false)
                         setBackupStatus('Defaults restored.')

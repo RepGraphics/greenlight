@@ -24,9 +24,9 @@ export default function Header({ hidden = false, gamertag, gamerpic, level = 0 }
     const isActive = (url: string) => router.pathname === url || (url === '/achievements' && router.pathname.startsWith('/achievements/')) || (url.startsWith('/xcloud') && router.pathname.startsWith('/xcloud/')) || (url.startsWith('/settings') && router.pathname.startsWith('/settings/'))
     return (
         <nav id="component_header" className={hidden ? 'disabled' : ''} aria-label="Main navigation">
-            <Link href="/home" className="gl-brand" aria-label="Greenlight home">
-                <i className="fa-brands fa-xbox" aria-hidden="true" />
-                <span>Greenlight</span>
+            <Link href="/home" className="gl-brand" aria-label="StreamCloud home">
+                <img src="/images/streamcloud.svg" width={25} height={25} alt="" />
+                <span>StreamCloud</span>
             </Link>
             <ul className="menu gl-nav">
                 {links.map(link => (

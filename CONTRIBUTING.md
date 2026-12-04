@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions to this fork are welcome. Please use [fork issues](https://github.com/RepGraphics/greenlight/issues) and [pull requests](https://github.com/RepGraphics/greenlight/pulls) against `main-v2`. Upstream Greenlight is a separate project.
+Contributions to this fork are welcome. Please use [fork issues](https://github.com/RepGraphics/streamcloud/issues) and [pull requests](https://github.com/RepGraphics/streamcloud/pulls) against `main-v2`. Upstream Greenlight is a separate project.
 
 1. Describe the problem and proposed change.
 2. Branch from current `main-v2`.

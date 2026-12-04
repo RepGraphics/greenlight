@@ -1,13 +1,13 @@
 {
   "private": true,
   "name": "greenlight-desktop",
-  "description": "Greenlight is a streaming application for Xbox and xCloud",
+  "description": "StreamCloud is an unofficial Xbox Remote Play and Cloud Gaming client",
   "version": "2.4.2",
   "author": "UnknownSKL <info+github@jimkroon.nl>",
   "main": "app/main.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RepGraphics/greenlight.git"
+    "url": "git+https://github.com/RepGraphics/streamcloud.git"
   },
   "scripts": {
     "dev": "node scripts/dev.cjs",

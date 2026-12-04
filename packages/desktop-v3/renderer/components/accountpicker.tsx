@@ -45,7 +45,7 @@ export default function AccountPicker({onAdd}: {onAdd: () => void}) {
     }
 
     async function remove(account: XboxAccount) {
-        if (!window.confirm('Remove '+account.name+' from Greenlight on this device?')) return
+        if (!window.confirm('Remove '+account.name+' from StreamCloud on this device?')) return
         const attempt = ++revision.current
         setPending({id: account.id, opening: false})
         setError('')
@@ -68,7 +68,7 @@ export default function AccountPicker({onAdd}: {onAdd: () => void}) {
     return <main className="v3-account-picker" ref={scope} onKeyDown={event => {
         if (pending?.opening && event.key === 'Escape') {event.preventDefault();cancel()}
     }}>
-        <Head><title>Xbox accounts · Greenlight V3</title></Head>
+        <Head><title>Xbox accounts · StreamCloud V3</title></Head>
         <DashboardInput enabled scope={scope} keyboardNavigation={false} onBack={pending?.opening ? cancel : undefined}/>
         <div className="v3-picker-inner">
             <header className="v3-picker-header">

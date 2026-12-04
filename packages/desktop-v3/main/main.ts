@@ -20,7 +20,7 @@ async function start() {
   const mainWindow = createWindow('main', {
     width: 1000,
     height: 600,
-    title: 'Greenlight V3',
+    title: 'StreamCloud V3',
     backgroundColor: '#0e1713',
     autoHideMenuBar: true,
     icon: isProd ? path.join(import.meta.dirname, 'images', 'logo.png') : undefined,
@@ -64,7 +64,7 @@ async function start() {
 
 if (app.requestSingleInstanceLock()) {
   void start().catch(() => {
-    console.error('Could not start the Greenlight V3 window.')
+    console.error('Could not start the StreamCloud V3 window.')
     app.quit()
   })
 } else {

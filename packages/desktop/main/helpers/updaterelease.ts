@@ -1,6 +1,6 @@
 import {compare} from 'compare-versions'
-export const forkReleaseApi='https://api.github.com/repos/RepGraphics/greenlight/releases?per_page=50'
-const forkReleasePage='https://github.com/RepGraphics/greenlight/releases/tag/'
+export const forkReleaseApi='https://api.github.com/repos/RepGraphics/streamcloud/releases?per_page=50'
+const forkReleasePage='https://github.com/RepGraphics/streamcloud/releases/tag/'
 export interface ForkInstaller {name:string;size:number;sha256:string;url:string}
 interface ForkRelease {tag:string;version:string;url:string;notes:string;prerelease:boolean;installer?:ForkInstaller}
 export interface UpdateResult {status:'none'|'current'|'available';installed:string;release?:ForkRelease}
@@ -24,7 +24,7 @@ export function selectForkInstaller(assets:unknown,tag:string,platform:string,ar
         if(/(?:^|[ ._-])(?:arm64|aarch64|ia32|i686|x86)(?:[ ._-]|$)/i.test(item.name)&&platform!=='darwin')continue
         if(platform==='darwin'&&/(?:^|[ ._-])(?:arm64|aarch64|x64|x86_64)(?:[ ._-]|$)/i.test(item.name))continue
         if(!Number.isSafeInteger(item.size)||item.size<=0||item.size>maximumInstallerBytes||typeof item.digest!=='string'||!/^sha256:[a-f0-9]{64}$/i.test(item.digest))continue
-        matches.push({name:item.name,size:item.size,sha256:item.digest.slice(7).toLowerCase(),url:'https://github.com/RepGraphics/greenlight/releases/download/'+encodeURIComponent(tag)+'/'+encodeURIComponent(item.name)})
+        matches.push({name:item.name,size:item.size,sha256:item.digest.slice(7).toLowerCase(),url:'https://github.com/RepGraphics/streamcloud/releases/download/'+encodeURIComponent(tag)+'/'+encodeURIComponent(item.name)})
     }
     return matches.length===1?matches[0]:undefined
 }

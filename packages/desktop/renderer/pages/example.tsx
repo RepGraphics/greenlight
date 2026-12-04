@@ -6,7 +6,7 @@ function Home() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - Example</title>
+                <title>StreamCloud Classic - Example</title>
             </Head>
 
             <div>

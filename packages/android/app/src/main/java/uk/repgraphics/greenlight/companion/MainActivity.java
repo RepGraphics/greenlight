@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(12), dp(8), dp(12), dp(12));
         scroll.addView(form, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        form.addView(text("Greenlight Android (experimental)", 23));
+        form.addView(text("StreamCloud Companion", 23));
         RadioGroup modes = new RadioGroup(this);
         RadioButton desktop = new RadioButton(this);
         desktop.setId(View.generateViewId());

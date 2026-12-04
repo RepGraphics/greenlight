@@ -33,7 +33,7 @@ function xCloudInfo() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('page.titleInfo.pageTitle')} { router.query.titleid }</title>
+                <title>StreamCloud Classic - {t('page.titleInfo.pageTitle')} { router.query.titleid }</title>
             </Head>
 
             <BreadcrumbBar>

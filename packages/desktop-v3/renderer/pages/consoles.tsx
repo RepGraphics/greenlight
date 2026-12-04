@@ -44,7 +44,7 @@ export default function ConsolesPage(){
     const visible=searchConsoles(items,search)
     if(selected)return <RemotePlay target={{id:selected.id,name:selected.name,type:'home'}} onExit={()=>setSelected(null)}/>
     return <DashboardLayout>
-        <Head><title>Greenlight — My Consoles</title></Head>
+        <Head><title>StreamCloud — My Consoles</title></Head>
         <header className="v3-page-header">
             <div><h1>My Consoles</h1><p>Stream games from your own Xbox with Remote Play.</p></div>
             <button type="button" className="v3-button v3-button-secondary" disabled={loading||!token||!uhs} onClick={()=>void load()}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>

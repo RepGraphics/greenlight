@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Greenlight
+Name=StreamCloud
 Comment=Greenlight is an open-source client for xCloud and Xbox home streaming
 Icon=io.github.unknownskl.greenlight
 Exec=run.sh

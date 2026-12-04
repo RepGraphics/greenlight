@@ -4,7 +4,7 @@ This independently maintained fork is under active development. The current deve
 
 ## Reporting a vulnerability
 
-Use [GitHub private vulnerability reporting](https://github.com/RepGraphics/greenlight/security/advisories/new) if enabled. If it is unavailable, request a private contact channel through the repository without disclosing exploit details publicly.
+Use [GitHub private vulnerability reporting](https://github.com/RepGraphics/streamcloud/security/advisories/new) if enabled. If it is unavailable, request a private contact channel through the repository without disclosing exploit details publicly.
 
 Include the affected build or commit, affected component, impact, reproduction steps and any suggested mitigation. Redact tokens, credentials, personal identifiers and private network information.
 

@@ -8,15 +8,16 @@ import {maximumInstallerBytes} from './updaterelease'
 export type UpdateDownloadStatus={phase:'idle'|'choosing'|'downloading'|'ready'|'cancelled'|'failed';received:number;total:number;name?:string}
 const safeAssetHost=(url:URL)=>url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&
     ['github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(url.hostname)
+const installerPath=(path:string)=>path.startsWith('/RepGraphics/streamcloud/releases/download/')||path.startsWith('/RepGraphics/greenlight/releases/download/')
 export function validInstallerRedirect(value:string,previous:string){
     const url=new URL(value,previous)
-    if(!safeAssetHost(url)||(url.hostname==='github.com'&&!url.pathname.startsWith('/RepGraphics/greenlight/releases/download/')))throw Error('Invalid installer redirect')
+    if(!safeAssetHost(url)||(url.hostname==='github.com'&&!installerPath(url.pathname)))throw Error('Invalid installer redirect')
     return url.href
 }
 export async function downloadVerifiedInstaller(asset:ForkInstaller,directory:string,signal:AbortSignal,onProgress:(bytes:number)=>void=()=>{},request:typeof fetch=fetch){
     if(!/^(windows|linux|macos)-[A-Za-z0-9][A-Za-z0-9 ._+-]{0,170}\.(exe|AppImage|dmg)$/i.test(asset.name)||!Number.isSafeInteger(asset.size)||asset.size<=0||asset.size>maximumInstallerBytes||!/^[a-f0-9]{64}$/.test(asset.sha256))throw Error('Invalid installer metadata')
     const initial=new URL(asset.url)
-    if(initial.hostname!=='github.com'||!safeAssetHost(initial)||!initial.pathname.startsWith('/RepGraphics/greenlight/releases/download/')||initial.search||initial.hash||decodeURIComponent(initial.pathname.split('/').at(-1)!)!==asset.name)throw Error('Invalid installer URL')
+    if(initial.hostname!=='github.com'||!safeAssetHost(initial)||!installerPath(initial.pathname)||initial.search||initial.hash||decodeURIComponent(initial.pathname.split('/').at(-1)!)!==asset.name)throw Error('Invalid installer URL')
     const bounded=AbortSignal.any([signal,AbortSignal.timeout(10*60*1000)])
     bounded.throwIfAborted()
     // Reserve the destination filesystem before requesting the asset. Keep

@@ -34,7 +34,7 @@ export class DiscordFrameDecoder{
     }
 }
 export function discordActivity(type:'home'|'cloud',start:number){
-    return {type:0,details:type==='home'?'Xbox Remote Play':'Xbox Cloud Gaming',state:'Streaming with Greenlight',timestamps:{start:Math.floor(start/1000)},instance:false}
+    return {type:0,details:type==='home'?'Xbox Remote Play':'Xbox Cloud Gaming',state:'Streaming with StreamCloud',timestamps:{start:Math.floor(start/1000)},instance:false}
 }
 function activityFrame(activity:ReturnType<typeof discordActivity>|null){
     return encodeDiscordFrame(1,{cmd:'SET_ACTIVITY',args:{pid:process.pid,activity},nonce:randomUUID()})

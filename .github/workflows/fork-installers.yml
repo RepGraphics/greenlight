@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'RepGraphics/greenlight'
+    if: github.repository_id == '1386031075'
     strategy:
       fail-fast: false
       matrix:
@@ -66,7 +66,7 @@ jobs:
       - name: Upload installers
         uses: actions/upload-artifact@v7
         with:
-          name: greenlight-fork-${{ matrix.platform }}
+          name: streamcloud-classic-${{ matrix.platform }}
           path: |
             packages/desktop/dist/*.exe
             packages/desktop/dist/*.zip
@@ -77,7 +77,7 @@ jobs:
 
   draft-release:
     name: Prepare draft development release
-    if: github.repository == 'RepGraphics/greenlight' && github.ref == 'refs/heads/main-v2' && github.event_name == 'workflow_dispatch' && inputs.draft_release
+    if: github.repository_id == '1386031075' && github.ref == 'refs/heads/main-v2' && github.event_name == 'workflow_dispatch' && inputs.draft_release
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -90,7 +90,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          pattern: greenlight-fork-*
+          pattern: streamcloud-classic-*
           path: release-assets
       - name: Prepare release notes and checksums
         shell: bash
@@ -98,7 +98,7 @@ jobs:
           set -euo pipefail
           mkdir -p release-staging
           for platform in windows linux macos; do
-            directory="release-assets/greenlight-fork-$platform"
+            directory="release-assets/streamcloud-classic-$platform"
             test -d "$directory"
             count=0
             while IFS= read -r -d '' file; do

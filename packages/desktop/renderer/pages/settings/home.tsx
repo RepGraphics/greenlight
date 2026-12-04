@@ -5,12 +5,11 @@ import UpdateChecker from '../../components/settings/updatechecker'
 import { useTranslation } from 'react-i18next'
 import LanguageSelector from '../../components/settings/LanguageSelector'
 import Head from 'next/head'
+import Image from 'next/image'
 import Link from 'next/link'
 import Ipc from '../../lib/ipc'
 
 import SettingsSidebar from '../../components/settings/sidebar'
-import Image from 'next/image'
-import GreenlightLogo from '../../public/images/logo.png'
 import Card from '../../components/ui/card'
 import Button from '../../components/ui/button'
 
@@ -45,7 +44,7 @@ function SettingsHome() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('settings.about.title')}</title>
+                <title>StreamCloud Classic - {t('settings.about.title')}</title>
             </Head>
 
             <SettingsSidebar>
@@ -81,14 +80,14 @@ function SettingsHome() {
 
                 <Card>
                     <div style={{ textAlign: 'center' }}>
-                        <Image src={ GreenlightLogo } width="100" height="100" alt="Greenlight" />
+                        <img src="/images/streamcloud.svg" width={100} height={100} alt="" />
 
-                        <h2>Greenlight</h2>
+                        <h2>StreamCloud Classic</h2>
                         <p>
                             {t('settings.about.version')}: { typeof window !== 'undefined' ? window.Greenlight?.getVersion() : '' }<br /><br />
                             <small>{t('settings.about.website')}: <Link href="#" title={t('settings.about.websiteLinkTitle')} onClick={ () => {
-                                window.Greenlight.openExternal('https://github.com/RepGraphics/greenlight')
-                            }}>github.com/RepGraphics/greenlight</Link></small><br />
+                                window.Greenlight.openExternal('https://github.com/RepGraphics/streamcloud')
+                            }}>github.com/RepGraphics/streamcloud</Link></small><br />
                             <small>{t('authorOfLocalization')}</small>
                         </p>
                     </div>

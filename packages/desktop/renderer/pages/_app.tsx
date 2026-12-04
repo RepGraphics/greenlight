@@ -123,7 +123,8 @@ export default function MyApp({ Component, pageProps }) {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight</title>
+                <title>StreamCloud Classic</title>
+                <link rel="icon" type="image/svg+xml" href="/images/streamcloud.svg"/>
             </Head>
 
             <div className='gl-app-shell'>

@@ -59,7 +59,7 @@ function SettingsWebUI() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('settings.webUI.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('settings.webUI.pageTitle')}</title>
             </Head>
 
             <SettingsSidebar>

@@ -46,6 +46,6 @@ jobs:
       - name: Upload experimental debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: greenlight-android-companion-debug
+          name: streamcloud-android-companion-debug
           path: packages/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

@@ -19,7 +19,7 @@ export default function History() {
     const visible=filterHistory(records,filter,engine,outcome)
     const totals=historyTotals(visible)
     const minutes=Math.round(totals.durationSeconds/60)
-    return <><Head><title>Greenlight - {t('dashboard.sessionHistory')}</title></Head><SettingsSidebar><Card>
+    return <><Head><title>StreamCloud Classic - {t('dashboard.sessionHistory')}</title></Head><SettingsSidebar><Card>
         <h1>{t('dashboard.sessionHistory')}</h1>
         <p>{t('dashboard.historyDescription')}</p>
         <p><label htmlFor='history-enabled'>{t('dashboard.recordHistory')}</label><input id='history-enabled' type='checkbox' checked={settings.v3_session_history} onChange={e=>setSettings({...settings,v3_session_history:e.target.checked})}/></p>

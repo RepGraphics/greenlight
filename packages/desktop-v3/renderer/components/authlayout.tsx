@@ -4,7 +4,7 @@ import Brand from './brand'
 
 export default function AuthLayout({children}: {children: ReactNode}) {
     return <>
-        <Head><title>Greenlight V3 — Sign in</title></Head>
+        <Head><title>StreamCloud V3 — Sign in</title></Head>
         <main className="auth-screen">
             <div className="auth-layout">
                 <header className="auth-intro">

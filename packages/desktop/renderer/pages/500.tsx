@@ -8,7 +8,7 @@ function Error500Page() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t("page500.pageTitle")}</title>
+                <title>StreamCloud Classic - {t("page500.pageTitle")}</title>
             </Head>
 
             <p>{t("page500.message")}</p>
