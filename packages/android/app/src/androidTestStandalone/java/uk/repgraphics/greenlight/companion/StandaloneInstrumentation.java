@@ -297,20 +297,34 @@ public final class StandaloneInstrumentation extends Instrumentation {
             await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-playback[data-compact]'))")),
                 "the fullscreen toolbar could not be collapsed again");
             sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-            try {
-                await(() -> "true".equals(evaluate(web, """
-                    document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
-                        && document.querySelector('#playerContainer video') === window.playbackProbe.video
-                    """)), "Android Back did not restore the regular toolbar while keeping the same stream");
-                await(() -> fillsSafeArea(web), "Android Back restored playback but its view did not fill the safe area");
-            } catch (AssertionError error) {
-                throw new AssertionError(error.getMessage() + " (fullscreen: " + fullscreenState(web) + ")", error);
-            }
+            awaitPlaybackRestored(web, "Android Back");
+
+            tapWebControl(web, "button[aria-label=\"Fullscreen\"]:enabled");
+            await(() -> "true".equals(evaluate(web, "Boolean(document.fullscreenElement?.querySelector('.v3-playback[data-compact]'))")),
+                "the same stream did not enter fullscreen again");
+            tapWebControl(web, "button[aria-label=\"Show playback toolbar\"]");
+            await(() -> "true".equals(evaluate(web, """
+                Boolean(document.querySelector('button[aria-label="Exit fullscreen"]:enabled')?.getBoundingClientRect().height)
+                """)), "the fullscreen exit button did not become usable");
+            tapWebControl(web, "button[aria-label=\"Exit fullscreen\"]:enabled");
+            awaitPlaybackRestored(web, "The fullscreen exit button");
         } finally {
             runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
         }
         await(() -> wasLandscape.equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
             "the player did not settle after restoring rotation");
+    }
+
+    private void awaitPlaybackRestored(WebView web, String action) {
+        try {
+            await(() -> "true".equals(evaluate(web, """
+                document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
+                    && document.querySelector('#playerContainer video') === window.playbackProbe.video
+                """)), action + " did not restore the regular toolbar while keeping the same stream");
+            await(() -> fillsSafeArea(web), action + " restored playback but its view did not fill the safe area");
+        } catch (AssertionError error) {
+            throw new AssertionError(error.getMessage() + " (fullscreen: " + fullscreenState(web) + ")", error);
+        }
     }
 
     private String fullscreenState(WebView web) {
