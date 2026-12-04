@@ -5,16 +5,22 @@ Play your Xbox games on Windows, macOS and Linux, including handheld PCs. Stream
 [![Desktop installers](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[**Download**](https://github.com/RepGraphics/streamcloud/releases) · [Development builds](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) · [Documentation](https://repgraphics.github.io/streamcloud/) ? [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/streamcloud/issues)
+[**Download**](https://github.com/RepGraphics/streamcloud/releases) · [Development builds](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) · [Documentation](https://repgraphics.github.io/streamcloud/) · [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/streamcloud/issues)
+
+## StreamCloud V3 preview
+
+V3 runs on desktop, Android and the web. The standalone Android APK connects directly to Xbox and Microsoft. The self-hosted web bundle requires a site username and password before Microsoft sign-in.
+
+[V3 preview downloads](https://github.com/RepGraphics/streamcloud/releases) · [Android setup](https://github.com/RepGraphics/streamcloud/blob/release/streamcloud-v3-alpha-1/packages/android/README.md) · [Private self-hosting](packages/pages/SELF-HOSTING.md)
 
 ## Screenshots
 
 <p align="center">
-  <img src="images/main-nowindow.jpg" alt="Greenlight console dashboard" width="48%" />
-  <img src="images/stream-nowindow.jpg" alt="Greenlight gameplay stream" width="48%" />
+  <img src="images/streamcloud-v3-consoles.png" alt="StreamCloud V3 desktop My Consoles dashboard with two example Xbox consoles" width="72%" />
+  <img src="images/streamcloud-android-signin.png" alt="StreamCloud V3 standalone Android sign-in screen" width="23%" />
 </p>
 
-*Existing Greenlight screenshots; the redesigned interface may differ.*
+V3 alpha.1 desktop **My Consoles** with example devices and the standalone Android sign-in screen.
 
 ## Features
 
@@ -34,7 +40,9 @@ Classic remains the recommended default. V3 and advanced input/rendering feature
 | --- | --- |
 | Windows | EXE installer or ZIP |
 | Linux / handheld PCs | AppImage or DEB |
-| macOS | Universal DMG |
+| macOS | Classic Universal DMG or V3 Apple silicon DMG |
+| Android | Standalone V3 preview APK |
+| Web | Private self-host archive |
 
 Download a [published release](https://github.com/RepGraphics/streamcloud/releases), or get the latest successful [development build](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) for this fork. Development builds may be unsigned and require GitHub sign-in.
 
