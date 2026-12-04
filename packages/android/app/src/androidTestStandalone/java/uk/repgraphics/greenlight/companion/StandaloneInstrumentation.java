@@ -63,6 +63,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("history", "Session history CSV export passed");
             verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, signaling retries, local video and cleanup passed");
+            output.putString("reconnect", "Remote Play resumed after the device returned online");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             output.putString("touchController", "Android touch controller layout and input passed");
             verifyAndroidNavigation(activity, web);
@@ -90,6 +91,16 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
         try {
             clickControl(web, "button", "Sign in with Microsoft");
+            clickControl(web, "nav a", "Settings");
+            clickControl(web, ".v3-android-settings-nav button", "Streaming");
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
+                    const toggle = document.querySelector('#remote-auto-reconnect')
+                    if (!toggle) return false
+                    if (!toggle.checked) toggle.click()
+                    return toggle.checked
+                })()
+                """)), "the automatic Remote Play reconnect setting could not be enabled");
             clickControl(web, "nav a", "Consoles");
             clickControl(web, "article button", "Personalize", "Fixture Standby Xbox");
             await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('dialog[open]'))")),
@@ -149,10 +160,12 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 """)) && windowFocused(web), "Android Back did not close the tools while keeping the stream active");
             verifyTouchController(activity, web);
             verifyPlaybackToolbar(activity, web);
+            verifyOfflineReconnect(web);
             clickControl(web, "button", "End session");
             await(() -> "true".equals(evaluate(web, """
                 JSON.stringify(window.remotePlayFixture.attempts) ===
                     '[["wake","power-on","play","ready","transfer","connect","provisioned","sdp","stop"],' +
+                    '["play","ready","transfer","connect","provisioned","sdp","sdp-unavailable","answer","ice","ice-unavailable","ice-answer","stop"],' +
                     '["play","ready","transfer","connect","provisioned","sdp","sdp-unavailable","answer","ice","ice-unavailable","ice-answer","stop"]]'
                 """)), "Remote Play request sequence or cleanup differed");
             await(() -> "true".equals(evaluate(web, """
@@ -163,6 +176,30 @@ public final class StandaloneInstrumentation extends Instrumentation {
             throw new AssertionError(error.getMessage() + " (fixture: "
                 + evaluate(web, "JSON.stringify(window.remotePlayFixture)") + ")", error);
         }
+    }
+
+    private void verifyOfflineReconnect(WebView web) {
+        evaluate(web, "window.remotePlayFixture.dropConnection()");
+        await(() -> "true".equals(evaluate(web, """
+            [...document.querySelectorAll('[role="status"]')].some(element =>
+                element.textContent === 'Waiting for this device to come back online.')
+            """)), "Remote Play did not wait for the device to return online");
+        SystemClock.sleep(3300);
+        require("true".equals(evaluate(web, """
+            window.remotePlayFixture.attempts.length === 2
+                && window.remotePlayFixture.attempts[1].at(-1) === 'ice-answer'
+                && window.remotePlayFixture.offlineSessionRequests === 0
+            """)), "automatic reconnect sent requests to Xbox while offline");
+        evaluate(web, "window.remotePlayFixture.setOnline(true)");
+        await(() -> "true".equals(evaluate(web, """
+            window.remotePlayFixture.attempts.length === 3
+                && window.remotePlayFixture.attempts[1].at(-1) === 'stop'
+            """)), "automatic reconnect did not end the previous session before starting another");
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelector('.v3-playback-state')?.dataset.connected === 'true'
+                && document.querySelector('#playerContainer video')?.currentTime > 0
+                && window.remotePlayFixture.attempts[2].at(-1) === 'ice-answer'
+            """)), "Remote Play did not resume playback after returning online");
     }
 
     private void verifyTouchController(Activity activity, WebView web) {

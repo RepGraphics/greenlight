@@ -7,6 +7,7 @@ import CaptureControls from './capturecontrols'
 import {WebCaptureSession,webCaptureMedia,type WebCaptureState} from '../utils/webcapture'
 import StreamWorkspace from './streamworkspace'
 import ConnectionElapsed from './connectionelapsed'
+import useOnline from '../hooks/useonline'
 import useAndroidBack from '../hooks/useandroidback'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
@@ -303,10 +304,11 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         setAttemptRequest(undefined)
         latestTimeline.current=[];setTimeline([]);setSamples([]);setFailureReason('')
     }
+    const online=useOnline()
     const retryDelay=phase==='playing'&&status==='Error'&&automaticRetryAvailable
         ? playbackRecoveryDelay(preferences.remoteAutoReconnect,cloud,playedVideo,failureReason):null
     const retryAfterFailure=useEffectEvent(()=>{
-        if(!mounted.current||phaseRef.current!=='playing'||retryDelay===null)return
+        if(!mounted.current||phaseRef.current!=='playing'||retryDelay===null||!navigator.onLine)return
         setAutomaticRetryAvailable(false)
         const elapsed=(performance.now()-diagnosticStart.current)/1000
         const nextBitrate=webRecoveryBitrate(latestSamples.current,bitrate,elapsed,failureReason,preferences.remoteAdaptiveReconnect)
@@ -314,11 +316,11 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         void end({destination:'reconnect',quality,trigger:'automatic-reconnect'})
     })
     useEffect(()=>{
-        if(retryDelay===null)return
+        if(retryDelay===null||!online)return
         const timer=setTimeout(()=>retryAfterFailure(),retryDelay)
         automaticRetryTimer.current=timer
         return()=>clearTimeout(timer)
-    },[retryDelay])
+    },[retryDelay,online])
     const cancelAutomaticRetry=()=>{
         clearTimeout(automaticRetryTimer.current)
         setAutomaticRetryAvailable(false)
@@ -578,7 +580,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
             <div role="alert"><h2>Connection failed</h2><p>{connectionFailureMessage[failureReason]??'The stream disconnected.'}</p></div>
             {cloud&&<p>Reconnecting may put you back in the Xbox Cloud Gaming queue.</p>}
             {retryDelay!==null&&<div className="v3-actions">
-                <p role="status">StreamCloud will attempt an automatic reconnect shortly.</p>
+                <p role="status">{online?'StreamCloud will attempt an automatic reconnect shortly.':'Waiting for this device to come back online.'}</p>
                 <button type="button" className={button} onClick={cancelAutomaticRetry}>Cancel automatic reconnect</button>
             </div>}
             <div className="v3-actions">

@@ -112,6 +112,7 @@ jobs:
             grep -Fq 'Settings import through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Session history CSV export passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Remote Play wake, signaling retries, local video and cleanup passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Remote Play resumed after the device returned online' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android portrait and landscape navigation passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Settings opened the Android diagnostics dialog' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android Back navigated settings, profile and playback' "$RUNNER_TEMP/android-instrumentation.txt"

@@ -11,6 +11,14 @@
     let buttonReleased = false
     let stickMoved = false
     let stickReleased = false
+    let online = true
+    let clientPeer
+    let offlineSessionRequests = 0
+    Object.defineProperty(navigator, 'onLine', {configurable: true, get: () => online})
+    const setOnline = value => {
+        online = value
+        window.dispatchEvent(new Event(value ? 'online' : 'offline'))
+    }
     const handshakeDeadlines = new Set()
     const schedule = window.setTimeout.bind(window)
     // Compress the old combined watchdog before ICE finishes. The peer
@@ -27,7 +35,10 @@
     const NativePeer = window.RTCPeerConnection
     // Keep the actual WebView peer and codecs but avoid public STUN in the emulator.
     window.RTCPeerConnection = class extends NativePeer {
-        constructor(config) { super({...config, iceServers: []}) }
+        constructor(config) {
+            super({...config, iceServers: []})
+            clientPeer = this
+        }
     }
 
     const reply = (status, data) => ({status, body: data === undefined ? '' : JSON.stringify(data)})
@@ -142,6 +153,10 @@
                 return reply(200, {access_token: 'fixture-transfer'})
         }
         if (target.origin !== region) return reply(404)
+        if (!online) {
+            offlineSessionRequests++
+            return reply(503)
+        }
         check(headers.authorization === 'Bearer fixture-stream', 'stream authorization')
         switch (method + ' ' + path) {
             case 'POST /v5/sessions/home/play': {
@@ -234,6 +249,13 @@
     Object.defineProperty(window, 'greenlightXbox', {value: bridge, configurable: true})
     window.remotePlayFixture = {
         attempts,
+        setOnline,
+        dropConnection() {
+            setOnline(false)
+            Object.defineProperty(clientPeer, 'connectionState', {configurable: true, value: 'failed'})
+            clientPeer.dispatchEvent(new Event('connectionstatechange'))
+        },
+        get offlineSessionRequests() { return offlineSessionRequests },
         get handshakeDeadlines() { return [...handshakeDeadlines] },
         get failure() { return failure },
         get handshake() { return handshake },
