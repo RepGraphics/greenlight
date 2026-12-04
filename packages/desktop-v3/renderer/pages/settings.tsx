@@ -67,7 +67,7 @@ export default function SettingsPage() {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = 'greenlight-v3-settings.json'
+        link.download = 'streamcloud-v3-settings.json'
         link.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
     }

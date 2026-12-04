@@ -38,7 +38,7 @@ test('Discord POSIX sockets use the target platform rather than the host path se
     assert.equal(discordSocketPaths('win32',{XDG_RUNTIME_DIR:'/run/user/1000'})[9],String.raw`\\?\pipe\discord-ipc-9`)
 })
 test('presence contains no account, console or session identifiers and is desktop opt-in only',()=>{
-    assert.deepEqual(discordActivity('home',10000),{type:0,details:'Xbox Remote Play',state:'Streaming with Greenlight',timestamps:{start:10},instance:false})
+    assert.deepEqual(discordActivity('home',10000),{type:0,details:'Xbox Remote Play',state:'Streaming with StreamCloud',timestamps:{start:10},instance:false})
     assert.equal(isAllowedIpc('streaming','setDiscordPresence'),true)
     assert.equal(isAllowedWebIpc('streaming','setDiscordPresence'),false)
     assert.deepEqual(portableSettings({discord_presence_enabled:true,discord_application_id:appId}),{})
