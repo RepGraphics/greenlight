@@ -101,7 +101,11 @@ test('new preferences round-trip, apply per-mode quality and preserve explicit c
     assert.equal(saved.recordSessionHistory,true)
     assert.equal(saved.startPage,'consoles')
     assert.equal(portableStreamPreferences(saved).startPage,'consoles')
+    for (const startPage of ['cloud', 'consoles', 'friends', 'profile', 'activity']) {
+        assert.equal(portableStreamPreferences(normalizeStreamPreferences({startPage})).startPage, startPage)
+    }
     assert.equal(normalizeStreamPreferences({startPage:'https://example.com'}).startPage,'cloud')
+    assert.equal(normalizeStreamPreferences({startPage:'constructor'}).startPage,'cloud')
     assert.equal(normalizeStreamPreferences({gameLanguage:'arbitrary',volume:4,touch:'bogus',clipSeconds:600,replaySeconds:40}).gameLanguage,'')
 })
 

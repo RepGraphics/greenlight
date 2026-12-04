@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import Head from 'next/head'
+import {normalizeStartupPage, startupPages} from '../../shared/startuppages'
 import DeviceCompatibility from '../components/devicecompatibility'
 import {ArrowLeft, AudioLines, ChevronRight, Cloud, Gamepad2, HardDrive, LayoutGrid, ListChecks, Video, Monitor, Palette} from 'lucide-react'
 import ControllerBindings from '../components/controllerbindings'
@@ -150,11 +151,11 @@ export default function SettingsPage() {
             </button>)}
         </nav>}
         {category === 'streaming' && <>
-            {desktop && <Section title="Startup">
-                <Row id="start-page" title="Open after sign-in" description="Choose where StreamCloud opens after you select an Xbox account.">
+            {(desktop || android) && <Section title="Startup">
+                <Row id="start-page" title="Open after sign-in" description="Choose the first screen after signing in.">
                     <select id="start-page" className="v3-field" value={preferences.startPage} disabled={!ready}
-                        onChange={event => void update({startPage: event.target.value === 'consoles' ? 'consoles' : 'cloud'})}>
-                        <option value="cloud">Cloud Gaming</option><option value="consoles">My Consoles</option>
+                        onChange={event => void update({startPage: normalizeStartupPage(event.currentTarget.value)})}>
+                        {Object.entries(startupPages).map(([id, {label}]) => <option key={id} value={id}>{label}</option>)}
                     </select>
                 </Row>
             </Section>}

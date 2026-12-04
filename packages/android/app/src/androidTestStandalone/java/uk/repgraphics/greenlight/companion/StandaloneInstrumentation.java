@@ -75,6 +75,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("activity", "Session history cards and date filters passed");
             verifyPreferencesReopen(activity, web);
             output.putString("storage", "Saved V3 appearance restored after reopening");
+            output.putString("startup", "Android restored the chosen startup page after sign-in");
             finish(Activity.RESULT_OK, output);
         } catch (AssertionError | RuntimeException error) {
             output.putString("failure", error.getMessage());
@@ -82,18 +83,32 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
-    private void verifyRemotePlay(Activity activity, WebView web) {
-        evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
+    private void installRemotePlayFixture(WebView web) {
         try (InputStream script = getContext().getAssets().open("remote-play-fixture.js")) {
             require("true".equals(evaluate(web, new String(script.readAllBytes(), StandardCharsets.UTF_8))),
                 "Remote Play fixture could not replace the Xbox bridge");
         } catch (IOException error) {
             throw new AssertionError("Remote Play fixture could not be loaded", error);
         }
+    }
+
+    private void verifyRemotePlay(Activity activity, WebView web) {
+        evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
+        installRemotePlayFixture(web);
         try {
             clickControl(web, "button", "Sign in with Microsoft");
+            await(() -> "true".equals(evaluate(web, "location.pathname === '/home/'")), "the default Cloud Gaming page did not open");
             clickControl(web, "nav a", "Settings");
             clickControl(web, ".v3-android-settings-nav button", "Streaming");
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
+                    const select = document.querySelector('#start-page')
+                    if (!select || select.disabled) return false
+                    select.value = 'consoles'
+                    select.dispatchEvent(new Event('change', {bubbles:true}))
+                    return JSON.parse(localStorage.getItem('greenlight.v3.stream-preferences'))?.startPage === 'consoles'
+                })()
+                """)), "the Android startup page preference did not save");
             await(() -> "true".equals(evaluate(web, """
                 (() => {
                     const toggle = document.querySelector('#remote-auto-reconnect')
@@ -700,7 +715,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
     private void verifyPreferencesReopen(Activity activity, WebView web) {
         String key = "'greenlight.v3.stream-preferences'";
         String previous = evaluate(web, "localStorage.getItem(" + key + ")");
-        evaluate(web, "localStorage.setItem(" + key + ", JSON.stringify({theme: 'midnight', accent: 'violet'}))");
+        evaluate(web, "localStorage.setItem(" + key + ", JSON.stringify({"
+            + " ...JSON.parse(localStorage.getItem(" + key + ")), theme: 'midnight', accent: 'violet'}))");
         runOnMainSync(activity::finish);
         waitForIdleSync();
         await(activity::isDestroyed, "the original standalone activity did not close");
@@ -709,6 +725,12 @@ public final class StandaloneInstrumentation extends Instrumentation {
             await(() -> "true".equals(evaluate(reopened, """
                 document.querySelector('.v3-appearance[data-theme="midnight"][data-accent="violet"]') !== null
                 """)), "the renderer did not restore the saved appearance after reopening");
+            require("true".equals(evaluate(reopened, "location.pathname === '/app/'")), "the APK did not reopen at the startup route");
+            installRemotePlayFixture(reopened);
+            clickControl(reopened, "button", "Sign in with Microsoft");
+            await(() -> "true".equals(evaluate(reopened, """
+                location.pathname === '/consoles/' && document.querySelector('h1')?.textContent === 'My Consoles'
+                """)), "the APK did not open My Consoles after signing in again");
         } finally {
             String restore = "null".equals(previous) ? "localStorage.removeItem(" + key + ")"
                 : "localStorage.setItem(" + key + ", " + previous + ")";

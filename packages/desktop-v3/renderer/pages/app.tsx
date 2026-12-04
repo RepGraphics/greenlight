@@ -3,13 +3,13 @@ import Link from 'next/link'
 import {useRouter} from 'next/router'
 import AuthLayout from '../components/authlayout'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
+import {startupPages} from '../../shared/startuppages'
 
 export default function StartupPage() {
     const router = useRouter()
     const {preferences, ready} = useStreamPreferences()
     const [failed, setFailed] = useState(false)
-    const path = preferences.startPage === 'consoles' ? '/consoles/' : '/home/'
-    const name = preferences.startPage === 'consoles' ? 'My Consoles' : 'Cloud Gaming'
+    const {href: path, label: name} = startupPages[preferences.startPage]
 
     useEffect(() => {
         if (!ready || !router.isReady) return

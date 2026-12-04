@@ -118,4 +118,5 @@ jobs:
             grep -Fq 'Settings opened the Android diagnostics dialog' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android Back navigated settings, profile and playback' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Saved V3 appearance restored after reopening' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android restored the chosen startup page after sign-in' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/android-instrumentation.txt"

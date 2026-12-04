@@ -17,6 +17,10 @@ public enum ConnectionMode {
     }
 
     public String landingPage(OriginPolicy origin) {
-        return origin.home() + (this == DESKTOP_COMPANION ? "" : "home/");
+        return origin.home() + switch (this) {
+            case DESKTOP_COMPANION -> "";
+            case PRIVATE_V3 -> "home/";
+            case STANDALONE -> "app/";
+        };
     }
 }

@@ -44,7 +44,8 @@ dependencies {
 def androidExport = layout.projectDirectory.dir('../../desktop-v3/android-out')
 def verifyStandaloneAssets = tasks.register('verifyStandaloneAssets') {
     doLast {
-        if (!androidExport.file('home/index.html').asFile.isFile() || !androidExport.dir('_next/static').asFile.isDirectory()) {
+        if (!androidExport.file('app/index.html').asFile.isFile() || !androidExport.file('home/index.html').asFile.isFile()
+                || !androidExport.dir('_next/static').asFile.isDirectory()) {
             throw new GradleException('Build the V3 Android export first with yarn build:depsv3 and yarn desktopv3 build:android.')
         }
     }

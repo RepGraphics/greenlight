@@ -1,4 +1,5 @@
 import {validSessionBitrate} from '../../desktop/renderer/lib/sessionquality'
+import {normalizeStartupPage, type StartupPage} from './startuppages'
 import {validateVideoFilters, type VideoFilters} from '../../desktop/renderer/lib/videofilters'
 import {controllerPresets} from '../../desktop/renderer/lib/controllerprofiles'
 import {validateButtonMapping} from '../../player/src/client/lib/input/mapping'
@@ -35,7 +36,7 @@ export interface StreamPreferences {
     bitrate: number
     showStats: boolean
     keepScreenAwake: boolean
-    startPage: 'cloud' | 'consoles'
+    startPage: StartupPage
     recordSessionHistory: boolean
     multipleControllers: boolean
     keyboard: boolean
@@ -103,7 +104,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         bitrate: validSessionBitrate(value.bitrate) ? value.bitrate : defaults.bitrate,
         showStats: typeof value.showStats === 'boolean' ? value.showStats : defaults.showStats,
         keepScreenAwake: value.keepScreenAwake === true,
-        startPage: value.startPage === 'consoles' ? 'consoles' : defaults.startPage,
+        startPage: normalizeStartupPage(value.startPage),
         recordSessionHistory: value.recordSessionHistory === true,
         multipleControllers: typeof value.multipleControllers === 'boolean' ? value.multipleControllers : defaults.multipleControllers,
         keyboard: typeof value.keyboard === 'boolean' ? value.keyboard : defaults.keyboard,

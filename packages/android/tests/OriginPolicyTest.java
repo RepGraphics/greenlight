@@ -35,6 +35,7 @@ public final class OriginPolicyTest {
         check(!ConnectionMode.DESKTOP_COMPANION.allowsChallenge(origin, "evil.example", "Greenlight WebUI"), "foreign challenge");
         check(ConnectionMode.DESKTOP_COMPANION.landingPage(origin).equals("https://private.example/"), "companion landing");
         check(ConnectionMode.PRIVATE_V3.landingPage(origin).equals("https://private.example/home/"), "V3 landing");
+        check(ConnectionMode.STANDALONE.landingPage(origin).equals("https://private.example/app/"), "standalone startup landing");
         check(ConnectionMode.MICROSOFT_DEVICE_LOGIN.equals("https://microsoft.com/devicelogin"), "fixed Microsoft browser destination");
         SavedConnection saved = SavedConnection.parse("https://PRIVATE.example:443/", "PRIVATE_V3");
         check(saved != null && saved.origin.home().equals("https://private.example/"), "saved origin normalized");
