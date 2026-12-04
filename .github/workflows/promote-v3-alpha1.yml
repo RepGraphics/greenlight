@@ -1,0 +1,85 @@
+name: Publish the verified V3 alpha.1 draft
+
+on:
+  push:
+    branches: [release/publish-streamcloud-v3-alpha-1]
+    paths: ['.github/workflows/promote-v3-alpha1.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-streamcloud-v3-alpha1
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository_id == '1386031075'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47433001407
+          name: streamcloud-windows-x64
+          path: builds/windows
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47433001407
+          name: streamcloud-linux-x64
+          path: builds/linux
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47433001407
+          name: streamcloud-macos-arm64
+          path: builds/macos
+      - name: Verify draft assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: streamcloud-v3.0.0-alpha.1
+          RELEASE_SOURCE: ca9397f065722920bc9653
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -er \
+            --arg tag "$TAG" --arg source "$RELEASE_SOURCE" \
+            '.[] | select(.tag_name == $tag and .draft and .prerelease and (.target_commitish | startswith($source))) | .id')
+          assets_endpoint="repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
+          gh api "$assets_endpoint" > existing.json
+          android=StreamCloud-Android-3.0.0-alpha.1-debug.apk
+          web=StreamCloud-V3-3.0.0-alpha.1-self-host.tar.gz
+          for check in \
+            "$android:94e1ed8802b7716631f25c2f8c40263f31a429972dd4146799ea77d345574174" \
+            "$web:b673cc2e42bfdc1fb9bb667b3376975bbce2669863c14fc0016a0080aac84857"; do
+            jq -e --arg name "${check%:*}" --arg digest "sha256:${check#*:}" \
+              'any(.[]; .name == $name and .state == "uploaded" and .digest == $digest)' existing.json > /dev/null
+          done
+
+          mkdir packages
+          stage() {
+            local directory=$1 extension=$2 name=$3
+            mapfile -d '' -t matching < <(find "$directory" -maxdepth 1 -type f -name "*.$extension" -print0)
+            test "${#matching[@]}" -eq 1
+            cp -- "${matching[0]}" "packages/$name"
+          }
+          prefix=StreamCloud-V3-3.0.0-alpha.1
+          stage builds/windows exe "$prefix-windows-x64-setup.exe"
+          stage builds/windows zip "$prefix-windows-x64.zip"
+          stage builds/linux AppImage "$prefix-linux-x64.AppImage"
+          stage builds/linux deb "$prefix-linux-x64.deb"
+          stage builds/macos dmg "$prefix-macos-arm64.dmg"
+          for asset in packages/*; do
+            name=${asset##*/}
+            if ! jq -e --arg name "$name" 'any(.[]; .name == $name and .state == "uploaded")' existing.json > /dev/null; then
+              gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+
+          gh api "$assets_endpoint" | jq -er '.[] | select(.state == "uploaded" and (.digest | startswith("sha256:"))) | "\(.digest | sub("^sha256:"; ""))  \(.name)"' | sort -k2 > SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 7
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
