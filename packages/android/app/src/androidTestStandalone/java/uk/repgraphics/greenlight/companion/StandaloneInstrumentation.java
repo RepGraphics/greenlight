@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 public final class StandaloneInstrumentation extends Instrumentation {
-    private static final String SETTINGS_NAME = "greenlight-v3-settings.json";
+    private static final String SETTINGS_NAME = "streamcloud-v3-settings.json";
     private static final String SETTINGS_BYTES = "{\"fixture\":true}";
 
     @Override public void onCreate(Bundle arguments) {
@@ -59,8 +59,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("export", "File export through Android picker passed");
             verifySettingsImport(web);
             output.putString("import", "Settings import through Android picker passed");
-            verifyExport(web, "greenlight-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
+            verifyExport(web, "streamcloud-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
             output.putString("history", "Session history CSV export passed");
+            verifyExport(web, "streamcloud-v3-diagnostics.json", "application/json", "{\"mode\":\"home\"}");
+            output.putString("diagnosticsExport", "StreamCloud diagnostics JSON export passed");
             verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, signaling retries, local video and cleanup passed");
             output.putString("reconnect", "Remote Play resumed after the device returned online");
@@ -821,8 +823,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
             AccessibilityNodeInfo window = automation.getRootInActiveWindow();
             if (window == null || window.getPackageName() == null
                 || !window.getPackageName().toString().endsWith("documentsui")) return false;
-            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText("greenlight-v3-settings.json")) {
-                if (candidate.getText() == null || !"greenlight-v3-settings.json".contentEquals(candidate.getText())) continue;
+            for (AccessibilityNodeInfo candidate : window.findAccessibilityNodeInfosByText(SETTINGS_NAME)) {
+                if (candidate.getText() == null || !SETTINGS_NAME.contentEquals(candidate.getText())) continue;
                 if (clickControl(candidate)) return true;
             }
             return false;

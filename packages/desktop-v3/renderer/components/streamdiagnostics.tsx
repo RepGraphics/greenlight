@@ -36,7 +36,7 @@ export default function StreamDiagnostics({samples,timeline,request,readAndroidR
         try{
             const report=webDiagnosticReport(samples,type,status,reason,previousAttempts,timeline,request,readAndroidRequests?.())
             if(destination==='file'){
-                const result=await saveWebFile(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
+                const result=await saveWebFile(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'streamcloud-v3-diagnostics.json')
                 if(result==='saved')setFeedback({text:'Diagnostics report saved.'})
             }else{
                 saveDiagnosticReport(report)

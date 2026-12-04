@@ -97,7 +97,7 @@ export default function SettingsPage() {
         setBackupStatus('')
         setBackupError(false)
         try {
-            if (await saveWebFile(blob, 'greenlight-v3-settings.json') === 'saved') setBackupStatus('Settings saved.')
+            if (await saveWebFile(blob, 'streamcloud-v3-settings.json') === 'saved') setBackupStatus('Settings saved.')
         } catch {
             setBackupError(true)
             setBackupStatus('Couldn’t export settings.')

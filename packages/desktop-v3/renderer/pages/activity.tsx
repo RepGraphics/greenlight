@@ -59,7 +59,7 @@ function SessionHistory(){
         setExporting(true)
         setExportResult(undefined)
         try{
-            const result=await saveWebFile(new Blob([historyCsv(visible)],{type:'text/csv;charset=utf-8'}),'greenlight-session-history.csv')
+            const result=await saveWebFile(new Blob([historyCsv(visible)],{type:'text/csv;charset=utf-8'}),'streamcloud-session-history.csv')
             if(result==='saved')setExportResult('saved')
         }catch{
             setExportResult('failed')

@@ -18,9 +18,11 @@ final class ExportPolicy {
             case "video/webm" -> bytes <= 128L * 1024 * 1024
                 && captureName(name, ".webm");
             case "application/json" -> bytes <= 2L * 1024 * 1024
-                && ("greenlight-v3-settings.json".equals(name) || "greenlight-web-diagnostics.json".equals(name));
+                && ("streamcloud-v3-settings.json".equals(name) || "streamcloud-v3-diagnostics.json".equals(name)
+                    || "greenlight-v3-settings.json".equals(name) || "greenlight-web-diagnostics.json".equals(name));
             case "text/plain" -> bytes <= 65536 && "streamcloud-remote-play-check.txt".equals(name);
-            case "text/csv" -> bytes <= 65536 && "greenlight-session-history.csv".equals(name);
+            case "text/csv" -> bytes <= 65536
+                && ("streamcloud-session-history.csv".equals(name) || "greenlight-session-history.csv".equals(name));
             default -> false;
         };
     }
