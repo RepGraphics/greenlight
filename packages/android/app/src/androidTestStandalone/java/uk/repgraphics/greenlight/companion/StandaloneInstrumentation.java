@@ -73,6 +73,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
             verifyBackNavigation(web);
             output.putString("back", "Android Back navigated settings, profile and playback");
             output.putString("activity", "Session history cards and date filters passed");
+            verifyBrowsing(web);
+            output.putString("browse", "Friends and achievement filters and Android Back passed");
             verifyPreferencesReopen(activity, web);
             output.putString("storage", "Saved V3 appearance restored after reopening");
             output.putString("startup", "Android restored the chosen startup page after sign-in");
@@ -439,6 +441,60 @@ public final class StandaloneInstrumentation extends Instrumentation {
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         await(() -> "true".equals(evaluate(web, "location.pathname === '/profile/'")) && windowFocused(web),
             "Android Back did not return from Activity to Profile");
+    }
+
+    private void verifyBrowsing(WebView web) {
+        clickControl(web, "nav a", "Friends");
+        await(() -> "true".equals(evaluate(web, "document.querySelectorAll('.v3-people li').length === 2")),
+            "the friends fixture did not load");
+        evaluate(web, """
+            (() => {
+                const filter = document.querySelector('select[aria-label="Filter friends"]')
+                filter.value = 'offline'
+                filter.dispatchEvent(new Event('change', {bubbles:true}))
+            })()
+            """);
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelectorAll('.v3-people li').length === 1
+                && document.querySelector('.v3-people li strong')?.textContent === 'Offline Fixture'
+            """)), "the offline friends filter did not work");
+        clickControl(web, "button", "Clear filters");
+        await(() -> "true".equals(evaluate(web, "document.querySelectorAll('.v3-people li').length === 2")),
+            "clearing the friends filter did not restore the list");
+        clickControl(web, "nav a", "Profile");
+        clickControl(web, "main a", "Achievements");
+        await(() -> "true".equals(evaluate(web, "document.querySelectorAll('.v3-achievement-grid a').length === 3")),
+            "the achievement game fixture did not load");
+        evaluate(web, """
+            (() => {
+                const filter = document.querySelector('select[aria-label="Filter achievement games"]')
+                filter.value = 'not-started'
+                filter.dispatchEvent(new Event('change', {bubbles:true}))
+            })()
+            """);
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelectorAll('.v3-achievement-grid a').length === 1
+                && document.querySelector('.v3-achievement-grid h2')?.textContent === 'Quiet Fixture'
+            """)), "the no-unlocks filter included a game with earned or unknown achievements");
+        evaluate(web, "document.querySelector('.v3-achievement-grid a').click()");
+        await(() -> "true".equals(evaluate(web, "document.querySelectorAll('.v3-achievement-grid li').length === 2")),
+            "the game achievement details did not load");
+        evaluate(web, """
+            (() => {
+                const search = document.querySelector('input[aria-label="Search achievements"]')
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,'silver key')
+                search.dispatchEvent(new Event('input', {bubbles:true}))
+            })()
+            """);
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelectorAll('.v3-achievement-grid li').length === 1
+                && document.querySelector('.v3-achievement-grid h2')?.textContent === 'Explorer'
+            """)), "achievement search did not match the description");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        await(() -> "true".equals(evaluate(web, """
+            location.pathname === '/achievements/' && !location.search
+                && document.querySelector('.v3-achievement-grid h2')?.textContent === 'Quiet Fixture'
+            """)), "Android Back did not return to the filtered achievement games");
     }
 
     private void verifySessionHistory(WebView web) {

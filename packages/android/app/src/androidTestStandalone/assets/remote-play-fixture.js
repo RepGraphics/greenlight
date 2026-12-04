@@ -109,6 +109,26 @@
         const json = () => JSON.parse(body)
         const form = () => new URLSearchParams(body)
         switch (target.hostname + path) {
+            case 'profile.xboxlive.com/users/me/profile/settings':
+                return reply(200, {profileUsers:[{id:'1234', settings:[{id:'Gamertag', value:'Fixture Player'}]}]})
+            case 'peoplehub.xboxlive.com/users/me/people/social/decoration/preferredcolor,detail,multiplayersummary,presencedetail':
+                return reply(200, {people:[
+                    {xuid:'1001', gamertag:'Online Fixture', presenceState:'Online', isFavorite:true},
+                    {xuid:'1002', gamertag:'Offline Fixture', presenceState:'Offline'},
+                ]})
+            case 'titlehub.xboxlive.com/users/xuid(1234)/titles/titlehistory/decoration/image':
+                return reply(200, {titles:[]})
+            case 'achievements.xboxlive.com/users/xuid(1234)/history/titles':
+                return reply(200, {titles:[
+                    {titleId:'100', name:'Quiet Fixture', earnedAchievements:0, currentGamerscore:0, maxGamerscore:100},
+                    {titleId:'200', name:'Zero-point Fixture', earnedAchievements:1, currentGamerscore:0, maxGamerscore:100},
+                    {titleId:'300', name:'Unknown Fixture', currentGamerscore:0, maxGamerscore:100},
+                ]})
+            case 'achievements.xboxlive.com/users/xuid(1234)/achievements':
+                return reply(200, {achievements:[
+                    {id:'a', name:'Explorer', lockedDescription:'Find the silver key', progressState:'NotStarted'},
+                    {id:'b', name:'Champion', description:'Win a match', progressState:'Achieved'},
+                ]})
             case 'login.microsoftonline.com/consumers/oauth2/v2.0/devicecode':
                 return reply(200, {
                     user_code: 'SAMPLE', device_code: 'fixture-code', interval: 1, expires_in: 30,

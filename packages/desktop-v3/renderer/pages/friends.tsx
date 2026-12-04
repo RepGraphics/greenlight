@@ -54,6 +54,10 @@ export default function FriendsPage() {
             }}>
                 <option value="online">Online first</option><option value="favorites">Favourites first</option><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option>
             </select>
+            {(search || filter !== 'all') && <button type="button" className="v3-button v3-button-secondary" onClick={()=>{
+                setSearch('')
+                if (filter !== 'all') void savePreferences(previous => ({...previous, friendsFilter: 'all'}))
+            }}>Clear filters</button>}
         </div>
         {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Friends preferences apply until this window closes.</p>}
         {signedIn && friends.isPending && <p role="status">Loading Xbox friends…</p>}

@@ -10,6 +10,7 @@ import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import useXboxProfile from '../contexts/useXboxProfile'
 import {useTRPCClient} from '../utils/trpc'
 import {xboxStoreArtwork} from '../../shared/xboxart'
+import {achievementGameProgress, gamerscoreCompletion} from '../utils/achievementprogress'
 
 type Account = ReturnType<typeof useXboxProfile>['credentials'] & {xuid: string}
 type Page<Item> = {items: Item[]; next?: string}
@@ -58,17 +59,14 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
     })
     const artByTitle = new Map(artwork.data?.map(item => [item.titleId, item.urls]))
     const allGames = loadedItems(query.data?.pages, game => game.titleId)
-    const completion = (score?: number, total?: number) => total && total > 0 && score !== undefined ? Math.min(1,score/total) : -1
-    const games = allGames.filter(game => {
-        if (!game.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) return false
-        const ratio = completion(game.currentGamerscore,game.maxGamerscore)
-        return progress === 'all' || (progress === 'complete' ? ratio === 1 : ratio < 1 && (ratio > 0 || (game.earnedAchievements ?? 0) > 0))
-    })
+    const term = search.trim().toLocaleLowerCase()
+    const games = allGames.filter(game => game.name.toLocaleLowerCase().includes(term)
+        && (progress === 'all' || achievementGameProgress(game) === progress))
     if(sort!=='default')games.sort((a,b)=>{
         const name=a.name.localeCompare(b.name)
         if(sort==='recent')return (b.lastUnlock??0)-(a.lastUnlock??0)||name
         if(sort==='score')return (b.currentGamerscore??-1)-(a.currentGamerscore??-1)||name
-        if(sort==='completion')return completion(b.currentGamerscore,b.maxGamerscore)-completion(a.currentGamerscore,a.maxGamerscore)||name
+        if(sort==='completion')return gamerscoreCompletion(b)-gamerscoreCompletion(a)||name
         return name
     })
     const refresh=()=>{void query.refetch();void artwork.refetch()}
@@ -87,7 +85,7 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
                 const achievementGamesFilter = event.target.value as typeof progress
                 void savePreferences(previous => ({...previous, achievementGamesFilter}))
             }}>
-                <option value="all">All progress</option><option value="started">In progress</option><option value="complete">Gamerscore complete</option>
+                <option value="all">All progress</option><option value="not-started">No unlocks</option><option value="started">In progress</option><option value="complete">Gamerscore complete</option>
             </select>
             <select className="v3-field" aria-label="Sort achievement games" value={sort} disabled={!ready} onChange={event => {
                 const achievementGamesSort = event.target.value as typeof sort
@@ -95,6 +93,10 @@ function Games({account,search,onSearch}: {account: Account;search: string;onSea
             }}>
                 <option value="default">Xbox order</option><option value="name">Title A–Z</option><option value="recent">Last unlock</option><option value="score">Gamerscore earned</option><option value="completion">Gamerscore completion</option>
             </select>
+            {(search || progress !== 'all') && <button type="button" className="v3-button v3-button-secondary" onClick={()=>{
+                onSearch('')
+                if (progress !== 'all') void savePreferences(previous => ({...previous, achievementGamesFilter: 'all'}))
+            }}>Clear filters</button>}
         </div>}
         {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Achievement preferences apply until this window closes.</p>}
         {query.isPending && <p role="status">Loading Xbox achievements…</p>}
@@ -142,7 +144,8 @@ function GameAchievements({account, title}: {account: Account; title: string}) {
     })
     const items = loadedItems(query.data?.pages, item => item.id)
     const term=search.trim().toLocaleLowerCase()
-    const visible = items.filter(item => (filter === 'all' || item.unlocked === (filter === 'unlocked')) && item.name.toLocaleLowerCase().includes(term))
+    const visible = items.filter(item => (filter === 'all' || item.unlocked === (filter === 'unlocked'))
+        && [item.name, item.description ?? ''].some(text => text.toLocaleLowerCase().includes(term)))
     if(sort!=='default')visible.sort((a,b)=>(sort==='points'?(b.gamerscore??-1)-(a.gamerscore??-1):0)||a.name.localeCompare(b.name))
     const name = items.find(item => item.game)?.game
     const unlocked = items.filter(item => item.unlocked).length
@@ -172,10 +175,15 @@ function GameAchievements({account, title}: {account: Account; title: string}) {
             }}>
                 <option value="default">Xbox order</option><option value="name">Name A–Z</option><option value="points">Gamerscore</option>
             </select>
+            {(search || filter !== 'all') && <button type="button" className="v3-button v3-button-secondary" onClick={()=>{
+                setSearch('')
+                if (filter !== 'all') void savePreferences(previous => ({...previous, achievementsFilter: 'all'}))
+            }}>Clear filters</button>}
         </div>}
         {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Achievement preferences apply until this window closes.</p>}
         {query.isPending && <p role="status">Loading game achievements…</p>}
         {query.isError && <p className="v3-notice" role="alert">Couldn’t load this game’s achievements. Try again.</p>}
+        {query.isSuccess && items.length > 0 && (term || filter !== 'all') && <p role="status" className="v3-browse-count">{visible.length} of {items.length} loaded achievements</p>}
         {query.isSuccess && visible.length === 0 && <p className="v3-notice">No matching achievements on the loaded pages.</p>}
         <ul className="v3-achievement-grid">
             {visible.map(item => <li className="v3-achievement-tile v3-panel" key={item.id}>
@@ -198,7 +206,11 @@ export default function AchievementsPage() {
     const title = typeof router.query.title === 'string' && /^\d{1,10}$/.test(router.query.title) ? router.query.title : undefined
     const account = profile.data ? {...credentials, xuid: profile.data.xuid} : undefined
 
-    return <DashboardLayout>
+    return <DashboardLayout onAndroidBack={()=>{
+        if (!title) return false
+        void router.replace('/achievements/', undefined, {shallow: true})
+        return true
+    }}>
         <Head><title>StreamCloud V3 — Achievements</title></Head>
         {account ? (title ? <GameAchievements key={title} account={account} title={title}/> : <Games account={account} search={search} onSearch={setSearch}/>) : <>
             <header className="v3-page-header"><h1>Achievements</h1>

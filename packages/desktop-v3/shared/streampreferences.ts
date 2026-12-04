@@ -70,7 +70,7 @@ export interface StreamPreferences {
     showUnavailable: boolean
     friendsFilter: 'all' | 'online' | 'offline' | 'favorites'
     friendsSort: 'online' | 'name' | 'reverse' | 'favorites'
-    achievementGamesFilter: 'all' | 'started' | 'complete'
+    achievementGamesFilter: 'all' | 'not-started' | 'started' | 'complete'
     achievementGamesSort: 'default' | 'name' | 'recent' | 'score' | 'completion'
     achievementsFilter: 'all' | 'unlocked' | 'locked'
     achievementsSort: 'default' | 'name' | 'points'
@@ -138,7 +138,7 @@ export function normalizeStreamPreferences(input: unknown): StreamPreferences {
         showUnavailable: value.showUnavailable === true,
         friendsFilter: value.friendsFilter === 'online' || value.friendsFilter === 'offline' || value.friendsFilter === 'favorites' ? value.friendsFilter : defaults.friendsFilter,
         friendsSort: value.friendsSort === 'name' || value.friendsSort === 'reverse' || value.friendsSort === 'favorites' ? value.friendsSort : defaults.friendsSort,
-        achievementGamesFilter: value.achievementGamesFilter === 'started' || value.achievementGamesFilter === 'complete' ? value.achievementGamesFilter : defaults.achievementGamesFilter,
+        achievementGamesFilter: value.achievementGamesFilter === 'not-started' || value.achievementGamesFilter === 'started' || value.achievementGamesFilter === 'complete' ? value.achievementGamesFilter : defaults.achievementGamesFilter,
         achievementGamesSort: value.achievementGamesSort === 'name' || value.achievementGamesSort === 'recent' || value.achievementGamesSort === 'score' || value.achievementGamesSort === 'completion' ? value.achievementGamesSort : defaults.achievementGamesSort,
         achievementsFilter: value.achievementsFilter === 'locked' || value.achievementsFilter === 'unlocked' ? value.achievementsFilter : defaults.achievementsFilter,
         achievementsSort: value.achievementsSort === 'name' || value.achievementsSort === 'points' ? value.achievementsSort : defaults.achievementsSort,
