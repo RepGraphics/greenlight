@@ -174,7 +174,11 @@
                 return reply(202)
             }
             case 'GET ' + session + '/sdp':
-                check(remote && active?.at(-1) === 'sdp', 'SDP answer requires an offer')
+                check(remote && ['sdp', 'sdp-unavailable'].includes(active?.at(-1)), 'SDP answer requires an offer')
+                if (active.at(-1) === 'sdp') {
+                    active.push('sdp-unavailable')
+                    return reply(503)
+                }
                 await delayAnswer()
                 active.push('answer')
                 return reply(200, {exchangeResponse: JSON.stringify({
@@ -189,7 +193,11 @@
                 return reply(202)
             }
             case 'GET ' + session + '/ice':
-                check(remote && active?.at(-1) === 'ice', 'remote ICE candidates')
+                check(remote && ['ice', 'ice-unavailable'].includes(active?.at(-1)), 'remote ICE candidates')
+                if (active.at(-1) === 'ice') {
+                    active.push('ice-unavailable')
+                    return reply(502)
+                }
                 if (remote.peer.iceGatheringState !== 'complete') return reply(202)
                 await delayAnswer()
                 active.push('ice-answer')

@@ -62,7 +62,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             verifyExport(web, "greenlight-session-history.csv", "text/csv", "mode,outcome\r\nhome,ended\r\n");
             output.putString("history", "Session history CSV export passed");
             verifyRemotePlay(activity, web);
-            output.putString("remotePlay", "Remote Play wake, slow signaling, local video and cleanup passed");
+            output.putString("remotePlay", "Remote Play wake, signaling retries, local video and cleanup passed");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             output.putString("touchController", "Android touch controller layout and input passed");
             verifyAndroidNavigation(activity, web);
@@ -146,7 +146,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             await(() -> "true".equals(evaluate(web, """
                 JSON.stringify(window.remotePlayFixture.attempts) ===
                     '[["wake","power-on","play","ready","transfer","connect","provisioned","sdp","stop"],' +
-                    '["play","ready","transfer","connect","provisioned","sdp","answer","ice","ice-answer","stop"]]'
+                    '["play","ready","transfer","connect","provisioned","sdp","sdp-unavailable","answer","ice","ice-unavailable","ice-answer","stop"]]'
                 """)), "Remote Play request sequence or cleanup differed");
             await(() -> "true".equals(evaluate(web, """
                 document.querySelector('h1')?.textContent === 'My Consoles'

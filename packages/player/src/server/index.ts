@@ -4,6 +4,11 @@ import {streamOrigin,playPath,sessionEndpoint} from './requestpolicy';
 import {readStreamingResponse,streamingResponseLimit,transferTokenResponseLimit} from './response';
 import {xboxIceAnswer,validateXboxIceCandidates} from './iceexchange'
 
+const requestTimeoutMs = 15000
+const exchangeTimeoutMs = 45000
+const exchangePollIntervalMs = 750
+const retryableExchangeStatuses = [408, 500, 502, 503, 504]
+
 export const ping = () => 'pong';
 
 export function createStreamingClient(request: typeof fetch) {
@@ -157,17 +162,33 @@ export function createStreamingClient(request: typeof fetch) {
     }
 
     async function pollExchange<T>(token: xStreamToken, config: xCloudStreamConfig, url: string) {
-        const deadline = Date.now() + 45000
-        do {
-            const response = await httpGet<T>(token, config, url)
-            const envelope = response as SDPResponse
-            if (envelope?.errorDetails?.code != null && envelope.errorDetails.code !== 0) {
-                throw Error('Xbox rejected the signaling exchange')
+        const deadline = performance.now() + exchangeTimeoutMs
+        let retries = 0
+        while (performance.now() < deadline) {
+            const timeout = Math.min(requestTimeoutMs, Math.max(1, Math.ceil(deadline - performance.now())))
+            let wait = exchangePollIntervalMs
+            // The offer and candidates are submitted once. Only retry reads of the answer.
+            const response = await httpGet<T>(token, config, url, timeout).catch((cause: unknown) => {
+                const status = (cause as ErrorResponse | null)?.error?.status
+                const timedOut = cause instanceof DOMException && cause.name === 'TimeoutError'
+                const retryableStatus = typeof status === 'number' && retryableExchangeStatuses.includes(status)
+                if (retries >= 3 || (!timedOut && !retryableStatus)) throw cause
+                wait = exchangePollIntervalMs * 2 ** retries
+                retries++
+                return undefined
+            })
+            if (response !== undefined) {
+                const envelope = response as SDPResponse
+                if (envelope?.errorDetails?.code != null && envelope.errorDetails.code !== 0) {
+                    throw Error('Xbox rejected the signaling exchange')
+                }
+                const waiting = [200,202,204].includes((response as StatusResponse)?.status) && envelope?.exchangeResponse === undefined
+                if (!waiting && envelope?.exchangeResponse !== null) return response
             }
-            const waiting = [200,202,204].includes((response as StatusResponse)?.status) && envelope?.exchangeResponse === undefined
-            if (!waiting && envelope?.exchangeResponse !== null) return response
-            await new Promise(resolve => setTimeout(resolve, 750))
-        } while (Date.now() < deadline)
+            const remaining = deadline - performance.now()
+            if (remaining <= 0) break
+            await new Promise(resolve => setTimeout(resolve, Math.min(wait, remaining)))
+        }
         throw new Error('Streaming handshake timed out')
     }
 
@@ -179,10 +200,10 @@ export function createStreamingClient(request: typeof fetch) {
         ...(token.token!==''?{'Authorization':'Bearer '+token.token}:{}),
     })
 
-    async function httpRequest<T>(token:xStreamToken,config:xCloudStreamConfig,path:string,method:'GET'|'POST',body?:string,headers={}):Promise<T|StatusResponse|ErrorResponse>{
+    async function httpRequest<T>(token:xStreamToken,config:xCloudStreamConfig,path:string,method:'GET'|'POST',body?:string,timeout=requestTimeoutMs):Promise<T|StatusResponse|ErrorResponse>{
         const response=await request(streamOrigin(config.host)+path,{
-            method,redirect:'error',signal:AbortSignal.timeout(15000),
-            headers:{...requestHeaders(token,config),...headers},
+            method,redirect:'error',signal:AbortSignal.timeout(timeout),
+            headers:requestHeaders(token,config),
             ...(body===undefined?{}:{body}),
         })
         if(!response.ok){
@@ -194,8 +215,8 @@ export function createStreamingClient(request: typeof fetch) {
         if(value===undefined)return {status:response.status}
         return value as T
     }
-    const httpGet=<T>(token:xStreamToken,config:xCloudStreamConfig,path:string,headers={})=>httpRequest<T>(token,config,path,'GET',undefined,headers)
-    const httpPost=<T>(token:xStreamToken,config:xCloudStreamConfig,path:string,body:string,headers={})=>httpRequest<T>(token,config,path,'POST',body,headers)
+    const httpGet=<T>(token:xStreamToken,config:xCloudStreamConfig,path:string,timeout=requestTimeoutMs)=>httpRequest<T>(token,config,path,'GET',undefined,timeout)
+    const httpPost=<T>(token:xStreamToken,config:xCloudStreamConfig,path:string,body:string)=>httpRequest<T>(token,config,path,'POST',body)
 
     return { startStream, getStreamStatus, sendSDPOffer, sendChatSDP, sendICECandidates, sendMsalToken, sendKeepalive, stopStream }
 }
