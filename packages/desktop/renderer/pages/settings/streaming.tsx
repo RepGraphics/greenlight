@@ -80,7 +80,7 @@ function SettingsStreaming() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('settings.streaming.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('settings.streaming.pageTitle')}</title>
             </Head>
 
             <SettingsSidebar>

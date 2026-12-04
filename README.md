@@ -1,15 +1,15 @@
-# Greenlight
+# StreamCloud
 
-Play your Xbox games on Windows, macOS and Linux, including handheld PCs. Greenlight is an unofficial, open-source client for Xbox Remote Play and Xbox Cloud Gaming, with a redesigned interface and expanded streaming controls in this independently maintained fork.
+Play your Xbox games on Windows, macOS and Linux, including handheld PCs. StreamCloud is an unofficial, open-source client for Xbox Remote Play and Xbox Cloud Gaming, with a redesigned interface and expanded streaming controls in this independently maintained fork.
 
-[![Desktop installers](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml)
+[![Desktop installers](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[**Download**](https://github.com/RepGraphics/greenlight/releases) · [Development builds](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml) · [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/greenlight/issues)
+[**Download**](https://github.com/RepGraphics/streamcloud/releases) · [Development builds](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) · [Documentation](https://repgraphics.github.io/streamcloud/) ? [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/streamcloud/issues)
 
 ## Android
 
-The experimental standalone Android APK bundles the V3 client and connects directly to Xbox for Remote Play and Cloud Gaming. You can install it without a Greenlight server or desktop app. [Android downloads and build instructions](packages/android/README.md)
+The experimental standalone Android APK bundles the V3 client and connects directly to Xbox for Remote Play and Cloud Gaming. You can install it without a StreamCloud server or desktop app. [Android downloads and build instructions](packages/android/README.md)
 
 ## Screenshots
 
@@ -40,7 +40,7 @@ Classic remains the recommended default. V3 and advanced input/rendering feature
 | Linux / handheld PCs | AppImage or DEB |
 | macOS | Universal DMG |
 
-Download a [published release](https://github.com/RepGraphics/greenlight/releases), or get the latest successful [development build](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml) for this fork. Development builds may be unsigned and require GitHub sign-in.
+Download a [published release](https://github.com/RepGraphics/streamcloud/releases), or get the latest successful [development build](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) for this fork. Development builds may be unsigned and require GitHub sign-in.
 
 Sign in with your Microsoft account, enable remote features on your Xbox for Remote Play, or select an eligible Cloud Gaming title. See the [getting started guide](USER-GUIDE.md#getting-started) for setup and troubleshooting.
 
@@ -49,8 +49,8 @@ Sign in with your Microsoft account, enable remote features on your Xbox for Rem
 Requires Node.js 24 and Yarn Classic 1.22.22.
 
 ```sh
-git clone --branch main-v2 https://github.com/RepGraphics/greenlight.git
-cd greenlight
+git clone --branch main-v2 https://github.com/RepGraphics/streamcloud.git
+cd streamcloud
 git submodule update --init --recursive
 yarn install --frozen-lockfile
 yarn desktop test

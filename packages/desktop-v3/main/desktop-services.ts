@@ -50,11 +50,11 @@ export function setupDesktopServices(trusted: TrustedFrame, owner: BrowserWindow
 
     const handle = (channel: string, operation: (value: unknown) => unknown) => {
         ipcMain.handle(channel, async (event, value: unknown) => {
-            if (!trusted(event)) throw Error('Untrusted Greenlight window.')
+            if (!trusted(event)) throw Error('Untrusted StreamCloud window.')
             try {
                 return await operation(value)
             } catch {
-                throw Error('Greenlight could not complete this operation.')
+                throw Error('StreamCloud could not complete this operation.')
             }
         })
     }

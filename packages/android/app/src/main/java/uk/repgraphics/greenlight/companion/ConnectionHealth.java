@@ -55,7 +55,7 @@ public final class ConnectionHealth {
         return value != null && value.matches("[0-9A-Za-z.\\-]{1,64}") ? value : "unavailable";
     }
     public String report(int api, String appVersion, String webViewVersion, boolean immersive) {
-        return "Greenlight Android connection diagnostics\n"
+        return "StreamCloud Android connection diagnostics\n"
             + "App version: " + version(appVersion) + "\n"
             + "Android API: " + api + "\n"
             + "WebView version: " + version(webViewVersion) + "\n"

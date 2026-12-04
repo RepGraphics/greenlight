@@ -57,7 +57,7 @@ function Home({ account }: { account?: { gamertag?: string; level?: string | num
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('page.myConsoles.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('page.myConsoles.pageTitle')}</title>
             </Head>
 
             <section className='gl-console-page'>

@@ -381,7 +381,7 @@ function LegacyStream({onRetry,recovery,lifecycle}:{onRetry:()=>void;recovery:Cl
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('streamWindow.pageTitle')} {router.query.serverid}</title>
+                <title>StreamCloud Classic - {t('streamWindow.pageTitle')} {router.query.serverid}</title>
             </Head>
 
             {exiting&&<div className='gl-experimental-error gl-classic-error' role='status'><p>{t('dashboard.classicStopping')}</p></div>}

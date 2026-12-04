@@ -1,12 +1,12 @@
-# Greenlight — user and development guide
+# StreamCloud — user and development guide
 
 For a quick overview, screenshots and downloads, see the [project README](README.md).
 
-[![Desktop installers](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml)
-[![CodeQL](https://github.com/RepGraphics/greenlight/actions/workflows/codeql-analysis.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/greenlight/actions/workflows/codeql-analysis.yml)
+[![Desktop installers](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml)
+[![CodeQL](https://github.com/RepGraphics/streamcloud/actions/workflows/codeql-analysis.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/codeql-analysis.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-An independently maintained fork of [Greenlight](https://github.com/unknownskl/greenlight), an open-source desktop client for Xbox Remote Play and Xbox Cloud Gaming. This fork develops a redesigned interface, additional streaming controls and an optional experimental V3 player.
+An independently maintained fork of [Greenlight](https://github.com/unknownskl/greenlight), an open-source desktop client for Xbox Remote Play and Xbox Cloud Gaming. StreamCloud develops a redesigned interface, additional streaming controls and an optional experimental V3 player.
 
 **Windows · Linux · macOS · Linux handhelds**
 
@@ -47,8 +47,8 @@ Some features depend on Xbox service capabilities and platform support. Requeste
 
 ## Downloads
 
-- [Fork releases](https://github.com/RepGraphics/greenlight/releases): published releases, when available.
-- [Fork desktop installers](https://github.com/RepGraphics/greenlight/actions/workflows/fork-installers.yml): development builds from successful workflow runs on `main-v2`.
+- [Fork releases](https://github.com/RepGraphics/streamcloud/releases): published releases, when available.
+- [Fork desktop installers](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml): development builds from successful workflow runs on `main-v2`.
 
 Open a successful workflow run and download the artifact for your platform. GitHub may require you to sign in. Extract the artifact archive before launching the installer.
 
@@ -118,15 +118,15 @@ Enable Instant replay in the streaming toolbar to keep recent standalone WebM se
 
 For V3 issues, press F8, open the toolbar and select **Export diagnostics**. Current exports retain up to three preceding attempts and include connection states and stale-statistics detection. Open exported reports locally under Settings → Diagnostics viewer to inspect individual recovery attempts and network graphs. Review any attachments before sharing. Never post authentication tokens, passwords, account identifiers or unredacted network logs.
 
-Report fork-specific bugs and requests in [Issues](https://github.com/RepGraphics/greenlight/issues). Include the exact commit/build, OS, player engine, controller connection method and reproduction steps.
+Report fork-specific bugs and requests in [Issues](https://github.com/RepGraphics/streamcloud/issues). Include the exact commit/build, OS, player engine, controller connection method and reproduction steps.
 
 ## Development
 
 Use Node.js 24 (the installer CI version) and Yarn Classic 1.22.22. The repository also contains a Node 22 version pin in `.nvmrc`; match CI when diagnosing build issues.
 
 ```sh
-git clone --branch main-v2 https://github.com/RepGraphics/greenlight.git
-cd greenlight
+git clone --branch main-v2 https://github.com/RepGraphics/streamcloud.git
+cd streamcloud
 git submodule update --init --recursive
 npm install --global yarn@1.22.22
 yarn install --frozen-lockfile
@@ -154,6 +154,6 @@ See [security reporting](SECURITY.md).
 
 ## Credits and licence
 
-Based on [Greenlight by UnknownSKL (Jim Kroon)](https://github.com/unknownskl/greenlight) and its contributors, including [xbox-xcloud-player](https://github.com/unknownskl/xbox-xcloud-player). Fork maintained in [RepGraphics/greenlight](https://github.com/RepGraphics/greenlight). Original copyright and [MIT licence](LICENSE) retained.
+Based on [Greenlight by UnknownSKL (Jim Kroon)](https://github.com/unknownskl/greenlight) and its contributors, including [xbox-xcloud-player](https://github.com/unknownskl/xbox-xcloud-player). Fork maintained in [RepGraphics/streamcloud](https://github.com/RepGraphics/streamcloud). Original copyright and [MIT licence](LICENSE) retained.
 
-Greenlight is unofficial and not affiliated with Microsoft or Xbox. All trademarks belong to their respective owners.
+StreamCloud is unofficial and not affiliated with Microsoft or Xbox. All trademarks belong to their respective owners.

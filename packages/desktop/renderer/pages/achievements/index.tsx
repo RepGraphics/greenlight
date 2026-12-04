@@ -10,7 +10,7 @@ export default function Achievements() {
     const games = (query.data?.pages || []).flatMap(page => page.items)
     const visible = games.filter(game => String(game.name || '').toLowerCase().includes(search.trim().toLowerCase()))
     return <section className="gl-console-page">
-        <Head><title>Greenlight - {t('dashboard.achievements')}</title></Head>
+        <Head><title>StreamCloud Classic - {t('dashboard.achievements')}</title></Head>
         <div className="gl-console-hero"><h1>{t('dashboard.achievements')}</h1><button className="btn" disabled={query.isFetching} onClick={() => { void query.refetch() }}>{t('dashboard.refresh')}</button></div>
         <input type="search" className="text" aria-label={t('dashboard.searchGames')} placeholder={t('dashboard.searchGames')} value={search} onChange={e => setSearch(e.target.value)} />
         {query.isLoading ? <p>{t('dashboard.refreshing')}</p> : query.isError && !games.length ? <p role="alert">{t('dashboard.requestFailed')}</p> : <div className="gl-achievement-list">{visible.map(game => {

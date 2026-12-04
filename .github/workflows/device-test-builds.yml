@@ -59,7 +59,7 @@ jobs:
           yarn desktop package:local --win --x64
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-v2-windows-x64-${{ github.sha }}
+          name: streamcloud-classic-windows-x64-${{ github.sha }}
           path: |
             packages/desktop/dist/*.exe
             packages/desktop/dist/*.zip
@@ -72,7 +72,7 @@ jobs:
           if (!(Test-Path packages/pages/public/home/index.html)) { throw 'Missing backend static assets' }
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-v3-web-${{ github.sha }}
+          name: streamcloud-v3-web-${{ github.sha }}
           path: packages/desktop-v3/web-out/
           if-no-files-found: error
       - name: Build experimental V3 desktop ZIP
@@ -86,7 +86,7 @@ jobs:
           yarn desktopv3 package:local --win zip --x64
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-v3-windows-x64-${{ github.sha }}
+          name: streamcloud-v3-windows-x64-${{ github.sha }}
           path: packages/desktop-v3/dist/*.zip
           if-no-files-found: error
 
@@ -130,12 +130,12 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug :app:lintStandaloneDebug :app:lintCompanionDebug
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-android-debug-${{ github.sha }}
+          name: streamcloud-android-debug-${{ github.sha }}
           path: packages/android/app/build/outputs/apk/companion/debug/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-android-standalone-debug-${{ github.sha }}
+          name: streamcloud-android-standalone-debug-${{ github.sha }}
           path: packages/android/app/build/outputs/apk/standalone/debug/*.apk
           if-no-files-found: error
 
@@ -160,12 +160,12 @@ jobs:
         run: |
           set -euo pipefail
           cd test-artifacts
-          test -n "$(find "greenlight-v2-windows-x64-$GITHUB_SHA" -type f -name '*.exe' -print -quit)"
-          test -n "$(find "greenlight-v2-windows-x64-$GITHUB_SHA" -type f -name '*.zip' -print -quit)"
-          test -n "$(find "greenlight-v3-windows-x64-$GITHUB_SHA" -type f -name '*.zip' -print -quit)"
-          test -n "$(find "greenlight-android-debug-$GITHUB_SHA" -type f -name '*.apk' -print -quit)"
-          test -n "$(find "greenlight-android-standalone-debug-$GITHUB_SHA" -type f -name '*.apk' -print -quit)"
-          test -f "greenlight-v3-web-$GITHUB_SHA/home/index.html"
+          test -n "$(find "streamcloud-classic-windows-x64-$GITHUB_SHA" -type f -name '*.exe' -print -quit)"
+          test -n "$(find "streamcloud-classic-windows-x64-$GITHUB_SHA" -type f -name '*.zip' -print -quit)"
+          test -n "$(find "streamcloud-v3-windows-x64-$GITHUB_SHA" -type f -name '*.zip' -print -quit)"
+          test -n "$(find "streamcloud-android-debug-$GITHUB_SHA" -type f -name '*.apk' -print -quit)"
+          test -n "$(find "streamcloud-android-standalone-debug-$GITHUB_SHA" -type f -name '*.apk' -print -quit)"
+          test -f "streamcloud-v3-web-$GITHUB_SHA/home/index.html"
           find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/SHA256SUMS.txt"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/BUILD-COMMIT.txt"
       - uses: actions/setup-node@v7
@@ -178,7 +178,7 @@ jobs:
           yarn build:depsv3
       - name: Prepare exact downloaded web assets
         run: |
-          node -e 'require("./packages/pages/scripts/copy-web.cjs").copyWebExport("test-artifacts/greenlight-v3-web-"+process.env.GITHUB_SHA,"packages/pages/public")'
+          node -e 'require("./packages/pages/scripts/copy-web.cjs").copyWebExport("test-artifacts/streamcloud-v3-web-"+process.env.GITHUB_SHA,"packages/pages/public")'
       - name: Smoke test local same-origin web and RPC
         shell: bash
         run: |
@@ -224,7 +224,7 @@ jobs:
           grep -qi '^cache-control: no-store' "$headers"
       - uses: actions/upload-artifact@v7
         with:
-          name: greenlight-verification-${{ github.sha }}
+          name: streamcloud-verification-${{ github.sha }}
           path: |
             ${{ runner.temp }}/SHA256SUMS.txt
             ${{ runner.temp }}/BUILD-COMMIT.txt

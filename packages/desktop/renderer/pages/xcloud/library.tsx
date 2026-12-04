@@ -69,7 +69,7 @@ function xCloudLibrary() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('page.xCloudLibrary.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('page.xCloudLibrary.pageTitle')}</title>
             </Head>
 
             <BreadcrumbBar>

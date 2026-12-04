@@ -14,7 +14,7 @@ export default function AchievementTitle() {
     const unlocked = items.filter(item => item.progressState === 'Achieved').length
     const visible = items.filter(item => filter === 'all' || (item.progressState === 'Achieved') === (filter === 'unlocked'))
     return <section className="gl-console-page">
-        <Head><title>Greenlight - {t('dashboard.achievements')}</title></Head>
+        <Head><title>StreamCloud Classic - {t('dashboard.achievements')}</title></Head>
         <Link href="/achievements" className="btn">{t('dashboard.achievements')}</Link>
         <h1>{items[0]?.titleAssociations?.[0]?.name || t('dashboard.achievements')}</h1>
         <p>{unlocked} / {items.length} {t('dashboard.unlocked')} ({t('dashboard.loadedItems')})</p>

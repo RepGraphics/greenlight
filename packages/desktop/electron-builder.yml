@@ -1,5 +1,5 @@
 appId: uk.repgraphics.greenlight
-productName: Greenlight Fork
+productName: StreamCloud Classic
 copyright: Copyright © 2021-2024 UnknownSKL
 
 directories:
@@ -14,7 +14,7 @@ files:
 publish:
   - provider: github
     owner: RepGraphics
-    repo: greenlight
+    repo: streamcloud
 
 
 # Mac OS configuration

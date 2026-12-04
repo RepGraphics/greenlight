@@ -20,7 +20,7 @@ function xCloudHome() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('page.xCloud.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('page.xCloud.pageTitle')}</title>
             </Head>
 
             <BreadcrumbBar>

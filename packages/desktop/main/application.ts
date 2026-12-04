@@ -1,4 +1,6 @@
 import { app as ElectronApp, BrowserWindow, dialog } from 'electron'
+import {existsSync} from 'node:fs'
+import {basename, dirname, join} from 'node:path'
 import serve from 'electron-serve'
 import Store from 'electron-store'
 import Debug from 'debug'
@@ -42,7 +44,7 @@ export default class Application {
     private t = i18n.t.bind(i18n);
 
     constructor(){
-        console.log(__filename+'[constructor()] Starting Greenlight v'+pkg.version)
+        console.log(__filename+'[constructor()] Starting StreamCloud Classic v'+pkg.version)
         this._log = Debug('greenlight')
 
         // ElectronApp.commandLine.appendSwitch('use-vulkan')
@@ -104,7 +106,18 @@ export default class Application {
     }
 
     private configureProfile(){
-        if(this._isProduction && !this._isCi) return
+        if(this._isProduction && !this._isCi) {
+            const current = ElectronApp.getPath('userData')
+            // Keep the established profile when the packaged app name changes.
+            if(ElectronApp.isPackaged && !ElectronApp.commandLine.hasSwitch('user-data-dir') && basename(current) === 'StreamCloud Classic') {
+                const legacy = join(dirname(current), 'Greenlight Fork')
+                if(existsSync(legacy)) {
+                    ElectronApp.setPath('userData', legacy)
+                    ElectronApp.setPath('sessionData', legacy)
+                }
+            }
+            return
+        }
         const suffix = this._isCi ? Math.random() * 100 : 'development'
         const profile = `${ElectronApp.getPath('userData')} (${suffix})`
         ElectronApp.setPath('userData', profile)
@@ -214,7 +227,7 @@ export default class Application {
         this.log('electron', __filename+'[openMainWindow()] Creating new main window')
 
         const windowOptions:any = {
-            title: 'Greenlight',
+            title: 'StreamCloud Classic',
             backgroundColor: 'rgb(26, 27, 30)',
         }
         if(this._startupFlags.fullscreen === true){

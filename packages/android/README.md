@@ -1,13 +1,13 @@
-# Greenlight for Android
+# StreamCloud for Android
 
 The standalone APK opens directly to Microsoft sign-in. It bundles the V3 interface and Xbox session logic. Android sends sign-in, catalog and signaling requests directly to Microsoft and Xbox over HTTPS. There is no server to deploy, endpoint to configure, or desktop app to run. Xbox Remote Play and Cloud Gaming still require internet access, a Microsoft account and the applicable console setup or Xbox entitlement.
 
 ## Install and use
 
-Install the **greenlight-android-standalone-debug** APK from a successful [Android client build](https://github.com/RepGraphics/greenlight/actions/workflows/android-companion.yml). Use Android 8.0 or later with an up-to-date Android System WebView.
+Install the **streamcloud-android-standalone-debug** APK from a successful [Android client build](https://github.com/RepGraphics/streamcloud/actions/workflows/android-companion.yml). Use Android 8.0 or later with an up-to-date Android System WebView.
 
-1. Open **Greenlight Android** and select **Sign in with Microsoft**.
-2. Copy the device code and open the Microsoft sign-in link. Enter the code in your browser and return to Greenlight.
+1. Open **StreamCloud Android** and select **Sign in with Microsoft**.
+2. Copy the device code and open the Microsoft sign-in link. Enter the code in your browser and return to StreamCloud.
 3. Choose a game under **Cloud Gaming** or a console under **My Consoles**. Choose your input and quality settings and start the stream.
 4. Use the player’s End stream action before exiting. This lets the Xbox service acknowledge termination.
 

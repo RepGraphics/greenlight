@@ -14,7 +14,7 @@ const asset=selectForkInstaller([item],'v2.5.0','win32','x64')!
 const request=(async()=>new Response(bytes)) as typeof fetch
 const flush=()=>new Promise<void>(resolve=>setImmediate(resolve))
 test('installer selection is platform-specific and requires a unique uploaded digest',()=>{
-    assert.equal(asset.sha256,sha);assert.ok(asset.url.startsWith('https://github.com/RepGraphics/greenlight/releases/download/v2.5.0/'))
+    assert.equal(asset.sha256,sha);assert.ok(asset.url.startsWith('https://github.com/RepGraphics/streamcloud/releases/download/v2.5.0/'))
     assert.equal(selectForkInstaller([item,item],'v2.5.0','win32','x64'),undefined)
     assert.equal(selectForkInstaller([{...item,digest:null}],'v2.5.0','win32','x64'),undefined)
     assert.equal(selectForkInstaller([{...item,name:'windows-../file.exe'}],'v2.5.0','win32','x64'),undefined)
@@ -23,7 +23,10 @@ test('installer selection is platform-specific and requires a unique uploaded di
     assert.equal(selectForkInstaller([{...item,name:'macos-greenlight.dmg'}],'v2.5.0','darwin','arm64')?.name,'macos-greenlight.dmg')
     assert.equal(selectForkRelease([{tag_name:'v2.5.0',draft:false,assets:[item]}],'2.4.2',false,'win32','x64').release?.installer?.name,item.name)
 })
-test('redirects remain on the fork and GitHub release asset hosts',()=>{
+test('redirects remain on the renamed fork, its legacy URL, and GitHub release asset hosts',()=>{
+    const legacy=asset.url.replace('/streamcloud/','/greenlight/')
+    assert.equal(validInstallerRedirect(legacy,asset.url),legacy)
+    assert.equal(validInstallerRedirect(asset.url,legacy),asset.url)
     assert.equal(validInstallerRedirect('https://release-assets.githubusercontent.com/asset?token=1',asset.url),'https://release-assets.githubusercontent.com/asset?token=1')
     for(const value of ['http://github.com/file','https://evil.invalid/file','https://github.com/other/repo/releases/download/a/b','https://user@release-assets.githubusercontent.com/file','https://release-assets.githubusercontent.com:444/file'])assert.throws(()=>validInstallerRedirect(value,asset.url))
 })

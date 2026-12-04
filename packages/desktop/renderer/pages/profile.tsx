@@ -13,7 +13,7 @@ export default function Profile({ account }: ProfileProps) {
     React.useEffect(() => { setImageFailed(false) }, [account?.gamerpic])
     return (
         <section className="gl-profile-page">
-            <Head><title>Greenlight - My Profile</title></Head>
+            <Head><title>StreamCloud Classic - My Profile</title></Head>
             <h1>{t('dashboard.profile')}</h1>
             {!account?.gamertag ? <p className="gl-console-feedback" role="status">{t('dashboard.profileUnavailable')}</p> : (
                 <>

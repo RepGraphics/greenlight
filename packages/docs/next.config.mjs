@@ -6,7 +6,7 @@ const withMDX = createMDX();
 const config = {
   output: 'export',
   reactStrictMode: true,
-  basePath: '/greenlight',
+  basePath: '/' + (process.env.GITHUB_REPOSITORY?.split('/')[1] || 'streamcloud'),
 };
 
 export default withMDX(config);

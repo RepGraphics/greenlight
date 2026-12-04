@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
     private void showStandalone() {
         if (!XboxTransport.supported()) {
             layout();
-            root.addView(text("Update Android System WebView, then reopen Greenlight.", 16));
+            root.addView(text("Update Android System WebView, then reopen StreamCloud.", 16));
             return;
         }
         origin = OriginPolicy.parse(XboxTransport.ORIGIN);
@@ -191,7 +191,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(12), dp(8), dp(12), dp(12));
         scroll.addView(form, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        form.addView(text("Greenlight Android (experimental)", 23));
+        form.addView(text("StreamCloud Companion", 23));
         RadioGroup modes = new RadioGroup(this);
         RadioButton desktop = new RadioButton(this);
         desktop.setId(View.generateViewId());
@@ -335,7 +335,7 @@ public final class MainActivity extends Activity {
         final OriginPolicy selectedOrigin = origin;
         final ConnectionMode selectedMode = mode;
         if (!BuildConfig.STANDALONE) companionToolbar(selectedMode);
-        status = text(BuildConfig.STANDALONE ? "Opening Greenlight…" : "Connecting to " + selectedOrigin.home(), 13);
+        status = text(BuildConfig.STANDALONE ? "Opening StreamCloud…" : "Connecting to " + selectedOrigin.home(), 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         clientControls.addView(status);
         WebView web = new WebView(this);
@@ -445,7 +445,7 @@ public final class MainActivity extends Activity {
                         layout();
                         root.addView(text(health.guidance(), 16));
                         Button restart = new Button(MainActivity.this);
-                        restart.setText("Reopen Greenlight");
+                        restart.setText("Reopen StreamCloud");
                         restart.setOnClickListener(button -> showStandalone());
                         root.addView(restart);
                     } else showConnect(health.guidance());
@@ -546,7 +546,7 @@ public final class MainActivity extends Activity {
         pendingMicrophone = request;
         microphoneDialog = new AlertDialog.Builder(this)
             .setTitle("Allow voice chat?")
-            .setMessage("Allow Greenlight to use your microphone for voice chat? Disable the microphone in the stream controls or exit the client to end access.")
+            .setMessage("Allow StreamCloud to use your microphone for voice chat? Disable the microphone in the stream controls or exit the client to end access.")
             .setNegativeButton("Deny", (dialog, which) -> denyPendingMicrophone())
             .setPositiveButton("Allow", (dialog, which) -> {
                 microphoneDialog = null;
@@ -615,7 +615,7 @@ public final class MainActivity extends Activity {
 
     private void confirmDisconnect() {
         final WebView selected = browser;
-        new AlertDialog.Builder(this).setTitle(BuildConfig.STANDALONE ? "Exit Greenlight?" : "Disconnect?")
+        new AlertDialog.Builder(this).setTitle(BuildConfig.STANDALONE ? "Exit StreamCloud?" : "Disconnect?")
             .setMessage("End your Xbox stream in the client first. Closing this app cannot confirm remote session termination.")
             .setNegativeButton("Stay", null)
             .setPositiveButton(BuildConfig.STANDALONE ? "Exit" : "Disconnect", (dialog, which) -> {
@@ -633,7 +633,7 @@ public final class MainActivity extends Activity {
         if (display.exit()) applyDisplay();
         status.setVisibility(View.VISIBLE);
         status.setText(BuildConfig.STANDALONE && failure != ConnectionHealth.State.NAVIGATION_BLOCKED
-            ? "The bundled Greenlight page could not open. Reopen the app or install a fresh APK."
+            ? "The bundled StreamCloud page could not open. Reopen the app or install a fresh APK."
             : health.guidance());
     }
 

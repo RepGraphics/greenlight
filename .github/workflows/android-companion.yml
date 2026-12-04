@@ -74,13 +74,13 @@ jobs:
       - name: Upload experimental debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: greenlight-android-companion-debug
+          name: streamcloud-android-companion-debug
           path: packages/android/app/build/outputs/apk/companion/debug/*.apk
           if-no-files-found: error
       - name: Upload standalone debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: greenlight-android-standalone-debug
+          name: streamcloud-android-standalone-debug
           path: packages/android/app/build/outputs/apk/standalone/debug/*.apk
           if-no-files-found: error
       - name: Enable emulator acceleration

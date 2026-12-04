@@ -101,21 +101,21 @@ verify_browser_handoff() {
     for attempt in {1..12}; do
         foreground=$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true)
         if [[ "$foreground" == *"$browser/"* ]]; then
-            echo 'Greenlight opened Microsoft sign-in in the system browser.'
+            echo 'StreamCloud opened Microsoft sign-in in the system browser.'
             open_greenlight || return 1
             for return_attempt in {1..8}; do
                 if window=$(dump_window) && [[ "$window" == *'Enter your sign-in code'* ]]; then
-                    echo 'The sign-in prompt remained active after returning to Greenlight.'
+                    echo 'The sign-in prompt remained active after returning to StreamCloud.'
                     return 0
                 fi
                 sleep 2
             done
-            echo 'The sign-in prompt was lost when returning to Greenlight.' >&2
+            echo 'The sign-in prompt was lost when returning to StreamCloud.' >&2
             return 1
         fi
         sleep 2
     done
-    echo "Greenlight did not hand off Microsoft sign-in to the system browser (expected package: $browser)." >&2
+    echo "StreamCloud did not hand off Microsoft sign-in to the system browser (expected package: $browser)." >&2
     printf '%s\n' "$foreground" | sed -nE 's@.* ([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+) t[0-9]+.*@Foreground activity: \1@p' >&2
     return 1
 }

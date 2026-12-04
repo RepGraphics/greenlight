@@ -12,7 +12,7 @@ export function setupTrpcHandler(trusted: TrustedFrame, streamRefreshToken: (typ
   }) => {
     try {
       if (!trusted(event) || typeof op?.path !== 'string' || op.path.startsWith('auth_')
-          || !Object.hasOwn(appRouter._def.procedures, op.path)) throw Error('Greenlight request unavailable.')
+          || !Object.hasOwn(appRouter._def.procedures, op.path)) throw Error('StreamCloud request unavailable.')
       const caller = createCaller({})
       let input = op.input
       if (op.path === 'streaming_start_stream' || op.path === 'streaming_send_msal_token') {

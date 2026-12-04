@@ -29,7 +29,7 @@ function SettingsDebug() {
     return (
         <React.Fragment>
             <Head>
-                <title>Greenlight - {t('settings.debug.pageTitle')}</title>
+                <title>StreamCloud Classic - {t('settings.debug.pageTitle')}</title>
             </Head>
 
             <SettingsSidebar>

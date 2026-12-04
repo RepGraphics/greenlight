@@ -9,10 +9,10 @@ import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
  */
 export const baseOptions: BaseLayoutProps = {
   nav: {
-    title: 'Greenlight Fork',
+    title: 'StreamCloud',
     url: '/docs'
   },
-  githubUrl: 'https://github.com/RepGraphics/greenlight',
+  githubUrl: 'https://github.com/RepGraphics/streamcloud',
   links: [
     {
       text: 'Home',
