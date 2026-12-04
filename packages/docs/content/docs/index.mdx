@@ -3,26 +3,47 @@ title: Getting Started
 description: Install and configure StreamCloud
 ---
 
-StreamCloud is an unofficial Xbox Remote Play and Cloud Gaming desktop client, based on upstream Greenlight.
+StreamCloud is an unofficial Xbox Remote Play and Cloud Gaming client based on Greenlight. Use Remote Play to stream from your Xbox. Use Cloud Gaming to play an eligible title through Xbox’s servers.
 
-## Install
+## Choose a client
 
-Download a successful platform artifact from the [fork installer workflow](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) or check [published releases](https://github.com/RepGraphics/streamcloud/releases). Development installers may be unsigned.
+| Client | Use it for |
+| --- | --- |
+| Classic desktop | The established desktop app and Classic streaming engine. |
+| V3 desktop preview | The separate V3 app with the refreshed dashboard, account picker, stream controls and diagnostics. |
+| V3 standalone Android | Direct Microsoft and Xbox sign-in from Android with touch controls and native file export. |
+| V3 self-hosted web | The browser client on a private server protected by a site username and password. |
 
-## Connect
+Get V3 from [StreamCloud releases](https://github.com/RepGraphics/streamcloud/releases). Classic development packages are available from the [installer workflow](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml).
 
-Sign in with your Microsoft account. Enable remote features on your console for Remote Play, or select an entitled Cloud Gaming title.
+## Start your first session
 
-## Choose a player
+1. **Sign in.** Choose **Sign in with Microsoft**. Enter the displayed device code on Microsoft’s sign-in page and return to StreamCloud.
+2. **Choose a source.** Open **My Consoles** for Remote Play, or **Cloud Gaming** for eligible games. Enable remote features on the Xbox before testing Remote Play. Use **Check Remote Play** in V3 to check console power and client compatibility.
+3. **Choose your controller.** If it is paired to the Xbox, turn on **Controller connected directly to Xbox**. If it is paired to this device, use the local controller mode. Android supports an on-screen controller.
+4. **Connect.** Start with automatic bitrate and the default resolution. Use the playback toolbar to end the stream so Xbox can acknowledge it.
 
-Classic is the default. To try V3, select the experimental engine in Settings → Streaming. Start with standard video rendering. V3 includes filters, capture, diagnostics and optional Remote Play recovery.
+[Xbox Remote Play setup](https://support.xbox.com/en-GB/help/games-apps/game-setup-and-play/how-to-set-up-remote-play)
 
-If your controller is paired directly with the Xbox, enable Controller connected to Xbox in Settings → Input before starting the V3 session.
+## Configure V3
 
-## Troubleshooting
+Use **Settings** to save the app appearance, startup page, streaming defaults, controller mappings, and playback shortcuts. Use **Settings → Backup** to export or restore these device preferences. Stream setup lets you adjust the current session. Save a game or console setup if it needs its own defaults.
 
-Compare Classic and V3 when investigating streaming problems. In V3, press F8 to pin the toolbar and export diagnostics. Review attachments for private information before sharing.
+The source stream’s resolution depends on Xbox and the connection. Optional GPU upscaling renders the decoded picture at a higher size on a supported device. Try standard rendering and automatic bitrate first when diagnosing video problems.
 
-Report fork-specific issues in the [fork repository](https://github.com/RepGraphics/streamcloud/issues).
+## Diagnose a failed connection
 
-See the [README](https://github.com/RepGraphics/streamcloud#readme) for detailed features, development instructions and known limitations.
+| Symptom | Where to start |
+| --- | --- |
+| Xbox appears but does not wake | Check Sleep and Remote Play settings. Compare one attempt with the Xbox on against one from standby. |
+| Session ends before video | Open **Connection history and diagnostics**. Note the last completed stage and export the JSON before closing the session. |
+| Video stalls or randomly disconnects | Review transport, decoded video and keepalive events. Compare a lower bitrate and standard rendering. |
+| The controller does not respond | Confirm where it is paired and test bindings in **Settings → Controller**. Release mouse capture with Escape. |
+
+When reporting a problem, include the app version, OS or Android WebView version, console model and approximate time, and review any diagnostics before sharing. [Report an issue](https://github.com/RepGraphics/streamcloud/issues)
+
+## More guides
+
+- [Desktop and V3 user guide](https://github.com/RepGraphics/streamcloud/blob/release/streamcloud-v3-alpha-1/USER-GUIDE.md)
+- [Android install, controls and troubleshooting](https://github.com/RepGraphics/streamcloud/blob/release/streamcloud-v3-alpha-1/packages/android/README.md)
+- [Run V3 privately behind a site login](https://github.com/RepGraphics/streamcloud/blob/release/streamcloud-v3-alpha-1/packages/pages/SELF-HOSTING.md)

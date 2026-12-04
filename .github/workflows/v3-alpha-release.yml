@@ -1,0 +1,170 @@
+name: StreamCloud V3 alpha.1 release
+
+on:
+  push:
+    branches: [release/streamcloud-v3-alpha-1]
+    paths:
+      - '.github/workflows/v3-alpha-release.yml'
+      - 'packages/**'
+      - 'yarn.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: streamcloud-v3-alpha-1-release
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    if: github.repository_id == '1386031075'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x64
+            targets: --win nsis zip --x64
+          - os: ubuntu-latest
+            platform: linux-x64
+            targets: --linux AppImage deb --x64
+          - os: macos-latest
+            platform: macos-arm64
+            targets: --mac dmg --arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile
+      - run: yarn build:depsv3
+      - run: yarn desktop test
+        if: runner.os == 'Windows'
+      - run: yarn desktopv3 build --no-pack
+      - run: node packages/desktop/tests/smoke.cjs v3
+        if: runner.os == 'Windows'
+      - name: Package V3 desktop
+        run: yarn desktopv3 package:local ${{ matrix.targets }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamcloud-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            packages/desktop-v3/dist/*.exe
+            packages/desktop-v3/dist/*.zip
+            packages/desktop-v3/dist/*.AppImage
+            packages/desktop-v3/dist/*.deb
+            packages/desktop-v3/dist/*.dmg
+
+  android:
+    if: github.repository_id == '1386031075'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn build:depsv3
+      - run: yarn desktopv3 build:android
+      - run: gradle --no-daemon :app:assembleStandaloneDebug :app:assembleStandaloneDebugAndroidTest :app:lintStandaloneDebug
+        working-directory: packages/android
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test packaged Android build
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
+            adb install packages/android/app/build/outputs/apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk
+            adb shell am instrument -w -r uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation > "$RUNNER_TEMP/android.txt"
+            cat "$RUNNER_TEMP/android.txt"
+            grep -Fxq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/android.txt"
+      - run: cp packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk StreamCloud-Android-3.0.0-alpha.1-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamcloud-android
+          path: StreamCloud-Android-3.0.0-alpha.1-debug.apk
+          if-no-files-found: error
+
+  web:
+    if: github.repository_id == '1386031075'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn build:pages
+      - run: yarn pages build:self-host
+      - run: node --test packages/pages/scripts/self-host.test.cjs
+      - run: tar -czf StreamCloud-V3-3.0.0-alpha.1-self-host.tar.gz -C packages/pages/dist/self-host .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamcloud-self-host
+          path: StreamCloud-V3-3.0.0-alpha.1-self-host.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.repository_id == '1386031075'
+    needs: [desktop, android, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: streamcloud-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify and publish prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          for extension in exe zip AppImage deb dmg apk tar.gz; do
+            compgen -G "*.${extension}" > /dev/null
+          done
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create streamcloud-v3.0.0-alpha.1 ./* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "StreamCloud V3 3.0.0-alpha.1" \
+            --notes-file "$GITHUB_WORKSPACE/RELEASE-V3-ALPHA1.md"

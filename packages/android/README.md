@@ -4,7 +4,7 @@ The standalone APK opens directly to Microsoft sign-in. It bundles the V3 interf
 
 ## Install and use
 
-Install the **streamcloud-android-standalone-debug** APK from a successful [Android client build](https://github.com/RepGraphics/streamcloud/actions/workflows/android-companion.yml). Use Android 8.0 or later with an up-to-date Android System WebView.
+Download the **StreamCloud Android** APK from the [V3 releases](https://github.com/RepGraphics/streamcloud/releases). Use Android 8.0 or later with an up-to-date Android System WebView. Open the APK and, if Android asks, allow your browser or file manager to install it. Preview APKs use debug signing. Android updates the existing installation in place when the signing certificate matches. Export a settings backup before removing an installation signed with a different key.
 
 1. Open **StreamCloud Android** and select **Sign in with Microsoft**.
 2. Copy the device code and open the Microsoft sign-in link. Enter the code in your browser and return to StreamCloud.
@@ -20,6 +20,15 @@ In a connected stream, tap **Fullscreen** to give the game more room. The button
 Choose **On-screen controller** under **Touch input** to use the Android screen as a gamepad. On taller portrait screens, the shoulder buttons sit above the video and the sticks and action buttons sit below it. In landscape, the controls scale to fit over the video.
 
 Sign-in credentials stay in memory for the current app session, and streaming and controller preferences stay on this device. Capture downloads, diagnostics JSON, settings backups, and CSV session history open Android’s file picker. Use **Profile → Activity** to reopen saved diagnostics, compare attempts, or export session history. To restore preferences, use **Settings → Backup → Import settings**.
+
+## Diagnose a connection that ends before video
+
+1. In **Consoles**, select **Check Remote Play** for the affected Xbox. Confirm that remote features are enabled and the Xbox appears under the same Microsoft account.
+2. Try once with the Xbox fully on. If that connects, try again from Sleep. This separates standby wake from the rest of the connection.
+3. Keep StreamCloud in the foreground through device authorization and until the first video frame. Start with automatic bitrate and 1080p or 720p.
+4. Open **Connection history and diagnostics** on the failed stream and export the JSON. Record the Android version, WebView version, console model, exact time and whether the Xbox was awake. Review the file before attaching it to an issue.
+
+For the browser build on your own server, see [Self-host StreamCloud V3](../pages/SELF-HOSTING.md).
 
 ## Build
 

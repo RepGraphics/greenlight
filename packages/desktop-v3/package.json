@@ -2,7 +2,7 @@
   "private": true,
   "name": "greenlight-desktop-v3",
   "description": "StreamCloud is an unofficial Xbox Remote Play and Cloud Gaming client",
-  "version": "3.0.0-alpha.0",
+  "version": "3.0.0-alpha.1",
   "author": "UnknownSKL <info+github@jimkroon.nl>",
   "type": "module",
   "main": "app/main.js",

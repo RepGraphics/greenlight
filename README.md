@@ -5,11 +5,13 @@ Play your Xbox games on Windows, macOS and Linux, including handheld PCs. Stream
 [![Desktop installers](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[**Download**](https://github.com/RepGraphics/streamcloud/releases) · [Development builds](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) · [Documentation](https://repgraphics.github.io/streamcloud/) ? [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/streamcloud/issues)
+[**Download**](https://github.com/RepGraphics/streamcloud/releases) · [Development builds](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) · [Documentation](https://repgraphics.github.io/streamcloud/) · [User guide](USER-GUIDE.md) · [Report an issue](https://github.com/RepGraphics/streamcloud/issues)
 
-## Android
+## StreamCloud V3 preview
 
-The experimental standalone Android APK bundles the V3 client and connects directly to Xbox for Remote Play and Cloud Gaming. You can install it without a StreamCloud server or desktop app. [Android downloads and build instructions](packages/android/README.md)
+V3 runs on desktop, Android and the web. The standalone Android APK connects directly to Xbox and Microsoft. The self-hosted web bundle requires a site username and password before Microsoft sign-in.
+
+[V3 preview downloads](https://github.com/RepGraphics/streamcloud/releases) · [Android setup](packages/android/README.md) · [Private self-hosting](packages/pages/SELF-HOSTING.md)
 
 ## Screenshots
 
@@ -39,6 +41,8 @@ Classic remains the recommended default. V3 and advanced input/rendering feature
 | Windows | EXE installer or ZIP |
 | Linux / handheld PCs | AppImage or DEB |
 | macOS | Universal DMG |
+| Android | Standalone V3 preview APK |
+| Web | Private self-host archive |
 
 Download a [published release](https://github.com/RepGraphics/streamcloud/releases), or get the latest successful [development build](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml) for this fork. Development builds may be unsigned and require GitHub sign-in.
 

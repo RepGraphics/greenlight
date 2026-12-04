@@ -2,6 +2,28 @@
 
 For a quick overview, screenshots and downloads, see the [project README](README.md).
 
+## Start with the V3 preview
+
+1. Choose your V3 build from [StreamCloud releases](https://github.com/RepGraphics/streamcloud/releases). On Windows, run the installer or extract the whole portable ZIP. On Android, open the standalone APK with the package installer.
+2. Open StreamCloud, choose **Sign in with Microsoft**, and enter the displayed code on the official Microsoft sign-in page. Return to the app after Microsoft confirms the code.
+3. Use **Consoles** for your Xbox or **Cloud Gaming** for games the signed-in account can stream. Choose **Check Remote Play** to see the console power, remote features and client compatibility.
+4. Select **Controller connected directly to Xbox** only for a controller paired to the console. Android also offers **On-screen controller** in the stream controls.
+5. Start with automatic bitrate and the default resolution. End the session from the playback toolbar so Xbox can acknowledge it.
+
+[Android setup and controls](packages/android/README.md) · [Run the browser client on your own server](packages/pages/SELF-HOSTING.md)
+
+### Diagnose V3 playback
+
+| Symptom | First check |
+| --- | --- |
+| Console missing | Use the Microsoft account associated with the Xbox, enable remote features, then refresh the console list. |
+| Xbox stays asleep | Check its Sleep schedule and remote features. Test with the Xbox fully on, then try again from standby. |
+| Failure before video | Open **Connection history and diagnostics**. Export the JSON and compare the last completed stage in awake and standby attempts. |
+| Video stalls after playing | Check video, transport and keepalive events. Compare a lower bitrate and disable upscaling temporarily. Optional Remote Play recovery can retry once after video has played. |
+| Buttons or mouse do not respond | Check which device the controller is paired to. Test bindings in **Settings → Controller** and press Escape to release mouse capture. |
+
+Use **Settings → Backup** to export device preferences. Activity can reopen diagnostics and keep optional local session history. Review diagnostic files before sharing. Include the device, console power state and approximate time of the failure.
+
 [![Desktop installers](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/fork-installers.yml)
 [![CodeQL](https://github.com/RepGraphics/streamcloud/actions/workflows/codeql-analysis.yml/badge.svg?branch=main-v2)](https://github.com/RepGraphics/streamcloud/actions/workflows/codeql-analysis.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
