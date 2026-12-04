@@ -16,11 +16,11 @@ V3 runs on desktop, Android and the web. The standalone Android APK connects dir
 ## Screenshots
 
 <p align="center">
-  <img src="images/main-nowindow.jpg" alt="Greenlight console dashboard" width="48%" />
-  <img src="images/stream-nowindow.jpg" alt="Greenlight gameplay stream" width="48%" />
+  <img src="images/streamcloud-v3-consoles.png" alt="StreamCloud V3 desktop My Consoles dashboard with two example Xbox consoles" width="72%" />
+  <img src="images/streamcloud-android-signin.png" alt="StreamCloud V3 standalone Android sign-in screen" width="23%" />
 </p>
 
-*Existing Greenlight screenshots; the redesigned interface may differ.*
+V3 alpha.1 desktop **My Consoles** with example devices and the standalone Android sign-in screen.
 
 ## Features
 
@@ -40,7 +40,7 @@ Classic remains the recommended default. V3 and advanced input/rendering feature
 | --- | --- |
 | Windows | EXE installer or ZIP |
 | Linux / handheld PCs | AppImage or DEB |
-| macOS | Universal DMG |
+| macOS | Classic Universal DMG or V3 Apple silicon DMG |
 | Android | Standalone V3 preview APK |
 | Web | Private self-host archive |
 
