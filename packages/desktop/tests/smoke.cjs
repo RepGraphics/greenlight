@@ -96,7 +96,7 @@ async function checkRenderer(version, heading) {
         if (performance.now() >= deadline) throw Error('Sign-in screen did not appear')
         await new Promise(resolve => setTimeout(resolve, 50))
     }
-    if (!document.title.includes('Greenlight')) throw Error('Unexpected window title')
+    if (!document.title.includes('StreamCloud')) throw Error('Unexpected window title')
 
     if (version === 'v2') {
         const html = await fetch(location.href).then(response => response.text())
