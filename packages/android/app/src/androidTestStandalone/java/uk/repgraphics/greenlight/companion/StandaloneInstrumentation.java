@@ -72,6 +72,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("diagnostics", "Settings opened the Android diagnostics dialog");
             verifyBackNavigation(web);
             output.putString("back", "Android Back navigated settings, profile and playback");
+            output.putString("activity", "Session history cards and date filters passed");
             verifyPreferencesReopen(activity, web);
             output.putString("storage", "Saved V3 appearance restored after reopening");
             finish(Activity.RESULT_OK, output);
@@ -406,11 +407,57 @@ public final class StandaloneInstrumentation extends Instrumentation {
         await(() -> "true".equals(evaluate(web, "location.pathname === '/home/'")) && windowFocused(web),
             "Android Back did not return from Settings to Cloud");
         clickControl(web, "nav a", "Profile");
+        evaluate(web, """
+            (() => {
+                const now = Date.now()
+                const row = {engine:'v3', durationSeconds:600, averageFps:60, rtt95:25, quality:'good'}
+                localStorage.setItem('greenlight.v3.session-history', JSON.stringify([
+                    {...row, startedAt:now-60000, type:'home', outcome:'ended'},
+                    {...row, startedAt:now-2*86400000, type:'cloud', outcome:'failed'},
+                    {...row, startedAt:now-40*86400000, type:'home', outcome:'interrupted'},
+                ]))
+            })()
+            """);
         clickControl(web, "main a", "Activity");
         await(() -> "true".equals(evaluate(web, "location.pathname === '/activity/'")), "profile activity did not open");
+        verifySessionHistory(web);
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         await(() -> "true".equals(evaluate(web, "location.pathname === '/profile/'")) && windowFocused(web),
             "Android Back did not return from Activity to Profile");
+    }
+
+    private void verifySessionHistory(WebView web) {
+        await(() -> "true".equals(evaluate(web, """
+            (() => {
+                const cards = document.querySelector('.v3-history-cards')
+                return cards?.getClientRects().length > 0 && cards.children.length === 3
+                    && !document.querySelector('.v3-history-table')?.getClientRects().length
+                    && cards.scrollWidth <= cards.clientWidth
+            })()
+            """)), "session history did not show cards within the phone width");
+        evaluate(web, """
+            (() => {
+                const range = document.querySelector('#history-period')
+                range.value = '7'
+                range.dispatchEvent(new Event('change', {bubbles:true}))
+            })()
+            """);
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelectorAll('.v3-history-card').length === 2
+                && document.querySelector('.v3-activity-metrics dd')?.textContent === '2'
+            """)), "the date range did not filter the cards and totals");
+        evaluate(web, """
+            (() => {
+                const mode = document.querySelector('#history-mode')
+                mode.value = 'home'
+                mode.dispatchEvent(new Event('change', {bubbles:true}))
+            })()
+            """);
+        await(() -> "true".equals(evaluate(web, """
+            document.querySelectorAll('.v3-history-card').length === 1
+                && document.querySelector('.v3-history-card h3')?.textContent === 'Remote Play'
+                && document.querySelector('.v3-activity-metrics dd')?.textContent === '1'
+            """)), "the date and mode filters did not combine");
     }
 
     private void verifyRemotePlayReport(WebView web) {

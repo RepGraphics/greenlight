@@ -28,6 +28,12 @@ const duration=(seconds:number)=>{
 const qualityLabel=(quality:string)=>quality==='insufficient'?'Insufficient data':quality.charAt(0).toUpperCase()+quality.slice(1)
 const measurement=(value:number|null,unit:string)=>value===null?'—':value+' '+unit
 const requestedVideo=(request?:DiagnosticRequest)=>request?`${request.resolution}p · ${sessionBitrateLabel(request.bitrate,'Automatic')}`:'—'
+const historyMetrics = [
+    {label: 'Connected', value: (session: SessionRecord) => duration(session.durationSeconds)},
+    {label: 'Average FPS', value: (session: SessionRecord) => session.averageFps ?? '—'},
+    {label: 'Latency p95', value: (session: SessionRecord) => measurement(session.rtt95, 'ms')},
+    {label: 'Quality', value: (session: SessionRecord) => qualityLabel(session.quality)},
+]
 type DiagnosticsReport=ReturnType<typeof parseDiagnostics>
 type DiagnosticsFile={name:string;report:DiagnosticsReport}
 type ReportSource='report'|'baseline'
@@ -41,12 +47,13 @@ function SessionHistory(){
     const [records,setRecords]=useState<SessionRecord[]|null>(null)
     const [mode,setMode]=useState('all')
     const [outcome,setOutcome]=useState('all')
+    const [period,setPeriod]=useState({days:0,since:0})
     const [confirmClear,setConfirmClear]=useState(false)
     const [clearError,setClearError]=useState(false)
     const [exporting,setExporting]=useState(false)
     const [exportResult,setExportResult]=useState<'saved'|'failed'>()
     useEffect(()=>{setRecords(readSessionHistory())},[])
-    const visible=filterHistory(records??[],mode,'all',outcome)
+    const visible=filterHistory(records??[],mode,'all',outcome,period.since)
     const totals=historyTotals(visible)
     const exportSessions=async()=>{
         setExporting(true)
@@ -78,7 +85,17 @@ function SessionHistory(){
             </div>
             {!storageAvailable&&<p role="alert">StreamCloud couldn’t save this setting.</p>}
             {records&&records.length>0&&<>
-                <div className="v3-activity-controls">
+                <div className="v3-activity-controls v3-history-controls">
+                    <div className="v3-setting">
+                        <label htmlFor="history-period">Date range</label>
+                        <select id="history-period" className="v3-field" value={period.days} onChange={event=>{
+                            const days=Number(event.currentTarget.value)
+                            setPeriod({days,since:days ? Date.now()-days*86400000 : 0})
+                        }}>
+                            <option value={0}>Any time</option><option value={1}>Last 24 hours</option>
+                            <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option>
+                        </select>
+                    </div>
                     <div className="v3-setting"><label htmlFor="history-mode">Mode</label><select id="history-mode" className="v3-field" value={mode} onChange={event=>setMode(event.target.value)}><option value="all">All modes</option><option value="home">Remote Play</option><option value="cloud">Cloud Gaming</option></select></div>
                     <div className="v3-setting"><label htmlFor="history-outcome">Outcome</label><select id="history-outcome" className="v3-field" value={outcome} onChange={event=>setOutcome(event.target.value)}><option value="all">All outcomes</option>{Object.entries(outcomes).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>
                     <div className="v3-actions">
@@ -98,26 +115,37 @@ function SessionHistory(){
         {records===null?<p role="status" className="v3-muted">Loading session history…</p>:records.length===0?<section className="v3-panel v3-empty">
             <History size={30} aria-hidden="true"/><h2>No sessions recorded</h2>
             <p>{preferences.recordSessionHistory?'Completed and failed stream attempts will appear here.':'Turn on session history to track Remote Play and Cloud Gaming.'}</p>
-        </section>:<section className="v3-panel v3-settings-panel" aria-label="Recorded sessions">
+        </section>:<section className="v3-panel v3-settings-panel v3-history-results" aria-label="Recorded sessions">
             <dl className="v3-activity-metrics">
                 <div><dt>Sessions shown</dt><dd>{totals.count}</dd></div>
                 <div><dt>Time connected</dt><dd>{duration(totals.durationSeconds)}</dd></div>
                 <div><dt>Failed</dt><dd>{totals.failed}</dd></div>
             </dl>
-            {!visible.length?<p className="v3-muted">No sessions match these filters.</p>:<div className="v3-activity-table" tabIndex={0} aria-label="Session results">
+            {!visible.length?<p className="v3-muted">No sessions match these filters.</p>:<>
+            <div className="v3-activity-table v3-history-table" tabIndex={0} aria-label="Session results">
                 <table>
-                    <thead><tr>{['Started','Mode','Outcome','Connected','Average FPS','Latency p95','Quality'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+                    <thead><tr>{['Started','Mode','Outcome',...historyMetrics.map(metric=>metric.label)].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
                     <tbody>{visible.map((session,index)=><tr key={session.startedAt+'-'+index}>
                         <td><time dateTime={new Date(session.startedAt).toISOString()}>{dateFormat.format(session.startedAt)}</time></td>
                         <td>{modes[session.type]}</td>
                         <td><span className="v3-history-outcome" data-outcome={session.outcome}>{outcomes[session.outcome]}</span></td>
-                        <td>{duration(session.durationSeconds)}</td>
-                        <td>{session.averageFps??'—'}</td>
-                        <td>{measurement(session.rtt95,'ms')}</td>
-                        <td>{qualityLabel(session.quality)}</td>
+                        {historyMetrics.map(metric=><td key={metric.label}>{metric.value(session)}</td>)}
                     </tr>)}</tbody>
                 </table>
-            </div>}
+            </div>
+            <ul className="v3-history-cards" role="list" aria-label="Session results">
+                {visible.map((session,index)=><li className="v3-history-card" key={session.startedAt+'-'+index}>
+                    <header>
+                        <div>
+                            <h3>{modes[session.type]}</h3>
+                            <time dateTime={new Date(session.startedAt).toISOString()}>{dateFormat.format(session.startedAt)}</time>
+                        </div>
+                        <span className="v3-history-outcome" data-outcome={session.outcome}>{outcomes[session.outcome]}</span>
+                    </header>
+                    <dl>{historyMetrics.map(metric=><div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value(session)}</dd></div>)}</dl>
+                </li>)}
+            </ul>
+            </>}
         </section>}
     </div>
 }
