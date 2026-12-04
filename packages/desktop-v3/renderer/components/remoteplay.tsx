@@ -6,6 +6,7 @@ import DashboardInput from '../../../desktop/renderer/components/ui/dashboardinp
 import CaptureControls from './capturecontrols'
 import {WebCaptureSession,webCaptureMedia,type WebCaptureState} from '../utils/webcapture'
 import StreamWorkspace from './streamworkspace'
+import ConnectionElapsed from './connectionelapsed'
 import useAndroidBack from '../hooks/useandroidback'
 import ScreenWakeControl from './screenwakecontrol'
 import StreamDiagnostics from './streamdiagnostics'
@@ -395,6 +396,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         return <>{captureControls}<main className="v3-stream-page">
             <Head><title>{target.name} · StreamCloud V3</title></Head>
             <StreamWorkspace name={target.name} mode={mode} status={displayStatus} muted={muted} volume={volume} microphoneActive={mic==='active'} captureStatus={captureStatus}
+                connectingSince={playedVideo?undefined:diagnosticStart.current}
                 onMute={()=>setMuted(value=>!value)} onVolume={setVolume} onEnd={()=>void end()}
                 shortcuts={preferences.playbackShortcuts}
                 screenshotReady={capture.phase==='idle'||capture.phase==='failed'}
@@ -570,7 +572,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         </div>}
         {phase==='starting'&&<section className="v3-panel v3-stream-progress">
             <LoaderCircle size={24} aria-hidden="true"/>
-            <div><h2 role="status">{status==='Waking Xbox'?'Waking Xbox…':'Starting Xbox session…'}</h2>{cloud&&<p>Cloud Gaming may queue your session. Starting again after cancelling may rejoin the queue.</p>}</div>
+            <div><h2 role="status">{status==='Waking Xbox'?'Waking Xbox…':'Starting Xbox session…'}</h2><ConnectionElapsed startedAt={diagnosticStart.current}/>{cloud&&<p>Cloud Gaming may queue your session. Starting again after cancelling may rejoin the queue.</p>}</div>
         </section>}
         {phase==='playing'&&status==='Error'&&<section className="v3-panel v3-start-failure">
             <div role="alert"><h2>Connection failed</h2><p>{connectionFailureMessage[failureReason]??'The stream disconnected.'}</p></div>

@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject} from 'react'
 import {Activity, Camera, Gamepad2, LoaderCircle, Maximize, Mic, Minimize, Monitor, PanelBottomClose, PanelBottomOpen, PanelTop, Settings2, Square, Video, Volume2, VolumeX, X} from 'lucide-react'
 import FullscreenSurface from './fullscreensurface'
+import ConnectionElapsed from './connectionelapsed'
 import {shortcutAction, shortcutKeys, type StreamAction} from '../../../desktop/renderer/lib/streamshortcuts'
 import type {PlaybackShortcuts} from '../../shared/streampreferences'
 import useAndroidBack from '../hooks/useandroidback'
@@ -17,6 +18,7 @@ type Props = {
     name: string
     mode: string
     status: string
+    connectingSince?: number
     muted: boolean
     volume: number
     microphoneActive: boolean
@@ -36,7 +38,7 @@ type Props = {
 const shortcutTitle = (title: string, key: string) => key ? `${title} (${key})` : title
 const android = process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'
 
-export default function StreamWorkspace({name,mode,status,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,screenshotReady,onScreenshot,shortcuts,onEnd,tools,children}:Props){
+export default function StreamWorkspace({name,mode,status,connectingSince,muted,volume,microphoneActive,captureStatus,onMute,onVolume,onGuide,guideUnavailable,screenshotReady,onScreenshot,shortcuts,onEnd,tools,children}:Props){
     const [open,setOpen]=useState(false)
     const [showFullscreenBars,setShowFullscreenBars]=useState(false)
     const [section,setSection]=useState<Section>('Playback')
@@ -48,6 +50,7 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
     const screenshotButton=useRef<HTMLButtonElement>(null)
     const closeButton=useRef<HTMLButtonElement>(null)
     const connected=status==='Connected'
+    const connecting=!connected&&connectingSince!==undefined
     const close=useCallback(()=>{setOpen(false);toolsButton.current?.focus()},[])
     useAndroidBack(()=>{
         if(!open)return false
@@ -93,12 +96,14 @@ export default function StreamWorkspace({name,mode,status,muted,volume,microphon
                 <div><p>{mode}</p><h1 title={name}>{name}</h1></div>
             </div>
             <span className="v3-playback-state" data-connected={connected} role="status"><span aria-hidden="true"/>{status}</span>
-            <button type="button" className="v3-playback-button v3-playback-end" onClick={onEnd}><Square size={15} aria-hidden="true"/> End session</button>
+            <button type="button" className="v3-playback-button v3-playback-end" onClick={onEnd}><Square size={15} aria-hidden="true"/> {connecting?'Cancel connection':'End session'}</button>
         </header>
         <div className="v3-playback-stage">
             <div className="v3-playback-viewport">
                 {children}
-                {!connected&&<div className="v3-playback-loading" aria-hidden="true"><LoaderCircle size={30}/><span>{status}</span></div>}
+                {!connected&&<div className="v3-playback-loading" aria-hidden="true"><LoaderCircle size={30}/><span>{status}</span>
+                    {connecting&&<ConnectionElapsed startedAt={connectingSince}/>}
+                </div>}
             </div>
             <aside className="v3-playback-tools" id={toolsId} aria-label="Stream controls" hidden={!open}>
                 <div className="v3-playback-tools-heading"><h2>Stream controls</h2><button ref={closeButton} type="button" className="v3-playback-button" aria-label="Close stream controls" onClick={close}><X size={19} aria-hidden="true"/></button></div>

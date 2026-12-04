@@ -122,6 +122,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
             clickControl(web, "button", "Start Remote Play");
             await(() -> "true".equals(evaluate(web, """
                 (() => {
+                    const elapsed = document.querySelector('.v3-playback-loading .v3-connection-elapsed')
+                    return elapsed?.textContent.startsWith('Elapsed ') && !elapsed.textContent.endsWith('0:00')
+                        && document.querySelector('.v3-playback-end')?.textContent.trim() === 'Cancel connection'
+                })()
+                """)), "the pending connection did not show its elapsed time and cancel action");
+            await(() -> "true".equals(evaluate(web, """
+                (() => {
                     const video = document.querySelector('#playerContainer video')
                     return window.remotePlayFixture.handshake && video?.videoWidth === 320
                         && video.videoHeight === 180 && video.currentTime > 0

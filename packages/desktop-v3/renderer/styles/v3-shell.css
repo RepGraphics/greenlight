@@ -581,6 +581,7 @@
 .v3-playback-viewport .web-remote-player { width: min(100%, calc(100cqh * 16 / 9)); max-width: none; margin: 0; }
 .v3-playback-viewport .gl-performance-hud { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); justify-content: center; width: max-content; max-width: 95%; padding: 4px 9px; border: 1px solid #ffffff35; border-radius: 6px; background: #090c10c9; pointer-events: none; }
 .v3-playback-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #0a0e13e8; color: var(--v3-muted); text-align: center; }
+.v3-connection-elapsed { color: var(--v3-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .v3-playback-loading svg, .v3-stream-progress > svg { color: var(--v3-accent); animation: v3-stream-spin 1s linear infinite; }
 @keyframes v3-stream-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .v3-playback-loading svg, .v3-stream-progress > svg { animation: none; } }
