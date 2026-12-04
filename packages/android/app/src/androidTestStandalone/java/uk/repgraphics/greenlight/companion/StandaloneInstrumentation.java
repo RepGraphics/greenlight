@@ -258,6 +258,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
     private void verifyPlaybackToolbar(Activity activity, WebView web) {
         int initialOrientation = activity.getRequestedOrientation();
         String wasLandscape = evaluate(web, "innerWidth > innerHeight");
+        AtomicReference<ViewGroup> playerWindow = new AtomicReference<>();
+        runOnMainSync(() -> playerWindow.set((ViewGroup) web.getParent().getParent()));
         try {
             runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
             await(() -> "true".equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
@@ -287,7 +289,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                         && player.getBoundingClientRect().height > window.playbackProbe.height
                         && player.querySelector('video') === window.playbackProbe.video
                 })()
-                """)), "fullscreen did not enlarge the same video and collapse the toolbar");
+            """)) && fullscreenVisible(playerWindow.get()), "fullscreen did not enlarge the same video and collapse the toolbar");
             tapWebControl(web, "button[aria-label=\"Show playback toolbar\"]");
             await(() -> "true".equals(evaluate(web, """
                 Boolean(document.querySelector('button[aria-label="Exit fullscreen"]')?.getBoundingClientRect().height)
@@ -296,11 +298,14 @@ public final class StandaloneInstrumentation extends Instrumentation {
             tapWebControl(web, "button[aria-label=\"Hide playback toolbar\"]");
             await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-playback[data-compact]'))")),
                 "the fullscreen toolbar could not be collapsed again");
+            await(() -> fullscreenWindowFocused(playerWindow.get()),
+                "Android did not give the fullscreen surface window focus before Back");
             sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             awaitPlaybackRestored(web, "Android Back");
 
             tapWebControl(web, "button[aria-label=\"Fullscreen\"]:enabled");
-            await(() -> "true".equals(evaluate(web, "Boolean(document.fullscreenElement?.querySelector('.v3-playback[data-compact]'))")),
+            await(() -> fullscreenVisible(playerWindow.get())
+                && "true".equals(evaluate(web, "Boolean(document.fullscreenElement?.querySelector('.v3-playback[data-compact]'))")),
                 "the same stream did not enter fullscreen again");
             tapWebControl(web, "button[aria-label=\"Show playback toolbar\"]");
             await(() -> "true".equals(evaluate(web, """
@@ -308,6 +313,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 """)), "the fullscreen exit button did not become usable");
             tapWebControl(web, "button[aria-label=\"Exit fullscreen\"]:enabled");
             awaitPlaybackRestored(web, "The fullscreen exit button");
+        } catch (AssertionError error) {
+            throw new AssertionError(error.getMessage() + " (fullscreen: " + fullscreenState(web) + ")", error);
         } finally {
             runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
         }
@@ -315,16 +322,18 @@ public final class StandaloneInstrumentation extends Instrumentation {
             "the player did not settle after restoring rotation");
     }
 
+    private boolean fullscreenWindowFocused(ViewGroup window) {
+        AtomicReference<Boolean> focused = new AtomicReference<>(false);
+        runOnMainSync(() -> focused.set(window.getChildCount() == 2 && window.getChildAt(1).hasWindowFocus()));
+        return focused.get();
+    }
+
     private void awaitPlaybackRestored(WebView web, String action) {
-        try {
-            await(() -> "true".equals(evaluate(web, """
-                document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
-                    && document.querySelector('#playerContainer video') === window.playbackProbe.video
-                """)), action + " did not restore the regular toolbar while keeping the same stream");
-            await(() -> fillsSafeArea(web), action + " restored playback but its view did not fill the safe area");
-        } catch (AssertionError error) {
-            throw new AssertionError(error.getMessage() + " (fullscreen: " + fullscreenState(web) + ")", error);
-        }
+        await(() -> "true".equals(evaluate(web, """
+            document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
+                && document.querySelector('#playerContainer video') === window.playbackProbe.video
+            """)), action + " did not restore the regular toolbar while keeping the same stream");
+        await(() -> fillsSafeArea(web), action + " restored playback but its view did not fill the safe area");
     }
 
     private String fullscreenState(WebView web) {
@@ -344,13 +353,16 @@ public final class StandaloneInstrumentation extends Instrumentation {
             }
             WindowInsets insets = web.getRootWindowInsets();
             nativeState.set("overlay=" + (window.getChildCount() > 1)
-                + ", focused=" + web.hasWindowFocus()
+                + ", windowFocused=" + window.hasWindowFocus()
+                + ", webFocused=" + web.hasWindowFocus()
                 + ", bars=" + (insets == null ? "unavailable" :
                     insets.isVisible(WindowInsets.Type.statusBars()) + "/" + insets.isVisible(WindowInsets.Type.navigationBars()))
                 + ", view=" + web.getLeft() + "," + web.getTop() + "," + web.getRight() + "," + web.getBottom()
                 + ", root=" + root.getWidth() + "x" + root.getHeight());
         });
-        return renderer + "; " + nativeState.get();
+        AccessibilityNodeInfo foreground = getUiAutomation().getRootInActiveWindow();
+        return renderer + "; " + nativeState.get()
+            + ", foreground=" + (foreground == null ? "unavailable" : foreground.getPackageName());
     }
 
     private void tapWebControl(WebView web, String selector) {

@@ -15,6 +15,7 @@ import android.os.Build;
 import android.graphics.Color;
 import android.net.http.SslError;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -732,6 +733,14 @@ public final class MainActivity extends Activity {
             if (fileExport != null) fileExport.documentSelected(result, data);
             else if (result == RESULT_OK && data != null) FileExport.discardDocument(this, data.getData());
         }
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (fullscreenView != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) requestFullscreenExit();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override public void onBackPressed() {
