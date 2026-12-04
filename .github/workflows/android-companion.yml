@@ -104,10 +104,7 @@ jobs:
             adb install -r packages/android/app/build/outputs/apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk
             adb shell am instrument -w -r uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation > "$RUNNER_TEMP/android-instrumentation.txt"
             cat "$RUNNER_TEMP/android-instrumentation.txt"
-            if ! grep -Fxq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/android-instrumentation.txt"; then
-              adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-              exit 1
-            fi
+            grep -Fxq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/android-instrumentation.txt" || { adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true; exit 1; }
             grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Fullscreen Android playback toolbar passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android touch controller layout and input passed' "$RUNNER_TEMP/android-instrumentation.txt"
