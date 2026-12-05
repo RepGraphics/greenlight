@@ -110,8 +110,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
         evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
         installRemotePlayFixture(web);
         try {
+            boolean startsAtConsoles = "true".equals(evaluate(web, """
+                JSON.parse(localStorage.getItem('greenlight.v3.stream-preferences'))?.startPage === 'consoles'
+                """));
+            String expectedPath = startsAtConsoles ? "/consoles/" : "/home/";
             clickControl(web, "button", "Sign in with Microsoft");
-            await(() -> "true".equals(evaluate(web, "location.pathname === '/home/'")), "the default Cloud Gaming page did not open");
+            await(() -> "true".equals(evaluate(web, "location.pathname === '" + expectedPath + "'")),
+                "the startup page did not open at " + expectedPath);
             clickControl(web, "nav a", "Settings");
             clickControl(web, ".v3-android-settings-nav button", "Streaming");
             await(() -> "true".equals(evaluate(web, """
@@ -748,7 +753,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
     }
 
     private Activity openStandalone() {
-        Intent intent = new Intent(getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent = new Intent(getTargetContext(), MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         return startActivitySync(intent);
     }
 
