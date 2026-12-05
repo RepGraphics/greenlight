@@ -160,11 +160,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          tag=streamcloud-v3.0.0-alpha.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>&1; then
+            echo 'StreamCloud V3 alpha.1 is already published.'
+            exit 0
+          fi
           cd release-assets
           for extension in exe zip AppImage deb dmg apk tar.gz; do
             compgen -G "*.${extension}" > /dev/null
           done
           sha256sum -- * > SHA256SUMS.txt
-          gh release create streamcloud-v3.0.0-alpha.1 ./* --repo "$GITHUB_REPOSITORY" \
+          gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --title "StreamCloud V3 3.0.0-alpha.1" \
             --notes-file "$GITHUB_WORKSPACE/RELEASE-V3-ALPHA1.md"
