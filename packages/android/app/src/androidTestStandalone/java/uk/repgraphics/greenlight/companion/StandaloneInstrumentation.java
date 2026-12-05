@@ -553,8 +553,18 @@ public final class StandaloneInstrumentation extends Instrumentation {
             "clearing the friends filter did not restore the list");
         clickControl(web, "nav a", "Profile");
         clickControl(web, "main a", "Achievements");
-        await(() -> "true".equals(evaluate(web, "document.querySelectorAll('.v3-achievement-grid a').length === 3")),
-            "the achievement game fixture did not load");
+        await(() -> "true".equals(evaluate(web, """
+            (() => {
+                const filter = document.querySelector('select[aria-label="Filter achievement games"]')
+                if (!filter || filter.disabled) return false
+                if (filter.value !== 'all') {
+                    filter.value = 'all'
+                    filter.dispatchEvent(new Event('change', {bubbles:true}))
+                    return false
+                }
+                return document.querySelectorAll('.v3-achievement-grid a').length === 3
+            })()
+            """)), "the unfiltered achievement game fixture did not load");
         evaluate(web, """
             (() => {
                 const filter = document.querySelector('select[aria-label="Filter achievement games"]')
@@ -585,6 +595,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             location.pathname === '/achievements/' && !location.search
                 && document.querySelector('.v3-achievement-grid h2')?.textContent === 'Quiet Fixture'
             """)), "Android Back did not return to the filtered achievement games");
+        clickControl(web, "button", "Clear filters");
     }
 
     private void verifySessionHistory(WebView web) {
