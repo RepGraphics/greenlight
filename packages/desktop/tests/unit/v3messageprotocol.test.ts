@@ -29,7 +29,7 @@ test('dialog parsing accepts only bounded string fields',()=>{
 })
 function fixture(){
     const sent:string[]=[]
-    const player={serverDisconnected:false}
+    const player={serverDisconnect:undefined}
     const channel={send:(data:string)=>sent.push(data),getPlayer:()=>player} as unknown as ConstructorParameters<typeof MessageHandler>[0]
     return {channel,sent,player}
 }
@@ -50,10 +50,27 @@ test('malformed dialogs never prompt and unavailable dialogs decline safely',()=
 test('server disconnect remains acknowledged and unknown targets do nothing',()=>{
     const f=fixture()
     new MessageHandler(f.channel,transaction(undefined,disconnect),()=>assert.fail('unexpected prompt'))
-    assert.equal(f.player.serverDisconnected,true)
+    assert.equal(f.player.serverDisconnect,'server')
     assert.deepEqual(JSON.parse(f.sent[0]),{type:'TransactionComplete',content:'""',id:'id-1',cv:''})
     new MessageHandler(f.channel,transaction(dialog,'/unknown'),()=>assert.fail('unexpected prompt'))
     assert.equal(f.sent.length,1)
+})
+
+test('the Xbox no-client notice preserves its specific reason and is acknowledged',()=>{
+    for (const content of [{reason:'KickForNoClientConnection'}, JSON.stringify({reason:'KickForNoClientConnection'})]) {
+        const f=fixture()
+        new MessageHandler(f.channel,transaction(content,disconnect))
+        new MessageHandler(f.channel,transaction('{',disconnect))
+        assert.equal(f.player.serverDisconnect,'xbox-no-client-connection')
+        assert.deepEqual(f.sent.map(message=>JSON.parse(message)),Array(2).fill({
+            type:'TransactionComplete',content:'""',id:'id-1',cv:'',
+        }))
+    }
+    for (const content of [{reason:'KickByNewSession'}, {reason:'KickForBeingIdle'}, 'KickForNoClientConnection']) {
+        const f=fixture()
+        new MessageHandler(f.channel,transaction(content,disconnect))
+        assert.equal(f.player.serverDisconnect,'server')
+    }
 })
 
 test('text and binary envelopes enforce identical UTF-8 byte budgets',()=>{

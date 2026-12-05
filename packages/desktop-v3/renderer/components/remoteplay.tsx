@@ -56,6 +56,7 @@ const connectionFailureMessage: Record<string,string> = {
     'stats': 'StreamCloud stopped receiving stream statistics.',
     'heartbeat': 'Xbox stopped responding to the session keepalive.',
     'server': 'Xbox reported a streaming session error.',
+    'xbox-no-client-connection': 'Xbox ended the session because it no longer detected this device.',
     'console-timeout': 'The Xbox session didn’t become ready. Check console power and Remote Play before reconnecting.',
     'console-streaming-disabled': 'Xbox reports that Remote Play is disabled on this console.',
     'console-authorization': 'The Xbox session couldn’t finish authorization. Reopen your Xbox account if reconnecting fails.',

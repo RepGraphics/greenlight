@@ -115,7 +115,7 @@ jobs:
             grep -Fq 'Settings import through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Session history CSV export passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Remote Play wake, signaling retries, local video and cleanup passed' "$RUNNER_TEMP/android-instrumentation.txt"
-            grep -Fq 'Remote Play resumed after the device returned online' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Remote Play acknowledged the Xbox disconnect and reconnected once after the device returned online' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Android portrait and landscape navigation passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Session history cards and date filters passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Friends and achievement filters and Android Back passed' "$RUNNER_TEMP/android-instrumentation.txt"
