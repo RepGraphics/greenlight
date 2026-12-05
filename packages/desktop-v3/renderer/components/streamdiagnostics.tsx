@@ -26,7 +26,7 @@ export default function StreamDiagnostics({samples,type,status,reason,recommende
         try{
             setError(false)
             const report=webDiagnosticReport(samples,type,status,reason)
-            downloadWebCapture(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'greenlight-web-diagnostics.json')
+            downloadWebCapture(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'streamcloud-v3-diagnostics.json')
         }catch{setError(true)}
     }
     return <details className="my-3 rounded border border-white/10 p-3" onToggle={event=>setOpen(event.currentTarget.open)}>
