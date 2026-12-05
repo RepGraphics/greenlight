@@ -1,6 +1,6 @@
 // These adapters only use these production endpoints. Never include
 // request headers, response headers, upstream error bodies or URLs in RPC data.
-const trustedHosts=new Set(['weu.core.gssv-play-prod.xboxlive.com','catalog.gamepass.com','achievements.xboxlive.com','titlehub.xboxlive.com'])
+const trustedHosts=new Set(['weu.core.gssv-play-prod.xboxlive.com','catalog.gamepass.com','achievements.xboxlive.com','titlehub.xboxlive.com','userpresence.xboxlive.com'])
 export const platformResponseLimit=16*1024*1024
 export const platformRequestDeadline=15000
 

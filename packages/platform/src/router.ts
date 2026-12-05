@@ -7,6 +7,7 @@ import type { IUserToken } from 'xal-node/dist/lib/tokens/usertoken.js';
 import type { WebToken } from './types/webtoken.js';
 import AchievementsController from './controller/achievements.js';
 import GamepassController from './controller/gamepass.js';
+import PresenceController from './controller/presence.js';
 import { createStreamingClient } from '@greenlight/player/server';
 
 // Android runs these procedures inside the bundled WebView without a listener.
@@ -39,9 +40,11 @@ const zodWebToken = z.object({
   token: z.string(),
 })
 
+const xboxUserId = z.string().regex(/^\d{1,20}$/);
+const xboxAccountToken = z.object({uhs: xboxUserId, token: z.string().min(1).max(16384)});
 const achievementAccount = z.object({
-    token: z.object({uhs: z.string().regex(/^\d{1,20}$/), token: z.string().min(1).max(16384)}),
-    xuid: z.string().regex(/^\d{1,20}$/),
+    token: xboxAccountToken,
+    xuid: xboxUserId,
     continuationToken: z.string().min(1).max(4096).optional(),
 });
 
@@ -87,6 +90,7 @@ export function createPlatformRouter<DeviceCode, UserToken, RefreshedToken, Stre
 }: PlatformServices<DeviceCode, UserToken, RefreshedToken, StreamingTokens, XboxToken, Profile, Friends, Consoles>) {
     const achievements = new AchievementsController(request);
     const gamepass = new GamepassController(request);
+    const presence = new PresenceController(request);
     const { startStream, getStreamStatus, sendSDPOffer, sendChatSDP, sendICECandidates,
         sendMsalToken, sendKeepalive, stopStream } = createStreamingClient(request);
 
@@ -103,6 +107,10 @@ export function createPlatformRouter<DeviceCode, UserToken, RefreshedToken, Stre
 
         profile_get_current: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getCurrentProfile(input)),
         profile_get_friends: publicProcedure.input(zodWebToken).query(async ({ input }) => await profile.getFriendsList(input)),
+        profile_get_presence: publicProcedure.input(z.object({
+            token: xboxAccountToken,
+            xuid: xboxUserId.optional(),
+        })).query(({input, signal}) => presence.get(input.token, input.xuid, signal)),
 
         achievements_get_games: publicProcedure.input(achievementAccount).query(({input, signal}) => achievements.games(input, signal)),
         achievements_get_artwork: publicProcedure.input(achievementAccount.omit({continuationToken: true}))
@@ -112,7 +120,7 @@ export function createPlatformRouter<DeviceCode, UserToken, RefreshedToken, Stre
 
         smartglass_consoles_list: publicProcedure.input(zodWebToken).query(({input, signal}) => smartglass.getConsolesList(input, signal)),
         smartglass_wake_console: publicProcedure.input(z.object({
-            token: achievementAccount.shape.token,
+            token: xboxAccountToken,
             id: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
         })).mutation(({input, signal}) => {
             if (!smartglass.wakeConsole) throw new TRPCError({code:'METHOD_NOT_SUPPORTED',message:'Xbox wake is unavailable here.'})
