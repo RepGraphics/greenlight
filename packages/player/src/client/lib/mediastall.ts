@@ -1,26 +1,36 @@
-// Track progress separately from ICE state: an established transport can stop delivering RTP.
+type VideoProgress={id:string;bytes:number;frames?:number}
+const validCounter=(value:number|undefined):value is number=>typeof value==='number'&&Number.isFinite(value)&&value>=0
+
+// Watch decoded frames first. Older browsers may only report inbound video bytes.
 export class MediaStallMonitor {
     private lastProgress:number|null=null
-    private previous=new Map<string,number>()
+    private previous=new Map<string,VideoProgress>()
     private lastSample:number|null=null
     private activeSince:number|null=null
-    sample(now:number, reports:ReadonlyArray<{id:string;bytes:number}>, active:boolean) {
-        const validTime=Number.isFinite(now)&&now>=0
-        if(!active || !validTime || (this.lastSample!==null && (now<this.lastSample || now-this.lastSample>5000))){
-            this.previous.clear();this.lastProgress=null;this.activeSince=null
-        }
-        this.lastSample=validTime?now:null
-        if(!active||!validTime)return false
+
+    reset(){
+        this.previous.clear();this.lastProgress=null;this.lastSample=null;this.activeSince=null
+    }
+
+    sample(now:number,reports:ReadonlyArray<VideoProgress>,active:boolean){
+        if(!active||!Number.isFinite(now)||now<0){this.reset();return false}
+        if(this.lastSample!==null&&(now<this.lastSample||now-this.lastSample>5000))this.reset()
+        this.lastSample=now
         this.activeSince??=now
-        let progress=false
+
+        const current=new Map<string,VideoProgress>()
+        const hasDecodedFrames=reports.some(report=>validCounter(report.frames))
         for(const report of reports){
-            if(!Number.isFinite(report.bytes)||report.bytes<0)continue
             const prior=this.previous.get(report.id)
-            if(report.bytes>0 && (prior===undefined || report.bytes>prior))progress=true
+            const usesFrames=validCounter(report.frames)
+            if(hasDecodedFrames&&!usesFrames)continue
+            const count=usesFrames?report.frames:report.bytes
+            if(!validCounter(count))continue
+            const previous=usesFrames?prior?.frames:prior?.bytes
+            if(count>0&&(!validCounter(previous)||count>previous))this.lastProgress=now
+            current.set(report.id,report)
         }
-        this.previous=new Map(reports.filter(r=>Number.isFinite(r.bytes)&&r.bytes>=0).map(r=>[r.id,r.bytes]))
-        if(progress)this.lastProgress=now
-        // Allow a longer initial grace period before the first video bytes.
+        if(current.size)this.previous=current
         return this.lastProgress!==null?now-this.lastProgress>=15000:now-this.activeSince>=20000
     }
 }

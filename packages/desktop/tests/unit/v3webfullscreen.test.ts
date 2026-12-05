@@ -73,7 +73,7 @@ test('a rejected fullscreen request clears busy state and permits retry',async()
 
 test('temporary disconnect releases an owned fullscreen session and prevents entry until reenabled',async()=>{
     const f=fixture();await f.controller.toggle()
-    f.controller.setEnabled(false)
+    await f.controller.setEnabled(false)
     assert.equal(f.doc.fullscreenElement,null)
     assert.equal(f.controller.state().available,false)
     assert.equal(await f.controller.toggle(),false)
@@ -114,4 +114,19 @@ test('a late cancelled fullscreen entry remains locked until its exit settles',a
     exit();assert.equal(await pending,false)
     assert.equal(f.controller.state().active,false)
     assert.equal(f.controller.state().busy,false)
+})
+
+test('reconnection waits for a disabled active fullscreen surface to finish exiting',async()=>{
+    const f=fixture()
+    await f.controller.toggle()
+    let exit!:()=>void
+    f.doc.exitFullscreen=()=>new Promise<void>(done=>{exit=()=>{f.setActive(null);done()}})
+    const pending=f.controller.setEnabled(false)
+    f.controller.setEnabled(true)
+    assert.equal(f.controller.state().busy,true)
+    assert.equal(await f.controller.toggle(),false)
+    assert.equal(f.counts().requests,1)
+    exit();await pending
+    assert.deepEqual(f.controller.state(),{active:false,available:true,busy:false})
+    assert.equal(await f.controller.toggle(),true)
 })

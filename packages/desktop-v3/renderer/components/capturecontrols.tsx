@@ -1,42 +1,58 @@
-import {useEffect,useRef,useState,type MutableRefObject} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import ClipPreview from './clippreview'
 import {canShareCapture,shareCapture,type ShareResult} from '../utils/webcaptureshare'
-import {WebCaptureSession,webCaptureMedia,downloadWebCapture,isWebCaptureClip,webRecordingDurations,webRecordingBitrates,webReplayDurations,type WebCaptureState} from '../utils/webcapture'
+import {webCaptureMedia,isWebCaptureClip,webRecordingDurations,webRecordingBitrates,webReplayDurations,type WebCaptureSession,type WebCaptureState} from '../utils/webcapture'
+import {saveWebFile} from '../utils/savefile'
 import {recordingMimeType} from '../../../desktop/renderer/lib/streamrecording'
+import {CaptureLibraryFullError,storeCapture} from '../../../desktop/renderer/lib/capturelibrary'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 
-export default function CaptureControls({surface,connected,onRetainedChange,sessionRef}:{surface:()=>HTMLElement|null;connected:boolean;onRetainedChange:(retained:boolean)=>void;sessionRef:MutableRefObject<WebCaptureSession|null>}){
+type Props = {
+    surface: () => HTMLElement | null
+    playing: boolean
+    connected: boolean
+    host: HTMLElement | null
+    state: WebCaptureState
+    session: WebCaptureSession
+}
+
+export default function CaptureControls({surface,playing,connected,host,state,session}:Props){
     const {preferences}=useStreamPreferences()
-    const [state,setState]=useState<WebCaptureState>({phase:'idle'})
+    const [panelRoot]=useState(()=>typeof document==='undefined'?null:document.createElement('div'))
     const [supported,setSupported]=useState(false)
     const [error,setError]=useState(false)
     const [seconds,setSeconds]=useState<number>(preferences.clipSeconds)
     const [bitrate,setBitrate]=useState<number>(preferences.clipBitrate)
     const [replaySeconds,setReplaySeconds]=useState<number>(preferences.replaySeconds)
     const [sharing,setSharing]=useState(false)
+    const [storing,setStoring]=useState(false)
+    const [libraryError,setLibraryError]=useState('')
     const [shareResult,setShareResult]=useState<ShareResult|null>(null)
     const [shareOptions,setShareOptions]=useState({original:false,trimmed:false})
     const shareLock=useRef(false)
+    const storeLock=useRef(false)
     const mounted=useRef(false)
     const [preview,setPreview]=useState(false)
     const [previewMedia,setPreviewMedia]=useState<{blob:Blob;url:string}|null>(null)
-    const session=useRef<WebCaptureSession|null>(null)
     const {blob,filename,trim}=state
     const trimmedCopy=trim?.phase==='ready'?trim:null
+    const visible=playing||state.phase!=='idle'||error
+    useLayoutEffect(()=>{
+        if(!visible||!host||!panelRoot)return
+        // Move the panel without replacing the video element used by a running trim.
+        host.appendChild(panelRoot)
+        return()=>panelRoot.remove()
+    },[visible,host,panelRoot])
     useEffect(()=>{
         mounted.current=true
-        const capture=new WebCaptureSession(next=>{
-            onRetainedChange(next.phase!=='idle'&&next.phase!=='failed')
-            setState(next)
-        })
-        session.current=capture;sessionRef.current=capture
-        setState({phase:'idle'})
         try{setSupported(Boolean(recordingMimeType()))}catch{setSupported(false)}
-        return()=>{mounted.current=false;session.current=null;if(sessionRef.current===capture)sessionRef.current=null;capture.reset()}
+        return()=>{mounted.current=false}
     },[])
-    useEffect(()=>{if(!connected)session.current?.suspendLiveCapture()},[connected])
     useEffect(()=>{
         setPreview(false)
+        setLibraryError('')
+        setError(false)
     },[blob])
     useEffect(()=>{
         setShareResult(null)
@@ -51,32 +67,45 @@ export default function CaptureControls({surface,connected,onRetainedChange,sess
     const previewUrl=previewMedia?.blob===blob?previewMedia?.url:undefined
     const replayActive=state.phase==='replay'||state.phase==='savingReplay'
     const captureActive=['capturing','recording','stopping'].includes(state.phase)
-    const busy=captureActive||replayActive||trim?.phase==='running'||sharing
+    const busy=captureActive||replayActive||trim?.phase==='running'||sharing||storing
+    const canCapture=connected&&!busy&&state.phase!=='ready'
+    const showRecordingOptions=connected&&state.phase!=='capturing'&&state.phase!=='ready'
+    const stored=Boolean(blob&&session.isStored(blob))
+    const trimmedStored=Boolean(trimmedCopy&&session.isStored(trimmedCopy.blob))
+    const safeToClear=state.phase==='ready'&&!session.hasUnsavedCapture()
     const button='rounded border border-white/20 px-4 py-2 disabled:opacity-50'
-    const screenshot=()=>{
-        if(!connected||busy||state.phase==='ready')return
-        setError(false)
-        const {video}=webCaptureMedia(surface())
-        if(!video){setError(true);return}
-        void session.current?.takeScreenshot(video)
-    }
     const record=()=>{
-        if(!connected||busy||state.phase==='ready')return
         setError(false)
         const {video,audio}=webCaptureMedia(surface())
         if(!video){setError(true);return}
-        session.current?.startRecording(video,audio,{seconds,videoBitsPerSecond:bitrate,includeAudio:preferences.captureAudio})
+        session.startRecording(video,audio,{seconds,videoBitsPerSecond:bitrate,includeAudio:preferences.captureAudio})
     }
     const startReplay=()=>{
-        if(!connected||busy||state.phase==='ready')return
         setError(false)
         const {video,audio}=webCaptureMedia(surface())
         if(!video){setError(true);return}
-        session.current?.startReplay(video,audio,replaySeconds,preferences.captureAudio)
+        session.startReplay(video,audio,replaySeconds,preferences.captureAudio)
     }
-    const download=(blob:Blob,filename:string)=>{
+    const download=async(blob:Blob,filename:string)=>{
         setError(false)
-        try{downloadWebCapture(blob,filename)}catch{setError(true)}
+        try{await saveWebFile(blob,filename)}catch{if(mounted.current)setError(true)}
+    }
+    const saveToLibrary=async(media:Blob,name:string)=>{
+        if(storeLock.current||session.isStored(media))return
+        storeLock.current=true
+        setStoring(true)
+        setLibraryError('')
+        try{
+            await storeCapture(media.type==='image/png'?'screenshot':'clip',media,name)
+            if(mounted.current)session.markStored(media)
+        }catch(error){
+            if(mounted.current)setLibraryError(error instanceof CaptureLibraryFullError
+                ?'The capture library is full. Download this capture or remove an entry from the library.'
+                :'StreamCloud couldn’t save this capture to the library. You can still download it.')
+        }finally{
+            storeLock.current=false
+            if(mounted.current)setStoring(false)
+        }
     }
     const share=async(media:Blob,name:string)=>{
         if(shareLock.current)return
@@ -85,54 +114,66 @@ export default function CaptureControls({surface,connected,onRetainedChange,sess
         finally{shareLock.current=false;if(mounted.current)setSharing(false)}
     }
     const togglePreview=()=>{
-        if(preview)session.current?.cancelTrim()
+        if(preview)session.cancelTrim()
         setPreview(value=>!value)
     }
-    if(!connected&&state.phase==='idle'&&!error)return null
-    return <section aria-label="Local game captures" className="my-3 rounded border border-white/10 p-3">
-        <h2 className="font-semibold">Game captures (experimental)</h2>
-        <p className="text-sm text-white/60 my-2">{preferences.captureAudio?'Captures include game audio when available.':'Captures use video only.'} Completed captures remain available when playback stops or returns to setup. Save or discard them before capturing again. Leaving the game page discards local captures. Manual clips stop at the selected duration or the 128 MiB limit. Browser downloads may not be supported in Android WebView.</p>
-        {!connected&&<p role="status" className="text-sm text-white/60">Stream inactive. You can still preview, trim, save or share a completed capture.</p>}
-        {connected&&supported&&<div className="flex flex-wrap gap-3 my-3">
+    if(!visible||!panelRoot)return null
+    return createPortal(<section aria-label="Local game captures" className="v3-capture-panel rounded border border-white/10 p-3">
+        <h2 className="font-semibold">{playing?'Game captures (experimental)':'Game capture'}</h2>
+        {playing&&!connected&&state.phase==='idle'&&!error&&<p className="text-sm text-white/60 my-2">Capture controls will be available when the stream connects.</p>}
+        {showRecordingOptions&&<p className="text-sm text-white/60 my-2">{preferences.captureAudio?'Captures include game audio when available.':'Captures use video only.'} Manual clips stop at the selected duration or the 128 MiB limit.</p>}
+        {!connected&&state.phase==='ready'&&<p className="text-sm text-white/60 my-2">{safeToClear?'This capture is available from Captures in the sidebar.':'Your capture is still available. Save a copy before leaving this page.'}</p>}
+        {showRecordingOptions&&supported&&<div className="flex flex-wrap gap-3 my-3">
             <label>Maximum clip duration <select className="bg-[#202020] rounded p-2" disabled={busy} value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>{webRecordingDurations.map(value=><option key={value} value={value}>{value/60} min</option>)}</select></label>
             <label>Recording video bitrate <select className="bg-[#202020] rounded p-2" disabled={busy} value={bitrate} onChange={event=>setBitrate(Number(event.target.value))}>{webRecordingBitrates.map(value=><option key={value} value={value}>{value/1000000} Mbps</option>)}</select></label>
         </div>}
-        {(connected||replayActive)&&supported&&<div className="my-3 rounded border border-white/10 p-3">
+        {(showRecordingOptions||replayActive)&&supported&&<div className="my-3 rounded border border-white/10 p-3">
             <h3 className="font-semibold">Instant replay (experimental)</h3>
             <p className="text-sm text-white/60 my-2">Opt in to recording short rolling game-video segments in memory. Replay saves the current or most recent completed segment, not an exact continuous history. Saving stops the buffer. No microphone capture or uploads.</p>
             <div className="flex flex-wrap gap-2 items-center">
                 <label>Replay segment <select className="bg-[#202020] rounded p-2" disabled={busy} value={replaySeconds} onChange={event=>setReplaySeconds(Number(event.target.value))}>{webReplayDurations.map(value=><option key={value} value={value}>{value} seconds</option>)}</select></label>
-                {!replayActive&&<button type="button" className={button} disabled={!connected||busy||state.phase==='ready'} onClick={startReplay}>Enable replay buffer</button>}
-                {state.phase==='replay'&&<button type="button" className={button} onClick={()=>void session.current?.saveReplay()}>Save replay and stop</button>}
-                {replayActive&&<button type="button" className={button} onClick={()=>session.current?.cancelReplay()}>Disable and discard replay</button>}
+                {!replayActive&&<button type="button" className={button} disabled={!canCapture} onClick={startReplay}>Enable replay buffer</button>}
+                {state.phase==='replay'&&<button type="button" className={button} onClick={()=>void session.saveReplay()}>Save replay and stop</button>}
+                {replayActive&&<button type="button" className={button} onClick={()=>session.cancelReplay()}>Disable and discard replay</button>}
             </div>
             {state.phase==='replay'&&<p role="status">{state.replayReady?'Replay buffer ready — recording continues.':'Replay buffer enabled — recording first segment.'}</p>}
             {state.phase==='savingReplay'&&<p role="status">Finishing replay…</p>}
         </div>}
+        {state.phase==='ready'&&blob&&<p role="status" className="my-2 text-sm break-words text-white/75">{filename} · {(blob.size/1048576).toFixed(2)} MiB</p>}
         <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={!connected||busy||state.phase==='ready'} onClick={screenshot}>Take screenshot</button>
-            {supported&&<button type="button" className={button} disabled={!connected||busy||state.phase==='ready'} onClick={record}>Record clip</button>}
-            {state.phase==='recording'&&<button type="button" className={button} onClick={()=>session.current?.stop()}>Stop recording</button>}
-            {state.phase==='ready'&&blob&&filename&&<button type="button" className={button} onClick={()=>download(blob,filename)}>Save capture</button>}
-            {trimmedCopy&&<button type="button" className={button} onClick={()=>download(trimmedCopy.blob,trimmedCopy.filename)}>Save trimmed copy</button>}
+            {showRecordingOptions&&supported&&<button type="button" className={button} disabled={!canCapture} onClick={record}>Record clip</button>}
+            {state.phase==='recording'&&<button type="button" className={button} onClick={()=>session.stop()}>Stop recording</button>}
+            {state.phase==='ready'&&blob&&filename&&<>
+                <button type="button" className="v3-button v3-button-primary" disabled={busy||stored} onClick={()=>void saveToLibrary(blob,filename)}>{stored?'Saved to library':'Save to library'}</button>
+                <button type="button" className={button} onClick={()=>void download(blob,filename)}>Download capture</button>
+            </>}
+            {trimmedCopy&&<>
+                <button type="button" className={button} disabled={busy||trimmedStored} onClick={()=>void saveToLibrary(trimmedCopy.blob,trimmedCopy.filename)}>{trimmedStored?'Trim saved to library':'Save trim to library'}</button>
+                <button type="button" className={button} onClick={()=>void download(trimmedCopy.blob,trimmedCopy.filename)}>Download trimmed copy</button>
+            </>}
             {blob&&filename&&shareOptions.original&&<button type="button" className={button} disabled={busy} onClick={()=>void share(blob,filename)}>Share capture</button>}
             {trimmedCopy&&shareOptions.trimmed&&<button type="button" className={button} disabled={busy} onClick={()=>void share(trimmedCopy.blob,trimmedCopy.filename)}>Share trimmed copy</button>}
         </div>
+        {storing&&<p role="status">Saving capture to the library…</p>}
+        {libraryError&&<p role="alert">{libraryError}</p>}
         {shareResult&&<p role="status">{shareResult==='shared'?'Capture handed to the system share chooser.':shareResult==='cancelled'?'Sharing cancelled.':shareResult==='unavailable'?'File sharing unavailable in this browser.':'Unable to share capture.'}</p>}
         {captureActive&&<p role="status">{state.phase==='recording'?'Recording…':state.phase==='stopping'?'Finishing clip…':'Capturing frame…'}</p>}
         {state.phase==='ready'&&blob&&<>
-            <p role="status">Capture ready: {filename} · {(blob.size/1048576).toFixed(2)} MiB</p>
+            {connected&&!safeToClear&&<p className="text-sm text-white/60">Save or discard this capture before making another.</p>}
             {trimmedCopy&&<p role="status">Trimmed copy ready to save.</p>}
             <div className="flex flex-wrap gap-2 my-2">
                 <button type="button" className={button} aria-pressed={preview} onClick={togglePreview}>{preview?'Hide preview':'Preview capture'}</button>
-                <button type="button" className={button} disabled={sharing} onClick={()=>{session.current?.discard();setError(false)}}>Discard capture</button>
+                <button type="button" className={button} disabled={sharing||storing} onClick={()=>{session.discard();setError(false)}}>{safeToClear?'Clear from player':'Discard capture'}</button>
             </div>
             {preview&&previewUrl&&(blob.type==='image/png'
                 ?<img src={previewUrl} alt="Captured game frame" className="max-w-full max-h-80"/>
                 :isWebCaptureClip(blob)
-                    ?<ClipPreview key={previewUrl} url={previewUrl} trim={trim} onTrim={(video,range)=>{if(!shareLock.current)void session.current?.trim(blob,video,range)}} onCancel={()=>session.current?.cancelTrim()}/>
+                    ?<ClipPreview key={previewUrl} url={previewUrl} trim={trim} onTrim={(video,range)=>{if(!shareLock.current&&!storeLock.current)void session.trim(blob,video,range)}} onCancel={()=>session.cancelTrim()}/>
                     :<video src={previewUrl} controls preload="metadata" playsInline className="max-w-full max-h-80"/>)}
         </>}
-        {(state.phase==='failed'||error)&&<><p role="alert">Capture unavailable or failed. Check browser support and wait for decoded video.</p>{!connected&&<button type="button" className={button} onClick={()=>{session.current?.discard();setError(false)}}>Dismiss capture error</button>}</>}
-    </section>
+        {(state.phase==='failed'||error)&&<div role="alert">
+            <p>Couldn’t complete the capture operation.</p>
+            <button type="button" className={button} onClick={()=>{if(state.phase==='failed')session.discard();setError(false)}}>Dismiss capture error</button>
+        </div>}
+    </section>,panelRoot)
 }

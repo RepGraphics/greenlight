@@ -1,15 +1,32 @@
-name: Android companion build
+name: Android client builds
 on:
   pull_request:
     paths:
       - 'packages/android/**'
+      - 'packages/desktop-v3/**'
+      - 'packages/platform/**'
+      - 'packages/player/**'
+      - 'packages/logger/**'
+      - 'package.json'
+      - 'yarn.lock'
       - '.github/workflows/android-companion.yml'
   push:
     branches: [main-v2]
     paths:
       - 'packages/android/**'
+      - 'packages/desktop-v3/**'
+      - 'packages/platform/**'
+      - 'packages/player/**'
+      - 'packages/logger/**'
+      - 'package.json'
+      - 'yarn.lock'
       - '.github/workflows/android-companion.yml'
   workflow_dispatch:
+    inputs:
+      verify_microsoft:
+        description: Request a live device code and open Microsoft sign-in in the emulator browser
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -38,14 +55,71 @@ jobs:
         working-directory: packages/android
         run: |
           mkdir -p /tmp/android-policy-test
-          javac -d /tmp/android-policy-test app/src/main/java/uk/repgraphics/greenlight/companion/OriginPolicy.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionMode.java app/src/main/java/uk/repgraphics/greenlight/companion/PlaybackDisplay.java app/src/main/java/uk/repgraphics/greenlight/companion/SavedConnection.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionHealth.java app/src/main/java/uk/repgraphics/greenlight/companion/MicrophonePolicy.java tests/OriginPolicyTest.java
+          javac -d /tmp/android-policy-test app/src/main/java/uk/repgraphics/greenlight/companion/OriginPolicy.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionMode.java app/src/main/java/uk/repgraphics/greenlight/companion/PlaybackDisplay.java app/src/main/java/uk/repgraphics/greenlight/companion/SavedConnection.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionHealth.java app/src/main/java/uk/repgraphics/greenlight/companion/MicrophonePolicy.java app/src/main/java/uk/repgraphics/greenlight/companion/XboxRequestPolicy.java tests/OriginPolicyTest.java tests/XboxRequestPolicyTest.java
           java -cp /tmp/android-policy-test uk.repgraphics.greenlight.companion.OriginPolicyTest
-      - name: Compile and lint APK
+          java -cp /tmp/android-policy-test uk.repgraphics.greenlight.companion.XboxRequestPolicyTest
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build bundled Android renderer
+        run: |
+          npm install --global yarn@1.22.22
+          yarn install --frozen-lockfile --ignore-scripts
+          yarn build:depsv3
+          yarn platform test
+          yarn desktopv3 build:android
+      - name: Compile and lint APKs
         working-directory: packages/android
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        run: gradle --no-daemon :app:assembleDebug :app:assembleStandaloneDebugAndroidTest :app:lintStandaloneDebug :app:lintCompanionDebug
       - name: Upload experimental debug APK
         uses: actions/upload-artifact@v7
         with:
           name: streamcloud-android-companion-debug
-          path: packages/android/app/build/outputs/apk/debug/*.apk
+          path: packages/android/app/build/outputs/apk/companion/debug/*.apk
           if-no-files-found: error
+      - name: Upload standalone debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: streamcloud-android-standalone-debug
+          path: packages/android/app/build/outputs/apk/standalone/debug/*.apk
+          if-no-files-found: error
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test standalone Android startup and Remote Play
+        env:
+          VERIFY_MICROSOFT: ${{ inputs.verify_microsoft && 'true' || 'false' }}
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
+          script: |
+            # Start outside Android's one-time fullscreen education prompt on the disposable emulator.
+            adb shell settings put secure immersive_mode_confirmations confirmed
+            bash packages/android/tests/standalone-smoke.sh packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
+            adb install -r packages/android/app/build/outputs/apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk
+            bash -o pipefail -c 'adb shell am instrument -w -r uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation 2>&1 | tee "$RUNNER_TEMP/android-instrumentation.txt"'
+            grep -Fxq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/android-instrumentation.txt" || { adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true; exit 1; }
+            grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Fullscreen Android playback toolbar passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android touch controller layout and input passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android bridge reports a blocked request' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android WebView ICE and data channel passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Artwork cache and packaged content policy passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'File export through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Settings import through Android picker passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Session history CSV export passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Remote Play wake, signaling retries, local video and cleanup passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Remote Play acknowledged the Xbox disconnect and reconnected once after the device returned online' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android portrait and landscape navigation passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Session history cards and date filters passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Friends and achievement filters and Android Back passed' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Settings opened the Android diagnostics dialog' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android Back navigated settings, profile and playback' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Saved V3 appearance restored after reopening' "$RUNNER_TEMP/android-instrumentation.txt"
+            grep -Fq 'Android restored the chosen startup page after sign-in' "$RUNNER_TEMP/android-instrumentation.txt"

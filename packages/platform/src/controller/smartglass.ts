@@ -4,7 +4,7 @@ import { TRPCError } from '@trpc/server'
 
 export default class smartglassController {
 
-    async getConsolesList(token:WebToken) {
+    private provider(token:WebToken) {
         if(token.uhs === '' || token.token === '') {
             throw new TRPCError({
                 code: 'UNAUTHORIZED',
@@ -17,6 +17,14 @@ export default class smartglassController {
             token: token.token
         })
 
-        return await apiClient.providers['smartglass'].getConsolesList()
+        return apiClient.providers['smartglass']
+    }
+
+    getConsolesList(token:WebToken) {
+        return this.provider(token).getConsolesList()
+    }
+
+    wakeConsole(token:WebToken, id:string) {
+        return this.provider(token).powerOn(id)
     }
 }

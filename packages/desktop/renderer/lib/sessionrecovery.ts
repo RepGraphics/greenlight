@@ -7,6 +7,11 @@ export function recoveryDelay(enabled:boolean, cloud:boolean, connected:boolean,
     return [3000,8000][failures]
 }
 
+export function playbackRecoveryDelay(enabled: boolean, cloud: boolean, playedVideo: boolean, reason: string): number | null {
+    if (!['transport', 'media', 'stats', 'heartbeat', 'xbox-no-client-connection'].includes(reason)) return null
+    return recoveryDelay(enabled, cloud, playedVideo, 0)
+}
+
 export class ManualReconnect {
     private pending=false
     private disposed=false

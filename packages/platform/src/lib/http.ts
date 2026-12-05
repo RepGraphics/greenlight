@@ -1,6 +1,6 @@
-// The catalog adapter only uses these production endpoints. Never include
+// These adapters only use these production endpoints. Never include
 // request headers, response headers, upstream error bodies or URLs in RPC data.
-const trustedHosts=new Set(['weu.core.gssv-play-prod.xboxlive.com','catalog.gamepass.com'])
+const trustedHosts=new Set(['weu.core.gssv-play-prod.xboxlive.com','catalog.gamepass.com','achievements.xboxlive.com','titlehub.xboxlive.com'])
 export const platformResponseLimit=16*1024*1024
 export const platformRequestDeadline=15000
 
@@ -11,12 +11,14 @@ export class HttpResponse<T=any>{
 
 export default class Http {
     constructor(private request:typeof fetch=fetch){}
-    private async send(host:string,path:string,headers:HeadersInit,method:string,body?:string):Promise<HttpResponse>{
+    private async send(host:string,path:string,headers:HeadersInit,method:string,body?:string,cancellation?:AbortSignal):Promise<HttpResponse>{
         if(!trustedHosts.has(host)||!path.startsWith('/')||path.startsWith('//')||path.includes('\\')||path.includes('#'))throw Error('Invalid catalog destination')
         const url=new URL(path,'https://'+host)
         if(url.hostname!==host||url.protocol!=='https:'||url.username||url.password||url.port)throw Error('Invalid catalog destination')
         try{
-            const signal=AbortSignal.timeout(platformRequestDeadline)
+            const deadline=AbortSignal.timeout(platformRequestDeadline)
+            const signal=cancellation?AbortSignal.any([deadline,cancellation]):deadline
+            signal.throwIfAborted()
             const response=await this.request(url.href,{method,headers,body,redirect:'error',signal,cache:'no-store'})
             if(!response.ok){
                 await response.body?.cancel().catch(()=>{})
@@ -47,13 +49,14 @@ export default class Http {
                 reader.releaseLock()
             }
         }catch(error){
+            cancellation?.throwIfAborted()
             // Upstream exceptions can include headers, URLs or response data.
             // Do not expose them through the public RPC error formatter.
             if(error instanceof Error&&/^Catalog (request failed \(HTTP \d{3}\)|response too large)$/.test(error.message))throw Error(error.message)
             throw Error('Catalog request unavailable')
         }
     }
-    getRequest(host:string,path:string,headers:HeadersInit,method='GET'){return this.send(host,path,headers,method)}
+    getRequest(host:string,path:string,headers:HeadersInit,method='GET',signal?:AbortSignal){return this.send(host,path,headers,method,undefined,signal)}
     deleteRequest(host:string,path:string,headers:HeadersInit){return this.send(host,path,headers,'DELETE')}
     postRequest(host:string,path:string,headers:HeadersInit,data:unknown,method='POST'){
         const requestHeaders=new Headers(headers)

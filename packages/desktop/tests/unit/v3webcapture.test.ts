@@ -23,7 +23,7 @@ function fixture(prepareTrim?:typeof trimClip){
         assert.equal(source,video);shots++
         return await new Promise<Blob>(resolve=>{completeShot=resolve})
     },record,undefined,prepareTrim)
-    return {session,states,counts:()=>({shots,starts,stops}),shot:()=>completeShot(png),finish:(blob:Blob|null=clip,error=false)=>completeRecording(blob,error)}
+    return {session,states,counts:()=>({shots,starts,stops}),shot:(blob=png)=>completeShot(blob),finish:(blob:Blob|null=clip,error=false)=>completeRecording(blob,error)}
 }
 
 test('capture media is scoped to the owned surface and rejects undecoded video',()=>{
@@ -42,6 +42,17 @@ test('screenshots are single flight and become explicitly saveable without auto-
     f.shot();await pending
     assert.equal(f.states.at(-1)?.phase,'ready');assert.equal(f.states.at(-1)?.blob,png)
     assert.match(f.states.at(-1)?.filename??'',/\.png$/)
+})
+test('a screenshot without a decoded frame reports a recoverable failure',async()=>{
+    const f=fixture()
+    await f.session.takeScreenshot(null)
+    assert.deepEqual(f.states,[{phase:'failed'}])
+    assert.equal(f.counts().shots,0)
+    const pending=f.session.takeScreenshot(video)
+    f.shot();await pending
+    assert.equal(f.states.at(-1)?.blob,png)
+    await f.session.takeScreenshot(null)
+    assert.equal(f.states.at(-1)?.blob,png)
 })
 test('recordings use bounded preferences, preserve explicit stop and expose a clip',()=>{
     const f=fixture()
@@ -131,7 +142,7 @@ test('cancelling trim keeps the source and ignores stale progress and completion
     assert.equal(f.states.length,count)
 })
 
-test('discarding a capture or ending playback aborts its pending trim',async()=>{
+test('discarding a capture or leaving its page aborts its pending trim',async()=>{
     for(const end of ['discard','reset'] as const){
         let signal!:AbortSignal
         let finish!:(output:Blob)=>void
@@ -150,61 +161,69 @@ test('discarding a capture or ending playback aborts its pending trim',async()=>
     }
 })
 
-test('suspending live playback finalizes an active recording once and retains its result',()=>{
+test('ending playback finalizes the recording once and protects its result from replacement',async()=>{
     const f=fixture()
     f.session.startRecording(video,audio)
+    assert.equal(f.session.hasRetainedCapture(),true)
     f.session.suspendLiveCapture();f.session.suspendLiveCapture()
     assert.equal(f.counts().stops,1)
     assert.equal(f.states.at(-1)?.phase,'stopping')
     f.finish()
-    const ready=f.states.at(-1)
     f.session.suspendLiveCapture()
-    assert.equal(f.states.at(-1),ready)
-    assert.equal(ready?.blob,clip)
+    await f.session.takeScreenshot(video)
+    f.session.startRecording(video,audio)
+    assert.deepEqual(f.counts(),{shots:0,starts:1,stops:1})
+    assert.equal(f.states.at(-1)?.blob,clip)
+    assert.equal(f.session.discard(),true)
+    assert.equal(f.session.hasRetainedCapture(),false)
+    const next=f.session.takeScreenshot(video);f.shot();await next
+    assert.equal(f.states.at(-1)?.blob,png)
 })
-test('suspending playback invalidates an unfinished screenshot but preserves a completed one',async()=>{
+
+test('a copied screenshot frame and local clip trim can finish after playback ends',async()=>{
+    const screenshot=fixture()
+    const pngPending=screenshot.session.takeScreenshot(video)
+    screenshot.session.suspendLiveCapture()
+    screenshot.shot();await pngPending
+    assert.equal(screenshot.states.at(-1)?.blob,png)
+
+    let finish!:(output:Blob)=>void
+    const recording=fixture(()=>new Promise(resolve=>{finish=resolve}))
+    recording.session.startRecording(video,audio);recording.finish()
+    const pending=recording.session.trim(clip,video,range)
+    recording.session.suspendLiveCapture()
+    finish(trimmed);await pending
+    assert.equal(recording.states.at(-1)?.blob,clip)
+    assert.equal(recording.states.at(-1)?.trim?.phase,'ready')
+})
+
+test('invalid media output never becomes a retained capture',async()=>{
     const f=fixture()
     const pending=f.session.takeScreenshot(video)
-    f.session.suspendLiveCapture()
-    f.shot();await pending
+    f.shot(new Blob(['not a PNG'],{type:'text/plain'}));await pending
+    assert.equal(f.session.hasRetainedCapture(),false)
     assert.deepEqual(f.states.at(-1),{phase:'failed'})
-    const next=f.session.takeScreenshot(video);f.shot();await next
-    const ready=f.states.at(-1)
-    f.session.suspendLiveCapture()
-    assert.equal(f.states.at(-1),ready);assert.equal(ready?.blob,png)
+    f.session.startRecording(video,audio);f.finish(new Blob([],{type:'video/webm'}))
+    assert.equal(f.session.hasRetainedCapture(),false)
+    assert.deepEqual(f.states.at(-1),{phase:'failed'})
 })
-test('local clip trimming can finish after the stream is disconnected',async()=>{
+
+test('a saved original still protects an unsaved trim when leaving playback',async()=>{
     let finish!:(output:Blob)=>void
     const f=fixture(()=>new Promise(resolve=>{finish=resolve}))
     f.session.startRecording(video,audio);f.finish()
+    assert.equal(f.session.hasUnsavedCapture(),true)
+    f.session.markStored(clip)
+    assert.equal(f.session.isStored(clip),true)
+    assert.equal(f.session.hasRetainedCapture(),true)
+    assert.equal(f.session.hasUnsavedCapture(),false)
+
     const pending=f.session.trim(clip,video,range)
-    f.session.suspendLiveCapture()
+    assert.equal(f.session.hasUnsavedCapture(),true)
     finish(trimmed);await pending
-    assert.equal(f.states.at(-1)?.blob,clip)
-    assert.equal(f.states.at(-1)?.trim?.phase,'ready')
-})
-
-test('invalid recorder output is not exposed as a completed clip',()=>{
-    for(const blob of [new Blob([],{type:'video/webm'}),new Blob(['x'],{type:'text/plain'})]){
-        const f=fixture();f.session.startRecording(video,audio);f.finish(blob)
-        assert.deepEqual(f.states.at(-1),{phase:'failed'})
-    }
-})
-test('invalid screenshot output is rejected',async()=>{
-    const states:WebCaptureState[]=[]
-    const session=new WebCaptureSession(state=>states.push(state),async()=>new Blob(['x'],{type:'text/plain'}))
-    await session.takeScreenshot(video)
-    assert.deepEqual(states.at(-1),{phase:'failed'})
-})
-
-test('completed captures require explicit discard before another capture can begin',async()=>{
-    const f=fixture()
-    f.session.startRecording(video,audio);f.finish()
-    const ready=f.states.at(-1)
-    await f.session.takeScreenshot(video);f.session.startRecording(video,audio)
-    assert.equal(f.states.at(-1),ready)
-    assert.deepEqual(f.counts(),{shots:0,starts:1,stops:0})
+    assert.equal(f.session.hasUnsavedCapture(),true)
+    f.session.markStored(trimmed)
+    assert.equal(f.session.hasUnsavedCapture(),false)
     assert.equal(f.session.discard(),true)
-    const next=f.session.takeScreenshot(video);f.shot();await next
-    assert.equal(f.states.at(-1)?.blob,png)
+    assert.equal(f.session.hasRetainedCapture(),false)
 })

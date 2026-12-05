@@ -1,14 +1,47 @@
-# Android client (experimental)
+# StreamCloud for Android
 
-This experimental Android APK offers two modes. Desktop companion uses the existing authenticated desktop WebUI. Private V3 mode uses an independently hosted experimental V3 frontend and RPC backend, so it does not require Electron to run. Neither mode implements native Xbox signaling or native token storage. The app does not modify the desktop listener (127.0.0.1), IPC permissions or firewall configuration.
+The standalone APK opens directly to Microsoft sign-in. It bundles the V3 interface and Xbox session logic. Android sends sign-in, catalog and signaling requests directly to Microsoft and Xbox over HTTPS. There is no server to deploy, endpoint to configure, or desktop app to run. Xbox Remote Play and Cloud Gaming still require internet access, a Microsoft account and the applicable console setup or Xbox entitlement.
+
+## Install and use
+
+Install the **streamcloud-android-standalone-debug** APK from a successful [Android client build](https://github.com/RepGraphics/streamcloud/actions/workflows/android-companion.yml). Use Android 8.0 or later with an up-to-date Android System WebView.
+
+1. Open **StreamCloud Android** and select **Sign in with Microsoft**.
+2. Copy the device code and open the Microsoft sign-in link. Enter the code in your browser and return to StreamCloud.
+3. Choose a game under **Cloud Gaming** or a console under **My Consoles**. Choose your input and quality settings and start the stream.
+4. Use the player’s End stream action before exiting. This lets the Xbox service acknowledge termination.
+
+For Remote Play from standby, enable remote features and set the console to Sleep during its active hours. Starting Remote Play sends a wake request when Xbox reports the console is asleep and remote management is available. **Check Remote Play** also offers a manual **Wake Xbox** action. If a connection fails, use **Connection history and diagnostics** to export the attempt. Android reports include named connection steps, timing, HTTP statuses and connection failure categories. Open a saved report in **Profile → Activity** to review them. [Xbox power options and Remote Play](https://news.xbox.com/en-us/2023/04/12/xbox-april-2023-update-available-today/)
+
+The bottom navigation switches between Cloud, Consoles, Friends, Profile and Settings. On wider landscape screens these tabs sit alongside the content. Use **Profile** to see your Gamertag and Gamerscore, open Xbox Achievements or sign out. Open **Settings → Compatibility → Share diagnostics** for the Android client report. Android Back dismisses dialogs and open stream controls, leaves fullscreen, and returns from detail screens to their parent. Use **End session** when you’re done playing.
+
+In a connected stream, tap **Fullscreen** to give the game more room. The button at the bottom of the screen shows or hides the playback toolbar. Use Android **Back** or **Exit fullscreen** on the revealed toolbar to return to the normal player layout. Touch input and other playback settings are under **Stream controls**.
+
+Choose **On-screen controller** under **Touch input** to use the Android screen as a gamepad. On taller portrait screens, the shoulder buttons sit above the video and the sticks and action buttons sit below it. In landscape, the controls scale to fit over the video.
+
+Sign-in credentials stay in memory for the current app session, and streaming and controller preferences stay on this device. Capture downloads, diagnostics JSON, settings backups, and CSV session history open Android’s file picker. Use **Profile → Activity** to reopen saved diagnostics, compare attempts, or export session history. To restore preferences, use **Settings → Backup → Import settings**.
 
 ## Build
 
-Use Android Studio or JDK 17, Gradle 8.11.1 and Android SDK 35. From this directory run:
+From the repository root with Node.js 24 and Yarn Classic 1.22.22:
 
-    gradle :app:assembleDebug :app:lintDebug
+```sh
+yarn install --frozen-lockfile
+yarn build:depsv3
+yarn desktopv3 build:android
+```
 
-Output: app/build/outputs/apk/debug/app-debug.apk. CI builds the same debug APK and uploads it as an Actions artifact. Debug signing is for development only; no Play Store or signed release is claimed. The companion has a separate experimental version and ID, which are not the final StreamCloud release identity.
+From `packages/android` with JDK 17, Gradle 8.11.1 and Android SDK 35:
+
+```sh
+gradle :app:assembleStandaloneDebug :app:lintStandaloneDebug
+```
+
+The APK is `app/build/outputs/apk/standalone/debug/app-standalone-debug.apk`. This is a debug-signed build. CI checks that the standalone app opens to sign-in in an Android emulator with Wi-Fi and mobile data disabled. Xbox sign-in, playback, and controller compatibility require live device testing.
+
+## Companion APK
+
+The separate companion APK keeps the original application ID and contains Desktop companion and Private V3 modes. Desktop companion loads a trusted desktop WebUI. Private V3 loads a matching access-controlled V3 web frontend and RPC backend. The companion builds with `gradle :app:assembleCompanionDebug :app:lintCompanionDebug`, with output in `app/build/outputs/apk/companion/debug/`.
 
 ## Private testing
 
@@ -54,7 +87,3 @@ Use Share connection diagnostics from the connection screen or connected toolbar
 ## Experimental microphone support
 
 Private V3 mode supports explicit audio-only permission requests from the selected trusted HTTPS origin while the activity is foregrounded. Enable microphone in the web streaming controls, approve the app confirmation, then allow Android microphone access if requested. If the Android permission dialog interrupts the WebView request, enable the microphone again after returning. Every new web request requires explicit app consent; Android's runtime permission may remain granted between sessions. Requests from other origins, desktop companion mode, camera or mixed/unknown resources are denied. Pending requests are cancelled when leaving the activity or disconnecting. Disable the microphone in the web client or disconnect to stop capture; a granted stream's actual background behavior depends on Android and WebView and is not verified. No microphone permission is requested at launch. Only connect to a backend you trust.
-
-## Standalone roadmap
-
-A truly backend-independent Android client still needs native authentication/token storage, Xbox signaling, media and input integration. Private V3 mode is an intermediate architecture, not a native standalone client or a production release.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {AuthAttempt,clearLegacyUserToken} from '../../../desktop-v3/renderer/contexts/authattempt'
 import {deviceSignInUrl,isDeviceSignInUrl} from '../../../desktop-v3/shared/devicesignin'
 import {isRpcPath,rpcRequestAllowed,rpcHeaders} from '../../../pages/src/rpcpolicy'
+import DeviceAuth from '../../../platform/src/controller/deviceauth'
 
 test('superseding device authorization aborts the old generation and ignores late results',()=>{
     const owner=new AuthAttempt(),first=owner.begin(),second=owner.begin()
@@ -18,6 +19,37 @@ test('legacy browser token is deleted without reading or persisting credentials'
     assert.deepEqual(removed,['userToken'])
     assert.doesNotThrow(()=>clearLegacyUserToken(()=>{throw Error('Storage disabled')}))
 })
+
+test('device sign-in keeps its challenge and backs off through temporary poll failures', async t => {
+    t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: 0})
+    const pollTimes: number[] = []
+    const token = {
+        access_token: 'access', refresh_token: 'refresh', id_token: 'id', scope: 'scope',
+        token_type: 'Bearer', expires_in: 3600, ext_expires_in: 3600,
+    }
+    const auth = new DeviceAuth(async (url, init) => {
+        if (String(url).endsWith('/devicecode')) {
+            return Response.json({device_code: 'challenge', expires_in: 60, interval: 1})
+        }
+        assert.equal(new URLSearchParams(String(init?.body)).get('device_code'), 'challenge')
+        pollTimes.push(Date.now())
+        switch (pollTimes.length) {
+            case 1: throw new DOMException('Network timeout', 'TimeoutError')
+            case 2: return new Response(null, {status: 503})
+            case 3: return Response.json({error: 'authorization_pending'}, {status: 400})
+            default: return Response.json(token)
+        }
+    })
+    await auth.startMsalAuth()
+    const verification = auth.verifyDeviceCode('challenge')
+    for (const delay of [1000, 2000, 4000, 4000]) {
+        t.mock.timers.tick(delay)
+        await new Promise(resolve => setImmediate(resolve))
+    }
+    assert.deepEqual(await verification, token)
+    assert.deepEqual(pollTimes, [1000, 3000, 7000, 11000])
+})
+
 test('device sign-in opens only the supported Microsoft pages with no code in the URL',()=>{
     const standard='https://microsoft.com/devicelogin',xbox='https://www.microsoft.com/link'
     assert.equal(deviceSignInUrl('https://www.microsoft.com/devicelogin'),standard)

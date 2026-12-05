@@ -33,6 +33,20 @@ function fixture() {
         disableStorage: () => {available=false}, read: () => structuredClone(entries)}
 }
 
+test('console authorization becomes stale when the same saved Xbox account is reopened', async () => {
+    const mock = fixture()
+    const accounts = new DesktopAccounts(mock.services)
+    assert.throws(() => accounts.consoleAuthorization())
+    await accounts.start()
+    const session = await accounts.finish()
+    const authorization = accounts.consoleAuthorization()
+    assert.deepEqual(authorization.credentials, {token: 'web-101', uhs: '101'})
+    assert.equal(authorization.isCurrent(), true)
+    await accounts.open(session.account!.id)
+    assert.equal(authorization.isCurrent(), false)
+    assert.equal(accounts.consoleAuthorization().isCurrent(), true)
+})
+
 test('desktop accounts deduplicate profiles, open a saved account on restart, and isolate stream credentials', async () => {
     const mock = fixture()
     const accounts = new DesktopAccounts(mock.services)
@@ -89,8 +103,74 @@ test('unavailable secure storage allows a temporary session without writing a pr
     await accounts.start()
     const session=await accounts.finish()
     assert.equal(session.saved,false)
+    assert.deepEqual(session.libraryCollections,{favorites:[],recent:[]})
+    assert.throws(()=>accounts.saveLibraryCollections(session.account!.id,{favorites:['private-game']}),/active saved account/)
     assert.equal(accounts.streamRefreshToken('home','home-101'),'101:1')
-    assert.deepEqual(await accounts.list(),{available:false,accounts:[]})
+    assert.deepEqual(await accounts.list(),{available:false,accounts:[],recentAccountId:null})
+})
+
+test('the last successful account is remembered across restart without reordering saved profiles', async () => {
+    const mock = fixture()
+    const manager = new DesktopAccounts(mock.services)
+    await manager.start()
+    const first = await manager.finish()
+    mock.choose('202')
+    await manager.start()
+    const second = await manager.finish()
+
+    const restarted = new DesktopAccounts(mock.services)
+    const listing = await restarted.list()
+    assert.deepEqual(listing.accounts.map(account => account.name), ['Northstar', 'OrbitPilot'])
+    assert.equal(listing.recentAccountId, second.account?.id)
+    assert.ok(listing.accounts.every(account => !('lastUsed' in account)))
+
+    const invalid = new DesktopAccounts({...mock.services, refresh: async () => '202'})
+    await assert.rejects(invalid.open(first.account!.id), /different Xbox account/)
+    assert.equal((await restarted.list()).recentAccountId, second.account?.id)
+    await restarted.open(first.account!.id)
+    assert.equal((await restarted.list()).recentAccountId, first.account?.id)
+    restarted.remove(first.account!.id)
+    assert.equal((await restarted.list()).recentAccountId, null)
+
+    mock.services.write(mock.read().map(({lastUsed, ...account}) => account))
+    const migrated = new DesktopAccounts(mock.services)
+    assert.equal((await migrated.list()).recentAccountId, null)
+    await migrated.open(second.account!.id)
+    assert.equal((await migrated.list()).recentAccountId, second.account?.id)
+})
+
+test('saved cloud library collections survive account refresh and are removed with their account', async () => {
+    const mock = fixture()
+    const accounts = new DesktopAccounts(mock.services)
+    await accounts.start()
+    const first = await accounts.finish()
+    const firstId = first.account!.id
+    const library = {favorites:['first-game'],recent:['recent-game']}
+    const before = mock.read()[0].encryptedRefreshToken
+    accounts.saveLibraryCollections(firstId,library)
+    assert.equal(mock.read()[0].encryptedRefreshToken,before)
+    assert.equal('libraryCollections' in (await accounts.list()).accounts[0],false)
+
+    accounts.cancel()
+    assert.throws(()=>accounts.saveLibraryCollections(firstId,{}),/active saved account/)
+    mock.choose('202')
+    await accounts.start()
+    const second = await accounts.finish()
+    assert.deepEqual(second.libraryCollections,{favorites:[],recent:[]})
+    assert.throws(()=>accounts.saveLibraryCollections(firstId,{}),/active saved account/)
+    accounts.saveLibraryCollections(second.account!.id,{favorites:['second-game']})
+
+    const reopened = new DesktopAccounts(mock.services)
+    assert.deepEqual((await reopened.open(firstId)).libraryCollections,library)
+    assert.notEqual(mock.read()[0].encryptedRefreshToken,before)
+    reopened.saveLibraryCollections(firstId,{...library,recent:[]})
+    assert.deepEqual((await reopened.open(second.account!.id)).libraryCollections,{favorites:['second-game'],recent:[]})
+    assert.deepEqual((await reopened.open(firstId)).libraryCollections,{favorites:['first-game'],recent:[]})
+    reopened.remove(firstId)
+    assert.equal(mock.read().some(account=>account.id===firstId),false)
+    mock.choose('101')
+    await reopened.start()
+    assert.deepEqual((await reopened.finish()).libraryCollections,{favorites:[],recent:[]})
 })
 
 test('saved accounts must verify identity before activating or replacing a credential',async()=>{

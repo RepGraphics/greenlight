@@ -13,6 +13,10 @@ V3 runs on desktop, Android and the web. The standalone Android APK connects dir
 
 [V3 preview downloads](https://github.com/RepGraphics/streamcloud/releases) · [Android setup](https://github.com/RepGraphics/streamcloud/blob/release/streamcloud-v3-alpha-1/packages/android/README.md) · [Private self-hosting](packages/pages/SELF-HOSTING.md)
 
+## Android
+
+The experimental standalone Android APK bundles the V3 client and connects directly to Xbox for Remote Play and Cloud Gaming. You can install it without a StreamCloud server or desktop app. [Android downloads and build instructions](packages/android/README.md)
+
 ## Screenshots
 
 <p align="center">

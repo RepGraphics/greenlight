@@ -20,12 +20,12 @@ export default function GameDetails({title, favorite, onFavorite, onPlay, onClos
 
     return <dialog ref={dialog} className="v3-game-dialog" onClose={() => {if (!dialog.current?.open) onClose()}} aria-labelledby="v3-game-title">
         <div className="v3-game-dialog-visual">
-            <GameArt src={title.hero ?? title.cover} lazy={false}/>
+            <GameArt sources={[title.hero, title.cover, title.tile]} lazy={false}/>
             <button type="button" className="v3-button v3-button-secondary v3-icon-button" aria-label="Close game details" onClick={() => dialog.current?.close()}><X size={21} aria-hidden="true"/></button>
         </div>
         <div className="v3-game-dialog-body">
             <h2 id="v3-game-title">{title.name}</h2>
-            {title.publisher && <p className="v3-muted">{title.publisher}</p>}
+            {(title.publisher || title.genres?.length) && <p className="v3-muted">{[title.publisher, ...(title.genres ?? [])].filter(Boolean).join(' · ')}</p>}
             {title.description && <p className="v3-description">{title.description}</p>}
             {!title.entitled && <p className="v3-notice">Cloud access is unavailable for this title on your account.</p>}
             <div className="v3-actions">

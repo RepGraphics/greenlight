@@ -11,6 +11,8 @@ Windows Electron profiles use a separate native account picker. The main process
 
 Desktop preference backups contain settings only. Changing the local Electron profile changes which settings and accounts are available. The Windows credential store is scoped to the Windows user and separate from the web preview and other Greenlight profiles.
 
+Cloud library collections contain title identifiers stored on this device with the saved account. The picker exposes only account summaries. The desktop bridge accepts collection changes for the active saved account, and removing that account also removes its collections. Temporary and web sign-ins keep the collections in memory.
+
 A public deployment still needs reviewed authorization, rate limiting, request logging, upstream host/session validation, and credential handling.
 
 The shared player server now restricts streaming requests to production Xbox GSSV origins and validates session paths against the stream type. Redirects are rejected, including during transfer-token exchange. The new `streaming_stop_stream` mutation returns an acknowledged HTTP status, accepting 404/410 as already stopped. A standalone client must still wire this mutation into its own session ownership lifecycle; this is not a complete remote-access authorization model.

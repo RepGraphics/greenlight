@@ -112,15 +112,31 @@ jobs:
         working-directory: packages/android
         run: |
           mkdir -p /tmp/android-policy-test
-          javac -d /tmp/android-policy-test app/src/main/java/uk/repgraphics/greenlight/companion/OriginPolicy.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionMode.java app/src/main/java/uk/repgraphics/greenlight/companion/PlaybackDisplay.java app/src/main/java/uk/repgraphics/greenlight/companion/SavedConnection.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionHealth.java app/src/main/java/uk/repgraphics/greenlight/companion/MicrophonePolicy.java tests/OriginPolicyTest.java
+          javac -d /tmp/android-policy-test app/src/main/java/uk/repgraphics/greenlight/companion/OriginPolicy.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionMode.java app/src/main/java/uk/repgraphics/greenlight/companion/PlaybackDisplay.java app/src/main/java/uk/repgraphics/greenlight/companion/SavedConnection.java app/src/main/java/uk/repgraphics/greenlight/companion/ConnectionHealth.java app/src/main/java/uk/repgraphics/greenlight/companion/MicrophonePolicy.java app/src/main/java/uk/repgraphics/greenlight/companion/XboxRequestPolicy.java tests/OriginPolicyTest.java tests/XboxRequestPolicyTest.java
           java -cp /tmp/android-policy-test uk.repgraphics.greenlight.companion.OriginPolicyTest
-      - name: Build and lint debug APK
+          java -cp /tmp/android-policy-test uk.repgraphics.greenlight.companion.XboxRequestPolicyTest
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build bundled Android renderer
+        run: |
+          npm install --global yarn@1.22.22
+          yarn install --frozen-lockfile --ignore-scripts
+          yarn build:depsv3
+          yarn platform test
+          yarn desktopv3 build:android
+      - name: Build and lint debug APKs
         working-directory: packages/android
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        run: gradle --no-daemon :app:assembleDebug :app:lintStandaloneDebug :app:lintCompanionDebug
       - uses: actions/upload-artifact@v7
         with:
           name: streamcloud-android-debug-${{ github.sha }}
-          path: packages/android/app/build/outputs/apk/debug/*.apk
+          path: packages/android/app/build/outputs/apk/companion/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamcloud-android-standalone-debug-${{ github.sha }}
+          path: packages/android/app/build/outputs/apk/standalone/debug/*.apk
           if-no-files-found: error
 
   verify:
@@ -148,6 +164,7 @@ jobs:
           test -n "$(find "streamcloud-classic-windows-x64-$GITHUB_SHA" -type f -name '*.zip' -print -quit)"
           test -n "$(find "streamcloud-v3-windows-x64-$GITHUB_SHA" -type f -name '*.zip' -print -quit)"
           test -n "$(find "streamcloud-android-debug-$GITHUB_SHA" -type f -name '*.apk' -print -quit)"
+          test -n "$(find "streamcloud-android-standalone-debug-$GITHUB_SHA" -type f -name '*.apk' -print -quit)"
           test -f "streamcloud-v3-web-$GITHUB_SHA/home/index.html"
           find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/SHA256SUMS.txt"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/BUILD-COMMIT.txt"
@@ -220,7 +237,7 @@ jobs:
             echo
             echo "Commit: `$GITHUB_SHA`"
             echo
-            echo 'Windows V2 installer/ZIP, V3 ZIP, static web export and Android debug APK are present.'
+            echo 'Windows V2 installer/ZIP, V3 ZIP, static web export, Android companion APK and standalone Android APK are present.'
             echo 'The local web/RPC smoke checks passed; Xbox sign-in and physical playback were not tested.'
-            echo 'Download all four matching artifacts and the verification artifact from this run. Extract each into its artifact-named directory to verify SHA256SUMS.txt.'
+            echo 'Download all five matching artifacts and the verification artifact from this run. Extract each into its artifact-named directory to verify SHA256SUMS.txt.'
           } >> "$GITHUB_STEP_SUMMARY"

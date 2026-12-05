@@ -46,5 +46,5 @@ export function capabilityRows(value:DeviceCapabilities):{label:string;state:Cap
     ]
 }
 export function capabilityReport(value:DeviceCapabilities){
-    return ['Greenlight V3 browser capability report',...capabilityRows(value).map(row=>row.label+': '+row.state),'API presence only; no permission, device, codec playback or Xbox session tested.'].join('\n')
+    return ['StreamCloud V3 browser capability report',...capabilityRows(value).map(row=>row.label+': '+row.state),'API presence only; no permission, device, codec playback or Xbox session tested.'].join('\n')
 }

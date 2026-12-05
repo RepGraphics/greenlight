@@ -1,92 +1,73 @@
-import {useEffect, useRef, useState} from 'react'
+import {useState} from 'react'
 import Head from 'next/head'
-import {RefreshCw, Search, UserRound, Users} from 'lucide-react'
+import {RefreshCw, Search, Star, UserRound, Users} from 'lucide-react'
+import ArtworkImage from '../components/artworkimage'
 import DashboardLayout from '../components/dashboardlayout'
-import {useAuth} from '../contexts/AuthContext'
-import {AuthAttempt} from '../contexts/authattempt'
-import {useTRPCClient} from '../utils/trpc'
-import {xboxImage} from '../../shared/xboxart'
+import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
+import useXboxProfile from '../contexts/useXboxProfile'
+import useXboxFriends, {type XboxFriend} from '../contexts/useXboxFriends'
 
-type Person = {id: string; name: string; image?: string; status?: string; online?: boolean}
-
-function Avatar({name, image}: Person) {
+function Avatar({name, image, lazy}: Pick<XboxFriend, 'name' | 'image'> & {lazy?: boolean}) {
     return <span className="v3-avatar" aria-hidden="true">
-        {name[0] ?? <UserRound size={20}/>}
-        {image && <img src={image} key={image} alt="" referrerPolicy="no-referrer" onError={event => {event.currentTarget.hidden = true}}/>}
+        {Array.from(name)[0] ?? <UserRound size={20}/>}
+        {image && <ArtworkImage source={image} key={image} lazy={lazy}/>}
     </span>
 }
 
 export default function FriendsPage() {
-    const client = useTRPCClient()
-    const {getWebToken} = useAuth()
-    const {uhs, token} = getWebToken()
-    const attempts = useRef(new AuthAttempt())
-    const [profile, setProfile] = useState<Person>()
-    const [friends, setFriends] = useState<Person[]>([])
+    const {signedIn, profile} = useXboxProfile()
+    const account = profile.data
     const [search, setSearch] = useState('')
-    const [loading, setLoading] = useState(true)
-    const [failed, setFailed] = useState(false)
-
-    async function load() {
-        if (!token || !uhs) {
-            setLoading(false)
-            return
-        }
-        const attempt = attempts.current.begin()
-        setLoading(true)
-        setFailed(false)
-        const credentials = {uhs, token}
-        const options = {signal: attempt.signal}
-        await Promise.all([
-            client.profile_get_current.query(credentials, options).then(response => {
-                if (!attempt.current()) return
-                const entry = response.data?.profileUsers?.[0]
-                const settings = entry?.settings
-                const value = (id: string) => settings?.find(setting => setting.id === id)?.value
-                const name = value('Gamertag') || value('GameDisplayName')
-                const score = value('Gamerscore')
-                setProfile(entry && name ? {id: entry.id, name, image: xboxImage(value('GameDisplayPicRaw')), status: score ? score+' gamerscore' : undefined} : undefined)
-            }).catch(() => {if (attempt.current()) setProfile(undefined)}),
-            client.profile_get_friends.query(credentials, options).then(response => {
-                if (!attempt.current()) return
-                if (!Array.isArray(response.data?.people)) throw Error('Friends list unavailable')
-                setFriends(response.data.people.filter(friend => friend?.xuid && friend.gamertag).map(friend => ({
-                    id: friend.xuid, name: friend.gamertag, image: xboxImage(friend.displayPicRaw),
-                    status: friend.presenceText, online: friend.presenceState === 'Online',
-                })).sort((a, b) => Number(b.online)-Number(a.online) || a.name.localeCompare(b.name)))
-            }).catch(() => {
-                if (attempt.current()) setFailed(true)
-            }).finally(() => {if (attempt.current()) setLoading(false)}),
-        ])
-    }
-
-    useEffect(() => {
-        setFriends([])
-        setProfile(undefined)
-        void load()
-        return () => {attempts.current.cancel()}
-    }, [client, uhs, token])
-
-    const visible = friends.filter(person => person.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    const {preferences, savePreferences, ready, storageAvailable} = useStreamPreferences()
+    const {friendsFilter: filter, friendsSort: sort} = preferences
+    const friends = useXboxFriends()
+    const searchTerm = search.trim().toLocaleLowerCase()
+    const visible = (friends.data ?? []).filter(person => {
+        if (filter === 'favorites' && !person.favorite) return false
+        if (filter === 'online' && !person.online || filter === 'offline' && person.online) return false
+        return [person.name, person.status ?? ''].some(value => value.toLocaleLowerCase().includes(searchTerm))
+    }).sort((a,b) => {
+        if (sort === 'online' && a.online !== b.online) return Number(b.online)-Number(a.online)
+        if (sort === 'favorites' && a.favorite !== b.favorite) return Number(b.favorite)-Number(a.favorite)
+        return (sort === 'reverse' ? -1 : 1) * a.name.localeCompare(b.name)
+    })
     return <DashboardLayout>
         <Head><title>StreamCloud V3 — Friends</title></Head>
         <header className="v3-page-header">
             <div><h1>Friends</h1><p>See who’s online on Xbox.</p></div>
-            <button className="v3-button v3-button-secondary" type="button" disabled={loading || !uhs || !token} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>
+            <button className="v3-button v3-button-secondary" type="button" disabled={friends.isFetching || !signedIn} onClick={() => {void friends.refetch();void profile.refetch()}}><RefreshCw size={16} aria-hidden="true"/> Refresh</button>
         </header>
-        {profile && <section className="v3-panel v3-profile v3-section-spacing" aria-label="Your Xbox profile">
-            <Avatar {...profile}/><div><h2>{profile.name}</h2>{profile.status && <p>{profile.status}</p>}</div>
+        {account && <section className="v3-panel v3-profile v3-section-spacing" aria-label="Your Xbox profile">
+            <Avatar name={account.name} image={account.avatar}/><div><h2>{account.name}</h2>{account.gamerscore!==undefined&&<p>{account.gamerscore.toLocaleString()} Gamerscore</p>}</div>
         </section>}
-        <div className="v3-filters v3-section-spacing">
+        <div className="v3-filters v3-section-spacing v3-browse-filters">
             <label className="v3-search"><Search size={17} aria-hidden="true"/><input className="v3-field" type="search" maxLength={100} placeholder="Search friends" aria-label="Search friends" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+            <select className="v3-field" aria-label="Filter friends" value={filter} disabled={!ready} onChange={event => {
+                const friendsFilter = event.target.value as typeof filter
+                void savePreferences(previous => ({...previous, friendsFilter}))
+            }}>
+                <option value="all">All friends</option><option value="online">Online</option><option value="offline">Offline</option><option value="favorites">Favourites</option>
+            </select>
+            <select className="v3-field" aria-label="Sort friends" value={sort} disabled={!ready} onChange={event => {
+                const friendsSort = event.target.value as typeof sort
+                void savePreferences(previous => ({...previous, friendsSort}))
+            }}>
+                <option value="online">Online first</option><option value="favorites">Favourites first</option><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option>
+            </select>
+            {(search || filter !== 'all') && <button type="button" className="v3-button v3-button-secondary" onClick={()=>{
+                setSearch('')
+                if (filter !== 'all') void savePreferences(previous => ({...previous, friendsFilter: 'all'}))
+            }}>Clear filters</button>}
         </div>
-        {loading && <p role="status">Loading Xbox friends…</p>}
-        {(!token || !uhs || failed) && <p className="v3-notice v3-section-spacing" role="alert">Couldn’t load Xbox friends. {token && uhs ? 'Refresh to try again.' : 'Sign in again.'}</p>}
-        {!loading && !failed && token && uhs && visible.length === 0 && <section className="v3-panel v3-empty v3-section-spacing"><Users size={30} aria-hidden="true"/><h2>{search.trim() ? 'No matching friends' : 'No friends to show'}</h2></section>}
+        {!storageAvailable && <p className="v3-notice" role="status">Device storage is unavailable. Friends preferences apply until this window closes.</p>}
+        {signedIn && friends.isPending && <p role="status">Loading Xbox friends…</p>}
+        {(!signedIn || friends.isError) && <p className="v3-notice v3-section-spacing" role="alert">Couldn’t load Xbox friends. {signedIn ? 'Refresh to try again.' : 'Sign in again.'}</p>}
+        {friends.isSuccess && <p className="v3-browse-count" role="status">{visible.length} of {friends.data.length} friends</p>}
+        {friends.isSuccess && visible.length === 0 && <section className="v3-panel v3-empty v3-section-spacing"><Users size={30} aria-hidden="true"/><h2>{searchTerm || filter!=='all' ? 'No matching friends' : 'No friends to show'}</h2></section>}
         {visible.length > 0 && <ul className="v3-panel v3-people v3-section-spacing" aria-label="Xbox friends">
             {visible.map(person => <li key={person.id}>
-                <Avatar {...person}/>
-                <div><strong>{person.name}</strong><p>{person.status || (person.online ? 'Online' : 'Offline')}</p></div>
+                <Avatar name={person.name} image={person.image} lazy/>
+                <div><strong>{person.name}{person.favorite&&<Star size={13} aria-label="Favourite" className="v3-friend-star"/>}</strong><p>{person.status || (person.online ? 'Online' : 'Offline')}</p></div>
                 {person.online && <span className="v3-console-ready">Online</span>}
             </li>)}
         </ul>}

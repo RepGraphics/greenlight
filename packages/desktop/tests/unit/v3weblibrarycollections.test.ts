@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {emptyLibraryCollections,toggleFavorite,openLibraryTitle,libraryView} from '../../../desktop-v3/renderer/utils/librarycollections'
+import {emptyLibraryCollections,toggleFavorite,openLibraryTitle,normalizeLibraryCollections} from '../../../desktop-v3/shared/librarycollections'
+import {libraryView} from '../../../desktop-v3/renderer/utils/librarycollections'
 import {filterCloudTitles,type CloudTitle} from '../../../desktop-v3/renderer/utils/cloudlibrary'
 
 const title=(id:string,entitled=true):CloudTitle=>({id,productId:'product-'+id,name:id,publisher:'Publisher',entitled})
@@ -50,4 +51,15 @@ test('new sign-in and clear operations can start with independent empty collecti
     assert.deepEqual(next,{favorites:[],recent:[]})
     assert.notEqual(next.favorites,old.favorites)
     assert.deepEqual(libraryView([title('game')],next,'recent'),[])
+})
+
+test('persisted collections retain bounded identifiers and discard unexpected data',()=>{
+    const titles=Array.from({length:220},(_,index)=>`game-${index}`)
+    assert.deepEqual(normalizeLibraryCollections({favorites:titles,recent:titles,extra:'ignore'}),{
+        favorites:titles.slice(-200),recent:titles.slice(0,30),
+    })
+    assert.deepEqual(normalizeLibraryCollections({favorites:[' ',42,'game','game','x'.repeat(161)],recent:'game'}),{
+        favorites:['game'],recent:[],
+    })
+    assert.deepEqual(normalizeLibraryCollections(undefined),emptyLibraryCollections())
 })

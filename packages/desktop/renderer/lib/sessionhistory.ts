@@ -34,8 +34,9 @@ export function clearSessionHistory() {
     try { localStorage.removeItem(key); return true } catch { return false }
 }
 
-export function filterHistory(records:SessionRecord[],type:string,engine:string,outcome:string){
-    return records.filter(item=>(type==='all'||item.type===type)&&(engine==='all'||item.engine===engine)&&(outcome==='all'||item.outcome===outcome))
+export function filterHistory(records:SessionRecord[],type:string,engine:string,outcome:string,startedSince=0){
+    return records.filter(item=>item.startedAt>=startedSince
+        &&(type==='all'||item.type===type)&&(engine==='all'||item.engine===engine)&&(outcome==='all'||item.outcome===outcome))
 }
 export function historyTotals(records:SessionRecord[]){
     const durationSeconds=records.reduce((total,item)=>total+item.durationSeconds,0)

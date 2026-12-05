@@ -81,7 +81,7 @@ export default function AuthHome({onBack}: {onBack?: () => void}) {
     }
 
     const cancelButton = <button type="button" className="v3-button v3-button-secondary" onClick={cancel}>Cancel sign-in</button>
-    return <AuthLayout>
+    return <AuthLayout compact={state.phase === 'code' && process.env.NEXT_PUBLIC_BUILD_TARGET === 'android'}>
         {state.phase === 'code' ? <>
             <h2 id="auth-heading" ref={heading} tabIndex={-1}>Enter your sign-in code</h2>
             <p>Open Microsoft sign-in, enter this code, then return to StreamCloud. Never enter a code provided by someone else or share your sign-in code.</p>
@@ -91,7 +91,8 @@ export default function AuthHome({onBack}: {onBack?: () => void}) {
             </div>
             <p>Code expires in {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>
             {copyStatus && <p className="auth-copy-status" role="status">{copyStatus}</p>}
-            <a className="v3-button v3-button-primary auth-primary" href={state.url} target="_blank" rel="noopener noreferrer">Open Microsoft sign-in <span aria-hidden="true">↗</span></a>
+            <a className="v3-button v3-button-primary auth-primary" href={state.url} aria-label="Open Microsoft sign-in"
+                target={process.env.NEXT_PUBLIC_BUILD_TARGET === 'android' ? '_self' : '_blank'} rel="noopener noreferrer">Open Microsoft sign-in <span aria-hidden="true">↗</span></a>
             <details className="auth-phone">
                 <summary>Use a phone instead</summary>
                 <div className="auth-phone-content">

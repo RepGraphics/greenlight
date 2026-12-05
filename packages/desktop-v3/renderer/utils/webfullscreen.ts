@@ -36,19 +36,26 @@ export class WebFullscreen {
         }
     }
     private async release(){
-        const owned=this.owned
-        this.owned=false
-        if(owned&&this.document.fullscreenElement===this.target){
+        if(!this.owned)return
+        if(this.document.fullscreenElement===this.target){
             try{await this.document.exitFullscreen()}catch{/* The browser may already have exited. */}
         }
+        this.owned=this.document.fullscreenElement===this.target
     }
-    setEnabled(enabled:boolean){
-        if(this.disposed)return
+    setEnabled(enabled:boolean):Promise<void>|undefined{
+        if(this.disposed)return undefined
         this.enabled=enabled
-        if(!enabled){if(this.pending)this.releaseOnSettle=true;else void this.release()}
+        if(enabled)return undefined
+        if(this.pending){this.releaseOnSettle=true;return undefined}
+        return this.owned?this.releaseOwnedFullscreen():undefined
+    }
+    private async releaseOwnedFullscreen(){
+        this.pending=true
+        try{await this.release()}
+        finally{this.pending=false}
     }
     dispose(){
         this.disposed=true
-        if(!this.pending)void this.release()
+        if(!this.pending&&this.owned)void this.releaseOwnedFullscreen()
     }
 }

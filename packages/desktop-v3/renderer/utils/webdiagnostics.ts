@@ -1,6 +1,10 @@
-import {sanitizeSample,createDiagnosticReport,streamFailureReasons,type DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
+import {sanitizeSample,createDiagnosticReport,readDiagnosticRequest,streamFailureReasons,type DiagnosticRequest,type DiagnosticSample} from '../../../desktop/renderer/lib/streamdiagnostics'
 import {appendGraphSample} from '../../../desktop/renderer/lib/networkgraph'
 import type {StreamMetrics} from '../../../player/src/client/metrics'
+import {readConnectionTimeline,type ConnectionEvent} from '../../../desktop/renderer/lib/connectiontimeline'
+import {readAndroidConnectionRequests,type AndroidConnectionRequest} from '../../../desktop/renderer/lib/androidconnectiondiagnostics'
+
+export type WebDiagnosticAttempt = {state:string;reason:string;samples:DiagnosticSample[];timeline?:ConnectionEvent[];request?:DiagnosticRequest;androidRequests?:AndroidConnectionRequest[]}
 
 export function appendWebDiagnostic(samples:DiagnosticSample[],metrics:StreamMetrics,elapsedSeconds:number){
     if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0)return samples
@@ -14,8 +18,30 @@ export function appendWebDiagnostic(samples:DiagnosticSample[],metrics:StreamMet
     },Math.min(86400,elapsedSeconds))
     return appendGraphSample(samples,sample)
 }
-export function webDiagnosticReport(samples:DiagnosticSample[],type:'home'|'cloud',status:string,reason:string){
-    const state=['Initializing','Connecting','Negotiated','Connected','Reconnecting','Error','Provisioning','Queued','Failed'].includes(status)?status:'Unknown'
-    const failure=streamFailureReasons.includes(reason)?reason:''
-    return createDiagnosticReport(samples,type,state,'video',[],failure)
+const diagnosticStates=['Initializing','Connecting','Negotiated','Connected','Reconnecting','Error','Provisioning','Queued','Failed']
+const safeState=(state:string)=>diagnosticStates.includes(state)?state:'Unknown'
+const safeReason=(reason:string)=>streamFailureReasons.includes(reason)?reason:''
+
+export function webDiagnosticReport(samples:DiagnosticSample[],type:'home'|'cloud',status:string,reason:string,previousAttempts:WebDiagnosticAttempt[]=[],timeline?:ConnectionEvent[],request?:DiagnosticRequest,androidRequests?:AndroidConnectionRequest[]){
+    const previous=previousAttempts.slice(-3)
+    const sanitized=previous.map(attempt=>({
+        state:safeState(attempt.state),reason:safeReason(attempt.reason),samples:attempt.samples,
+    }))
+    const report=createDiagnosticReport(samples,type,safeState(status),'video',sanitized,safeReason(reason))
+    const events = readConnectionTimeline(timeline)
+    const currentRequest = readDiagnosticRequest(request)
+    const connectionRequests = readAndroidConnectionRequests(androidRequests)
+    return {
+        ...report,
+        ...(events.length ? {timeline:events} : {}),
+        ...(currentRequest ? {request:currentRequest} : {}),
+        ...(connectionRequests.length ? {androidRequests:connectionRequests} : {}),
+        previousAttempts:report.previousAttempts.map((attempt,index)=>{
+            const priorEvents=readConnectionTimeline(previous[index].timeline)
+            const priorRequest=readDiagnosticRequest(previous[index].request)
+            const priorAndroidRequests=readAndroidConnectionRequests(previous[index].androidRequests)
+            return {...attempt,...(priorEvents.length?{timeline:priorEvents}:{}),...(priorRequest?{request:priorRequest}:{}),
+                ...(priorAndroidRequests.length?{androidRequests:priorAndroidRequests}:{})}
+        }),
+    }
 }

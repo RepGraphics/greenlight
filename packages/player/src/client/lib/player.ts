@@ -2,6 +2,7 @@ import ChatChannel from './channel/chat'
 import ControlChannel from './channel/control'
 import InputChannel from './channel/input'
 import MessageChannel from './channel/message'
+import type { XboxDisconnectFailure } from './channel/message/protocol'
 
 import Ice from './ice'
 import Sdp from './sdp'
@@ -23,7 +24,7 @@ export default class xCloudPlayer {
 
     private _elementId: string
     private _isDestoyed: boolean = false
-    serverDisconnected = false
+    serverDisconnect?: XboxDisconnectFailure
     private _iceHelper = new Ice(this)
     private _sdpHelper = new Sdp(this)
     private _statsHelper = new Stats(this)

@@ -5,7 +5,7 @@ import { useTRPCClient, RouterOutputs } from "../utils/trpc";
 import {AuthAttempt,clearLegacyUserToken} from "./authattempt";
 import type {DesktopSession, DeviceCodePrompt, XboxAccount} from '../../shared/desktopcontracts';
 
-import {emptyLibraryCollections,toggleFavorite,openLibraryTitle,type LibraryCollections} from '../utils/librarycollections';
+import {emptyLibraryCollections,toggleFavorite,openLibraryTitle,type LibraryCollections} from '../../shared/librarycollections';
 
 import {emptyWebSetupPresets,rememberWebSetup,forgetWebSetup,type WebSetupMode,type WebSetupPresets,type WebSetupPreferences} from '../utils/websetuppresets';
 
@@ -14,14 +14,17 @@ interface AuthContextType {
   rememberSetup:(mode:WebSetupMode,value:WebSetupPreferences)=>void;
   forgetSetup:(mode:WebSetupMode)=>void;
   libraryCollections: LibraryCollections;
+  librarySaveFailed: boolean;
   toggleLibraryFavorite: (id:string)=>void;
   rememberLibraryTitle: (id:string)=>void;
-  clearLibraryCollections: ()=>void;
+  clearLibraryCollection: (collection:keyof LibraryCollections)=>void;
+  retryLibrarySave: ()=>void;
   startAuth: () => Promise<(DeviceCodePrompt & {device_code?: string}) | undefined>;
   verifyCode: (code?: string) => Promise<boolean>;
   openAccount: (id: string) => Promise<boolean>;
   removeAccount: (id: string) => Promise<void>;
   savedAccounts: XboxAccount[];
+  recentAccountId: string | null;
   activeAccount: XboxAccount | null;
   accountSaved: boolean;
   desktop: boolean;
@@ -61,9 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [desktop,setDesktop]=useState(false);
   const [canSaveAccounts,setCanSaveAccounts]=useState(false);
   const [savedAccounts,setSavedAccounts]=useState<XboxAccount[]>([]);
+  const [recentAccountId,setRecentAccountId]=useState<string|null>(null);
   const [activeAccount,setActiveAccount]=useState<XboxAccount|null>(null);
   const [accountSaved,setAccountSaved]=useState(false);
   const [libraryCollections,setLibraryCollections]=useState(emptyLibraryCollections);
+  const [librarySaveFailed,setLibrarySaveFailed]=useState(false);
+  const currentLibrary=useRef(libraryCollections);
+  const libraryRevision=useRef(0);
   const [setupPresets,setSetupPresets]=useState(emptyWebSetupPresets);
   const attempts = useRef(new AuthAttempt());
   const active = useRef<ReturnType<AuthAttempt['begin']>|null>(null);
@@ -76,7 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setDesktop(Boolean(native));
     if (native) {
       void native.accounts.cancel().then(()=>native.accounts.list()).then(result=>{
-        if(current){setSavedAccounts(result.accounts);setCanSaveAccounts(result.available)}
+        if(current){
+          setSavedAccounts(result.accounts);
+          setCanSaveAccounts(result.available);
+          setRecentAccountId(result.recentAccountId);
+        }
       }).catch(()=>{}).finally(()=>{if(current)setIsAuthenticating(false)});
     } else setIsAuthenticating(false);
     return () => { current=false; attempts.current.cancel(); active.current=null; };
@@ -89,17 +100,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if(!isCurrent())return;
     setSavedAccounts(list.accounts);
     setCanSaveAccounts(list.available);
+    setRecentAccountId(list.recentAccountId);
+  };
+
+  const resetLibrary=(collections=emptyLibraryCollections())=>{
+    libraryRevision.current++;
+    currentLibrary.current=collections;
+    setLibraryCollections(collections);
+    setLibrarySaveFailed(false);
+  };
+
+  const saveLibrary=()=>{
+    const native=window.greenlightDesktop;
+    if(!native||!isAuthenticated||!accountSaved||!activeAccount)return;
+    const revision=++libraryRevision.current;
+    const complete=(failed:boolean)=>{
+      if(libraryRevision.current===revision)setLibrarySaveFailed(failed);
+    };
+    void native.accounts.saveLibraryCollections(activeAccount.id,currentLibrary.current)
+      .then(()=>complete(false),()=>complete(true));
+  };
+
+  const updateLibrary=(update:(collections:LibraryCollections)=>LibraryCollections)=>{
+    if(!isAuthenticated)return;
+    const next=update(currentLibrary.current);
+    if(next===currentLibrary.current)return;
+    currentLibrary.current=next;
+    setLibraryCollections(next);
+    saveLibrary();
   };
 
   const acceptDesktopSession=(session:DesktopSession, isCurrent:()=>boolean)=>{
     if(!isCurrent())return false;
-    setLibraryCollections(emptyLibraryCollections());
+    resetLibrary(session.libraryCollections);
     setSetupPresets(emptyWebSetupPresets());
     setAuthState({userToken:null,webToken:session.webToken,streamingTokens:session.streamingTokens});
     setActiveAccount(session.account);
     setAccountSaved(session.saved);
     if(session.saved&&session.account){
       const account=session.account;
+      setRecentAccountId(account.id);
       setSavedAccounts(previous=>previous.some(item=>item.id===account.id)
         ?previous.map(item=>item.id===account.id?account:item):[...previous,account]);
     }
@@ -132,8 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         trpc.auth_get_streamingtokens.query(userToken,{signal:attempt.signal}),
       ]);
       if(!attempt.current())return false;
-      setLibraryCollections(emptyLibraryCollections());
-    setSetupPresets(emptyWebSetupPresets());
+      resetLibrary();
+      setSetupPresets(emptyWebSetupPresets());
       setAuthState({userToken,webToken,streamingTokens});
       setIsAuthenticated(true);
       return true;
@@ -164,7 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     active.current=null;
     verifying.current=false;
     if(window.greenlightDesktop)void window.greenlightDesktop.accounts.cancel().catch(()=>{});
-    setLibraryCollections(emptyLibraryCollections());
+    resetLibrary();
     setSetupPresets(emptyWebSetupPresets());
     setAuthState({userToken:null,webToken:null,streamingTokens:null});
     setIsAuthenticated(false);
@@ -219,14 +259,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         rememberSetup:(mode,value)=>{if(isAuthenticated)setSetupPresets(previous=>rememberWebSetup(previous,mode,value))},
         forgetSetup:mode=>setSetupPresets(previous=>forgetWebSetup(previous,mode)),
         libraryCollections,
-        toggleLibraryFavorite:id=>{if(isAuthenticated)setLibraryCollections(previous=>toggleFavorite(previous,id))},
-        rememberLibraryTitle:id=>{if(isAuthenticated)setLibraryCollections(previous=>openLibraryTitle(previous,id))},
-        clearLibraryCollections:()=>setLibraryCollections(emptyLibraryCollections()),
+        librarySaveFailed,
+        toggleLibraryFavorite:id=>updateLibrary(previous=>toggleFavorite(previous,id)),
+        rememberLibraryTitle:id=>updateLibrary(previous=>openLibraryTitle(previous,id)),
+        clearLibraryCollection:collection=>updateLibrary(previous=>({...previous,[collection]:[]})),
+        retryLibrarySave:saveLibrary,
         startAuth,
         verifyCode,
         openAccount,
         removeAccount,
         savedAccounts,
+        recentAccountId,
         activeAccount,
         accountSaved,
         desktop,

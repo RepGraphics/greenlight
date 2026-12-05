@@ -6,6 +6,22 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 
 ### Added
 
+- V3 application themes and accent colours, StreamCloud display branding, and configurable keyboard or mouse bindings for the Xbox controller.
+
+- V3 console display names, icons and local images, a customizable Xbox profile backdrop, and expanded Cloud Gaming, Achievements and Friends filters.
+
+- Optional V3 GPU video upscaling to 1440p or 4K, with separate incoming stream and local output sizes.
+
+- A refreshed V3 Cloud Gaming library with portrait covers, a featured game, genre filters and updated game details. The library keeps the current results visible during refresh and uses the device locale when Xbox omits the artwork market.
+
+- Saved stream setup for individual consoles and cloud games in the separate V3 clients, including quality, controller options and playback preferences.
+
+- An Xbox profile and paginated achievements in the separate V3 Electron and web clients. Open the profile from the sidebar account tile and browse games, Gamerscore and unlocked or locked achievements.
+
+- A local Captures library in the separate V3 Electron and web clients. Save screenshots, clips, replays and trims from the player, then preview, rename, download or delete them in Captures.
+
+- Activity in the separate V3 Electron and web clients, with opt-in local session history, CSV export and a viewer that can compare attempts in Classic or V3 diagnostics reports.
+
 - Classic live video filters, sharpening, presets and aspect-ratio adjustments, sharing saved defaults with the experimental player.
 
 - Classic configurable streaming shortcuts, mute control and wrapped capture toolbar; mapped gameplay keys and editable controls are protected.
@@ -58,6 +74,14 @@ Changes on `main-v2` are development changes, not a new numbered release. See [c
 - Persistent opt-in Remote Play recovery and Windows, Linux and macOS installer CI.
 
 ### Changed / fixed
+
+- V3 loads artwork for playable cloud games first in smaller catalog requests and gets Achievements thumbnails from Xbox TitleHub using HTTPS.
+
+- V3 detects sustained video stalls while audio or the connection is still active. It waits for decoded video at startup and resets the stall timer when playback returns to the foreground.
+
+- The separate V3 Electron and web clients can reconnect directly after a stream failure. The new session starts after Xbox confirms the previous one ended, and diagnostic exports retain recent failed attempts.
+
+- In the separate V3 Electron and web clients, captures remain available after a disconnect or return to setup. Ending a session finalizes an active clip, and leaving a page with a capture asks for confirmation.
 
 - Testable Classic heartbeat lifecycle with immediate cancellation and recovery from transient keepalive failures; shared IPC permissions and independent regression/coverage workflow.
 

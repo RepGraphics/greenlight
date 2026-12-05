@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {sendICECandidates,sendSDPOffer} from '../../../player/src/server/index'
+import {createStreamingClient,sendICECandidates,sendSDPOffer} from '../../../player/src/server/index'
 import {xboxIceAnswer,validateXboxIceCandidates,iceCandidateLimit} from '../../../player/src/server/iceexchange'
 
 const config={id:'console',type:'home' as const,resolution:1080 as const,language:'en-GB',host:'https://uks.core.gssv-play-prodxhome.xboxlive.com'}
@@ -26,6 +26,40 @@ test('Remote Play uses the Xbox ICE request envelope and keeps polling a pending
         assert.deepEqual(JSON.parse((await sendICECandidates(token,config,path,local)).exchangeResponse),remote)
         assert.deepEqual(methods,['POST','GET','GET'])
     }finally{globalThis.fetch=original}
+})
+
+test('a temporary failure reading the SDP answer retries the GET for the same session', async () => {
+    const methods: string[] = []
+    const answer = JSON.stringify({type: 'answer', sdp: 'v=0\r\n'})
+    const client = createStreamingClient(async (url, init) => {
+        assert.equal(url, config.host + path + '/sdp')
+        methods.push(init?.method ?? '')
+        if (init?.method === 'POST') return new Response(null, {status: 202})
+        if (methods.length === 2) return new Response(null, {status: 503})
+        return Response.json({exchangeResponse: answer})
+    })
+    assert.deepEqual(await client.sendSDPOffer(token, config, path, {type: 'offer', sdp: 'v=0\r\n'}), {exchangeResponse: answer})
+    assert.deepEqual(methods, ['POST', 'GET', 'GET'])
+})
+
+test('a permanent ICE response failure returns immediately', async () => {
+    const methods: string[] = []
+    const client = createStreamingClient(async (_url, init) => {
+        methods.push(init?.method ?? '')
+        return new Response(null, {status: init?.method === 'POST' ? 204 : 403})
+    })
+    await assert.rejects(client.sendICECandidates(token, config, path, local), {error: {status: 403}})
+    assert.deepEqual(methods, ['POST', 'GET'])
+})
+
+test('an unavailable signaling service stops after three retries', async () => {
+    const methods: string[] = []
+    const client = createStreamingClient(async (_url, init) => {
+        methods.push(init?.method ?? '')
+        return new Response(null, {status: init?.method === 'POST' ? 204 : 502})
+    })
+    await assert.rejects(client.sendICECandidates(token, config, path, local), {error: {status: 502}})
+    assert.deepEqual(methods, ['POST', 'GET', 'GET', 'GET', 'GET'])
 })
 
 test('console-only Teredo responses gain deduplicated IPv4 routes before the end marker',()=>{
