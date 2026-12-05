@@ -660,20 +660,23 @@ public final class StandaloneInstrumentation extends Instrumentation {
             == PackageManager.PERMISSION_GRANTED, "Android WebView could not read network state");
         evaluate(web, """
             (() => {
-                window.peerProbe = 'pending'
-                const sender = new RTCPeerConnection()
-                const receiver = new RTCPeerConnection()
+                const sender = new RTCPeerConnection({iceServers: []})
+                const receiver = new RTCPeerConnection({iceServers: []})
+                const probe = window.peerProbe = {result: 'pending', phase: 'offer gathering'}
                 const outgoing = sender.createDataChannel('remote-play-probe')
                 receiver.ondatachannel = ({channel}) => {
                     channel.onmessage = ({data}) => channel.send(data)
                 }
-                const gather = async (peer) => {
+                const gather = async peer => {
                     await peer.setLocalDescription()
-                    if (peer.iceGatheringState === 'complete') return
                     await new Promise(resolve => {
-                        peer.onicegatheringstatechange = () => {
-                            if (peer.iceGatheringState === 'complete') resolve()
+                        const complete = () => {
+                            if (peer.iceGatheringState !== 'complete') return
+                            peer.removeEventListener('icegatheringstatechange', complete)
+                            resolve()
                         }
+                        peer.addEventListener('icegatheringstatechange', complete)
+                        complete()
                     })
                 }
                 const echo = new Promise(resolve => {
@@ -683,15 +686,28 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 const negotiate = async () => {
                     await gather(sender)
                     await receiver.setRemoteDescription(sender.localDescription)
+                    probe.phase = 'answer gathering'
                     await gather(receiver)
                     await sender.setRemoteDescription(receiver.localDescription)
+                    probe.phase = 'data channel echo'
                     return echo
+                }
+                const record = result => {
+                    const candidates = peer => (peer.localDescription?.sdp.match(/^a=candidate:/gm) ?? []).length
+                    Object.assign(probe, {
+                        result,
+                        online: navigator.onLine,
+                        offerCandidates: candidates(sender),
+                        answerCandidates: candidates(receiver),
+                        offerIce: sender.iceConnectionState,
+                        answerIce: receiver.iceConnectionState,
+                    })
                 }
                 let deadline
                 const timeout = new Promise(resolve => { deadline = setTimeout(() => resolve('timed out'), 8000) })
                 Promise.race([negotiate(), timeout]).then(
-                    result => { window.peerProbe = result },
-                    error => { window.peerProbe = error.name }
+                    record,
+                    error => record(error.name)
                 ).finally(() => {
                     clearTimeout(deadline)
                     sender.close()
@@ -699,9 +715,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 })
             })()
             """);
-        await(() -> !"\"pending\"".equals(evaluate(web, "window.peerProbe")), "the WebView ICE check timed out");
-        String result = evaluate(web, "window.peerProbe");
-        require("\"connected\"".equals(result), "the WebView ICE check failed: " + result);
+        await(() -> "true".equals(evaluate(web, "Boolean(window.peerProbe && window.peerProbe.result !== 'pending')")),
+            "the WebView ICE check did not report its result");
+        require("\"connected\"".equals(evaluate(web, "window.peerProbe.result")),
+            "the WebView ICE check failed: " + evaluate(web, "JSON.stringify(window.peerProbe)"));
     }
 
     private Activity openStandalone() {
