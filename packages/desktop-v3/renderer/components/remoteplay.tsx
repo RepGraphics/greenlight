@@ -20,9 +20,9 @@ import {addSession,makeSessionRecord,type SessionRecord} from '../../../desktop/
 import ControllerCalibration from './controllercalibration'
 import PictureInPictureControl from './pictureinpicturecontrol'
 import VideoAppearance from './videoappearance'
+import UpscalingSelect from './upscalingselect'
 import {webVideoPresentation} from '../utils/videoappearance'
 import {useStreamUpscaling} from '../utils/streamupscaling'
-import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
 import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {deviceWebSetup,resolveWebSetup} from '../utils/websetuppresets'
@@ -333,7 +333,8 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
         if(cap!==null)void end({destination:'setup',quality:{resolution,bitrate:cap}})
     }
     const saveSetupDefaults=()=>{
-        void savePreferences(cloud?{...preferences,resolution,bitrate}:{...preferences,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
+        const playbackDefaults = {...preferences,videoUpscale}
+        void savePreferences(cloud?{...playbackDefaults,resolution,bitrate}:{...playbackDefaults,remoteResolution:resolution,remoteBitrate:bitrate,consolePaired})
         setDefaultsUpdated(true)
     }
     const currentSetup=():WebSetupPreferences=>({resolution,bitrate,profile,vibration,touch,keyboard,keyboardControls,multipleControllers,consolePaired,volume,showStats,filters,videoUpscale})
@@ -415,9 +416,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
                 }} tools={{
                     Playback:<>
                         <VideoAppearance value={filters} onChange={setFilters}/>
-                        <label className="v3-setting">GPU upscaling <select className="v3-field" value={videoUpscale} onChange={event=>setVideoUpscale(normalizeVideoUpscale(event.target.value))}>
-                            {videoUpscaleModes.map(mode=><option key={mode} value={mode}>{videoUpscaleLabels[mode]}</option>)}
-                        </select></label>
+                        <label className="v3-setting">GPU upscaling <UpscalingSelect value={videoUpscale} onChange={setVideoUpscale}/></label>
                         {upscaleStatus&&<p role="status" className="v3-muted">{upscaleStatus}</p>}
                         <PictureInPictureControl surface={()=>playerSurface.current}/>
                         <ScreenWakeControl playing={connected&&videoReady}/>
@@ -534,9 +533,7 @@ function RemotePlaySession({target,onExit,onPlaybackReady,onCheckConsole,console
             <div className="v3-settings-grid">
                 <label className="v3-setting">Resolution <select className="v3-field" value={resolution} onChange={event=>setResolution(event.target.value==='720'?720:1080)}><option value="720">720p</option><option value="1080">1080p</option></select></label>
                 <label className="v3-setting">Requested bitrate <select className="v3-field" value={bitrate} onChange={event=>{const value=parseSessionBitrate(event.target.value);if(value!==null)setBitrate(value)}}>{sessionBitrates.map(cap=><option key={cap} value={cap}>{sessionBitrateLabel(cap,'Automatic')}</option>)}</select></label>
-                <label className="v3-setting">GPU upscaling <select className="v3-field" value={videoUpscale} onChange={event=>setVideoUpscale(normalizeVideoUpscale(event.target.value))}>
-                    {videoUpscaleModes.map(mode=><option key={mode} value={mode}>{videoUpscaleLabels[mode]}</option>)}
-                </select></label>
+                <label className="v3-setting">GPU upscaling <UpscalingSelect value={videoUpscale} onChange={setVideoUpscale}/></label>
             </div>
             {!cloud&&<label className="flex items-center gap-2"><input type="checkbox" checked={consolePaired} onChange={event=>{setConsolePaired(event.target.checked);if(event.target.checked)setAdvancedOpen(false)}}/> Controller connected directly to Xbox</label>}
             {!inputOptions.consoleController&&<label className="flex items-center gap-2"><input type="checkbox" checked={multipleControllers} onChange={event=>setMultipleControllers(event.target.checked)}/> Multiple local controllers (experimental)</label>}

@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {applyPortableStreamPreferences,defaultStreamPreferences,normalizeStreamPreferences,portableStreamPreferences,preferredControllerProfile,preferredStreamQuality} from '../../../desktop-v3/shared/streampreferences'
-import {upscaledSize} from '../../../desktop-v3/shared/upscaling'
+import {availableUpscaleMode,upscaledSize} from '../../../desktop-v3/shared/upscaling'
+import {emptyWebSetupPresets,resolveWebSetup} from '../../../desktop-v3/renderer/utils/websetuppresets'
 
 test('console appearance is keyed by account and device and excluded from portable settings', () => {
     const image = 'data:image/webp;base64,UklGRg=='
@@ -66,6 +67,25 @@ test('video output scales decoded dimensions without changing the requested stre
     assert.deepEqual(upscaledSize(2560,1440,'4k',2560,2160),null)
     assert.deepEqual(upscaledSize(1600,1200,'1440p',8192,8192),{width:1920,height:1440})
     assert.equal(upscaledSize(3840,2160,'1440p',8192,8192),null)
+})
+
+test('FSR output targets are persisted in desktop preferences and saved stream setups', () => {
+    const preferences = normalizeStreamPreferences({
+        resolution: 1080,
+        videoUpscale: 'fsr1-4k',
+        targetSetups: [{type: 'home', id: 'console', setup: {videoUpscale: 'fsr1-1440p'}}],
+    })
+    const backup = JSON.parse(JSON.stringify(portableStreamPreferences(preferences)))
+    assert.equal(normalizeStreamPreferences(backup).videoUpscale, 'fsr1-4k')
+    assert.equal(resolveWebSetup('cloud', preferences, emptyWebSetupPresets()).videoUpscale, 'fsr1-4k')
+    assert.equal(resolveWebSetup('home', preferences, emptyWebSetupPresets(), 'console').videoUpscale, 'fsr1-1440p')
+    assert.equal(preferredStreamQuality(preferences, 'cloud').resolution, 1080)
+    assert.deepEqual(upscaledSize(1920, 1080, 'fsr1-4k', 8192, 8192), {width: 3840, height: 2160})
+    assert.deepEqual(upscaledSize(1920, 1080, 'fsr1-1440p', 8192, 8192), {width: 2560, height: 1440})
+    assert.equal(availableUpscaleMode('fsr1-4k', true), 'fsr1-4k')
+    assert.equal(availableUpscaleMode('fsr1-4k', false), '4k')
+    assert.equal(availableUpscaleMode('fsr1-1440p', false), '1440p')
+    assert.equal(normalizeStreamPreferences({videoUpscale: 'dlss'}).videoUpscale, 'off')
 })
 
 test('stream preferences preserve valid settings and default missing, invalid or unrelated fields',()=>{

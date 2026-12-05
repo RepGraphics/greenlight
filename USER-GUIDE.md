@@ -14,6 +14,12 @@ On desktop, **Profile** shows your Xbox status, active title, and any activity d
 
 [Android setup and controls](packages/android/README.md) · [Run the browser client on your own server](packages/pages/SELF-HOSTING.md)
 
+### Desktop V3 GPU upscaling
+
+Choose **AMD FSR 1 · 1440p** or **AMD FSR 1 · 4K** under **Settings → Video & audio → GPU upscaling**. You can also change it in stream setup or in the playback toolbar. FSR 1 upscales and sharpens decoded video locally using accelerated WebGL on supported AMD, NVIDIA, and Intel GPUs. The output is limited by the selected target and the GPU. Stream resolution and capture quality follow the video Xbox sends.
+
+DLSS Super Resolution requires motion and depth data from the game engine. Xbox Remote Play and Cloud Gaming deliver decoded video to the player. NVIDIA offers a separate RTX Video Super Resolution feature for supported video players and browsers. [AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/) · [NVIDIA DLSS integration](https://developer.nvidia.com/rtx/streamline/get-started) · [NVIDIA RTX Video](https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/Display/Reference_Adjust_Video_Image_Settings.htm)
+
 ### Diagnose V3 playback
 
 | Symptom | First check |

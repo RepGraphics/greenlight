@@ -9,6 +9,7 @@ import KeyboardBindings from '../components/keyboardbindings'
 import KeyboardInputTest from '../components/keyboardinputtest'
 import DashboardLayout from '../components/dashboardlayout'
 import SavedStreamSetups from '../components/savedstreamsetups'
+import UpscalingSelect from '../components/upscalingselect'
 import {useAuth} from '../contexts/AuthContext'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {parseSessionBitrate, sessionBitrates, sessionBitrateLabel} from '../../../desktop/renderer/lib/sessionquality'
@@ -20,7 +21,6 @@ import {
 import {selectWebVideoPreset, updateWebVideoFilter, webVideoPresets, webVideoSliders} from '../utils/videoappearance'
 import {webRecordingBitrates, webRecordingDurations, webReplayDurations} from '../utils/webcapture'
 import type {WebTouchMode} from '../utils/sessionoptions'
-import {normalizeVideoUpscale,videoUpscaleLabels,videoUpscaleModes} from '../../shared/upscaling'
 import {appearanceThemes,appearanceAccents} from '../../../desktop/renderer/lib/appearance'
 import {assignShortcut, shortcutKeys} from '../../../desktop/renderer/lib/streamshortcuts'
 import {saveWebFile} from '../utils/savefile'
@@ -217,9 +217,7 @@ export default function SettingsPage() {
             </Section>
             <Section title="Video appearance">
                 <Row id="video-upscale" title="GPU upscaling" description="Reconstructs the picture locally for up to 4K playback on a supported GPU.">
-                    <select id="video-upscale" className="v3-field" value={preferences.videoUpscale} onChange={event => update({videoUpscale: normalizeVideoUpscale(event.target.value)})}>
-                        {videoUpscaleModes.map(mode=><option key={mode} value={mode}>{videoUpscaleLabels[mode]}</option>)}
-                    </select>
+                    <UpscalingSelect id="video-upscale" value={preferences.videoUpscale} onChange={videoUpscale => update({videoUpscale})}/>
                 </Row>
                 <Row id="video-preset" title="Video preset" description="Applies to the picture on screen. Saved captures use the original video.">
                     <select id="video-preset" className="v3-field" value={webVideoPresets.find(({id}) => {
