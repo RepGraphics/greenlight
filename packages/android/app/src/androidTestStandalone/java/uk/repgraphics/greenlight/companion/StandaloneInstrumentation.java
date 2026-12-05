@@ -49,8 +49,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
             await(() -> fillsSafeArea(web), "the app left extra space between the WebView and the system bars");
             verifyBridgeRejection(web);
             output.putString("bridge", "Android bridge reports a blocked request");
+            reportProgress("WebRTC loopback");
             verifyWebRtc(web);
             output.putString("webrtc", "Android WebView ICE and data channel passed");
+            reportProgress("Native fullscreen and file picker");
             verifyFullscreen(activity, web);
             output.putString("stream", "Fullscreen playback surface passed");
             verifyArtworkPolicy(web);
@@ -63,11 +65,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("history", "Session history CSV export passed");
             verifyExport(web, "streamcloud-v3-diagnostics.json", "application/json", "{\"mode\":\"home\"}");
             output.putString("diagnosticsExport", "StreamCloud diagnostics JSON export passed");
+            reportProgress("Simulated Remote Play and fullscreen playback");
             verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, signaling retries, local video and cleanup passed");
             output.putString("reconnect", "Remote Play resumed after the device returned online");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             output.putString("touchController", "Android touch controller layout and input passed");
+            reportProgress("Android navigation and saved preferences");
             verifyAndroidNavigation(activity, web);
             output.putString("navigation", "Android portrait and landscape navigation passed");
             verifyNativeDiagnostics(web);
@@ -85,6 +89,12 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("failure", error.getMessage());
             finish(Activity.RESULT_CANCELED, output);
         }
+    }
+
+    private void reportProgress(String stage) {
+        Bundle progress = new Bundle();
+        progress.putString("stage", stage);
+        sendStatus(0, progress);
     }
 
     private void installRemotePlayFixture(WebView web) {

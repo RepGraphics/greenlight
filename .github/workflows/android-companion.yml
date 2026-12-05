@@ -97,13 +97,13 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
           script: |
             # Start outside Android's one-time fullscreen education prompt on the disposable emulator.
             adb shell settings put secure immersive_mode_confirmations confirmed
             bash packages/android/tests/standalone-smoke.sh packages/android/app/build/outputs/apk/standalone/debug/app-standalone-debug.apk
             adb install -r packages/android/app/build/outputs/apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk
-            adb shell am instrument -w -r uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation > "$RUNNER_TEMP/android-instrumentation.txt"
-            cat "$RUNNER_TEMP/android-instrumentation.txt"
+            bash -o pipefail -c 'adb shell am instrument -w -r uk.repgraphics.greenlight.android.test/uk.repgraphics.greenlight.companion.StandaloneInstrumentation 2>&1 | tee "$RUNNER_TEMP/android-instrumentation.txt"'
             grep -Fxq 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/android-instrumentation.txt" || { adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true; exit 1; }
             grep -Fq 'Fullscreen playback surface passed' "$RUNNER_TEMP/android-instrumentation.txt"
             grep -Fq 'Fullscreen Android playback toolbar passed' "$RUNNER_TEMP/android-instrumentation.txt"
