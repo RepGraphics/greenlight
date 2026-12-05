@@ -725,6 +725,15 @@ a.v3-achievement-tile { align-items: center; }
 .v3-people li + li { border-top: 1px solid var(--v3-border); }
 .v3-people .v3-avatar { width: 39px; height: 39px; }
 .v3-people .v3-console-ready { font-size: .8rem; }
+.v3-friend-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.v3-friend-activity-button.v3-button { min-height: 34px; padding: 5px 10px; font-size: .82rem; }
+.v3-friend-activity { grid-column: 2 / -1; min-width: 0; border-left: 2px solid var(--v3-border); padding-left: 12px; }
+.v3-xbox-presence { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.v3-xbox-presence .v3-xbox-presence-state { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
+.v3-xbox-presence-state::before { content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; }
+.v3-xbox-presence-state[data-state="online"]::before { background: #62e5a7; }
+.v3-xbox-presence-state[data-state="away"]::before { background: #e7bc66; }
+.v3-xbox-presence .v3-xbox-presence-title { font-weight: 650; color: inherit; }
 
 .v3-platform-android :is(.v3-dashboard, .v3-session, .v3-account-picker, .auth-screen) {
   font-family: Roboto, system-ui, sans-serif;

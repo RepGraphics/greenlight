@@ -5,14 +5,18 @@ import {Activity, ChevronRight, ImagePlus, Images, RefreshCw, Trophy, Users} fro
 import AccountAction from '../components/accountaction'
 import {AccountAvatar} from '../components/accountpicker'
 import DashboardLayout from '../components/dashboardlayout'
+import XboxPresence from '../components/xboxpresence'
 import useXboxProfile from '../contexts/useXboxProfile'
 import useXboxFriends from '../contexts/useXboxFriends'
+import useXboxPresence from '../contexts/useXboxPresence'
 import {useStreamPreferences} from '../contexts/StreamPreferencesContext'
 import {imageFileTypes, readLocalArtwork} from '../utils/localart'
 
 export default function ProfilePage() {
     const {profile, signedIn, credentials: {uhs}} = useXboxProfile()
     const account = profile.data
+    const showPresence = process.env.NEXT_PUBLIC_BUILD_TARGET === 'electron'
+    const presence = useXboxPresence(Boolean(account))
     const friends = useXboxFriends()
     const {preferences, savePreferences, ready} = useStreamPreferences()
     const background = preferences.profileAppearances.find(entry => entry.account === uhs)?.image
@@ -40,7 +44,11 @@ export default function ProfilePage() {
         <Head><title>StreamCloud V3 — Profile</title></Head>
         <header className="v3-page-header">
             <h1>Profile</h1>
-            <button className="v3-button v3-button-secondary" disabled={!signedIn || profile.isFetching} type="button" onClick={() => {void profile.refetch();void friends.refetch()}}>
+            <button className="v3-button v3-button-secondary" disabled={!signedIn || profile.isFetching || presence.isFetching} type="button" onClick={() => {
+                void profile.refetch()
+                void friends.refetch()
+                if (showPresence && account) void presence.refetch()
+            }}>
                 <RefreshCw size={16} aria-hidden="true"/> Refresh
             </button>
         </header>
@@ -52,6 +60,8 @@ export default function ProfilePage() {
             {background && <img className="v3-profile-backdrop" src={background} alt=""/>}
             <div className="v3-profile-identity">
                 <h2>{account.name}</h2>
+                {presence.data && <XboxPresence presence={presence.data}/>}
+                {showPresence && presence.isError && <p className="v3-muted">Xbox activity is unavailable.</p>}
                 <dl className="v3-profile-metrics">
                     {account.gamerscore !== undefined && <div><dt><Trophy size={16} aria-hidden="true"/> Gamerscore</dt><dd>{account.gamerscore.toLocaleString()}</dd></div>}
                     {friends.data && <div><dt><Users size={16} aria-hidden="true"/> Friends online</dt><dd>{friends.data.filter(friend => friend.online).length} / {friends.data.length}</dd></div>}
