@@ -94,11 +94,13 @@ import { playbackRecoveryDelay, recoveryDelay } from '../../renderer/lib/session
 test('automatic recovery is opt-in, limited to established Remote Play and bounded',()=>{assert.equal(recoveryDelay(true,false,true,0),3000);assert.equal(recoveryDelay(true,false,true,1),8000);assert.equal(recoveryDelay(true,false,true,2),null);assert.equal(recoveryDelay(true,true,true,0),null);assert.equal(recoveryDelay(false,false,true,0),null);assert.equal(recoveryDelay(true,false,false,0),null)})
 
 test('V3 playback recovery requires displayed video and a recoverable Remote Play failure',()=>{
-    for(const reason of ['transport','media','stats','heartbeat'])assert.equal(playbackRecoveryDelay(true,false,true,reason),3000)
+    for(const reason of ['transport','media','stats','heartbeat','xbox-no-client-connection'])assert.equal(playbackRecoveryDelay(true,false,true,reason),3000)
     for(const reason of ['server','start-busy','sdp-offer','ice-connect',''])assert.equal(playbackRecoveryDelay(true,false,true,reason),null)
-    assert.equal(playbackRecoveryDelay(false,false,true,'media'),null)
-    assert.equal(playbackRecoveryDelay(true,true,true,'media'),null)
-    assert.equal(playbackRecoveryDelay(true,false,false,'media'),null)
+    for (const reason of ['media','xbox-no-client-connection']) {
+        assert.equal(playbackRecoveryDelay(false,false,true,reason),null)
+        assert.equal(playbackRecoveryDelay(true,true,true,reason),null)
+        assert.equal(playbackRecoveryDelay(true,false,false,reason),null)
+    }
 })
 
 import { MediaStallMonitor } from '../../../player/src/client/lib/mediastall'

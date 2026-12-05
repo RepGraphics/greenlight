@@ -68,7 +68,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             reportProgress("Simulated Remote Play and fullscreen playback");
             verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, signaling retries, local video and cleanup passed");
-            output.putString("reconnect", "Remote Play resumed after the device returned online");
+            output.putString("reconnect", "Remote Play acknowledged the Xbox disconnect and reconnected once after the device returned online");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             output.putString("touchController", "Android touch controller layout and input passed");
             reportProgress("Android navigation and saved preferences");
@@ -190,7 +190,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 """)) && windowFocused(web), "Android Back did not close the tools while keeping the stream active");
             verifyTouchController(activity, web);
             verifyPlaybackToolbar(activity, web);
-            verifyOfflineReconnect(web);
+            verifyXboxDisconnectReconnect(web);
             clickControl(web, "button", "End session");
             await(() -> "true".equals(evaluate(web, """
                 JSON.stringify(window.remotePlayFixture.attempts) ===
@@ -208,12 +208,18 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
-    private void verifyOfflineReconnect(WebView web) {
-        evaluate(web, "window.remotePlayFixture.dropConnection()");
+    private void verifyXboxDisconnectReconnect(WebView web) {
+        evaluate(web, """
+            window.remotePlayFixture.setOnline(false);
+            window.remotePlayFixture.notifyClientDisconnected()
+            """);
         await(() -> "true".equals(evaluate(web, """
-            [...document.querySelectorAll('[role="status"]')].some(element =>
-                element.textContent === 'Waiting for this device to come back online.')
-            """)), "Remote Play did not wait for the device to return online");
+            window.remotePlayFixture.disconnectAcknowledgements === 1
+                && document.querySelector('.v3-start-failure [role="alert"] p')?.textContent
+                    === 'Xbox ended the session because it no longer detected this device.'
+                && [...document.querySelectorAll('[role="status"]')].some(element =>
+                    element.textContent === 'Waiting for this device to come back online.')
+            """)), "Remote Play did not acknowledge the Xbox notice and wait for the device to return online");
         SystemClock.sleep(3300);
         require("true".equals(evaluate(web, """
             window.remotePlayFixture.attempts.length === 2
@@ -229,7 +235,17 @@ public final class StandaloneInstrumentation extends Instrumentation {
             document.querySelector('.v3-playback-state')?.dataset.connected === 'true'
                 && document.querySelector('#playerContainer video')?.currentTime > 0
                 && window.remotePlayFixture.attempts[2].at(-1) === 'ice-answer'
+                && window.remotePlayFixture.canNotifyClientDisconnected
             """)), "Remote Play did not resume playback after returning online");
+        evaluate(web, "window.remotePlayFixture.notifyClientDisconnected()");
+        await(() -> "true".equals(evaluate(web, """
+            window.remotePlayFixture.disconnectAcknowledgements === 2
+                && document.querySelector('.v3-start-failure [role="alert"] p')?.textContent
+                    === 'Xbox ended the session because it no longer detected this device.'
+                && ![...document.querySelectorAll('button')].some(element =>
+                    element.textContent.trim() === 'Cancel automatic reconnect')
+                && window.remotePlayFixture.attempts.length === 3
+            """)), "Remote Play did not limit the automatic reconnect to one attempt");
     }
 
     private void verifyTouchController(Activity activity, WebView web) {

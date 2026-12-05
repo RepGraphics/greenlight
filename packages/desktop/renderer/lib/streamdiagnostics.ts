@@ -16,7 +16,7 @@ export function readDiagnosticRequest(input: unknown): DiagnosticRequest | undef
     return {resolution, bitrate, trigger}
 }
 export const startupFailureReasons = ['start-authorization','start-target','start-region','start-conflict','start-busy','start-unconfirmed','start-wake','start-wake-timeout'] as const
-export const streamFailureReasons = ['media','transport','stats','heartbeat','server','closed','keepalive',
+export const streamFailureReasons = ['media','transport','stats','heartbeat','server','xbox-no-client-connection','closed','keepalive',
     'console-timeout','console-streaming-disabled','console-authorization','session-status',
     'sdp-offer','sdp-exchange','sdp-answer','ice-exchange','ice-connect',...startupFailureReasons] as readonly string[]
 export function sanitizeSample(metrics: StreamMetrics, elapsedSeconds: number): DiagnosticSample {
