@@ -12,8 +12,8 @@
     let stickMoved = false
     let stickReleased = false
     let online = true
-    let clientPeer
     let offlineSessionRequests = 0
+    let disconnectAcknowledgements = 0
     Object.defineProperty(navigator, 'onLine', {configurable: true, get: () => online})
     const setOnline = value => {
         online = value
@@ -37,7 +37,6 @@
     window.RTCPeerConnection = class extends NativePeer {
         constructor(config) {
             super({...config, iceServers: []})
-            clientPeer = this
         }
     }
 
@@ -48,6 +47,8 @@
     const startPeer = async sdp => {
         const peer = new NativePeer()
         const candidates = []
+        let messageChannel
+        let disconnectId
         peer.onicecandidate = ({candidate}) => { if (candidate) candidates.push(candidate.toJSON()) }
         peer.ondatachannel = ({channel}) => {
             channel.binaryType = 'arraybuffer'
@@ -71,11 +72,16 @@
                 return
             }
             if (channel.label !== 'message') return
+            messageChannel = channel
             channel.onmessage = ({data}) => {
-                const message = typeof data === 'string' ? data : new TextDecoder().decode(data)
-                if (JSON.parse(message).type !== 'Handshake') return
-                channel.send(JSON.stringify({type: 'HandshakeAck'}))
-                handshake = true
+                const message = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data))
+                if (message.type === 'Handshake') {
+                    channel.send(JSON.stringify({type: 'HandshakeAck'}))
+                    handshake = true
+                } else if (disconnectId && message.type === 'TransactionComplete' && message.id === disconnectId && message.content === '""') {
+                    disconnectAcknowledgements++
+                    disconnectId = undefined
+                }
             }
         }
         const canvas = document.createElement('canvas')
@@ -91,11 +97,26 @@
         const stream = canvas.captureStream(10)
         const video = stream.getVideoTracks()[0]
         const timer = setInterval(paint, 100)
-        remote = {peer, candidates, close() {
-            clearInterval(timer)
-            video.stop()
-            peer.close()
-        }}
+        remote = {
+            peer, candidates,
+            get canNotifyClientDisconnected() {
+                return peer.connectionState === 'connected' && messageChannel?.readyState === 'open'
+            },
+            notifyClientDisconnected() {
+                check(this.canNotifyClientDisconnected, 'Xbox must send the disconnect notice over an active peer')
+                disconnectId = 'disconnect-' + attempts.length
+                messageChannel.send(JSON.stringify({
+                    type: 'TransactionStart', id: disconnectId,
+                    target: '/streaming/sessionLifetimeManagement/serverInitiatedDisconnect',
+                    content: JSON.stringify({reason: 'KickForNoClientConnection'}),
+                }))
+            },
+            close() {
+                clearInterval(timer)
+                video.stop()
+                peer.close()
+            },
+        }
         await peer.setRemoteDescription({type: 'offer', sdp})
         const transceiver = peer.getTransceivers().find(({receiver}) => receiver.track.kind === 'video')
         await transceiver.sender.replaceTrack(video)
@@ -270,11 +291,9 @@
     window.remotePlayFixture = {
         attempts,
         setOnline,
-        dropConnection() {
-            setOnline(false)
-            Object.defineProperty(clientPeer, 'connectionState', {configurable: true, value: 'failed'})
-            clientPeer.dispatchEvent(new Event('connectionstatechange'))
-        },
+        notifyClientDisconnected() { remote.notifyClientDisconnected() },
+        get canNotifyClientDisconnected() { return remote?.canNotifyClientDisconnected ?? false },
+        get disconnectAcknowledgements() { return disconnectAcknowledgements },
         get offlineSessionRequests() { return offlineSessionRequests },
         get handshakeDeadlines() { return [...handshakeDeadlines] },
         get failure() { return failure },

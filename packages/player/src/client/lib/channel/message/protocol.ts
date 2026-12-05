@@ -30,3 +30,13 @@ export function decodeMessageDialog(content:unknown):{title:string;body:string}|
         return {title:value.TitleText,body:value.ContentText}
     }catch{return}
 }
+
+export type XboxDisconnectFailure = 'server' | 'xbox-no-client-connection'
+
+export function decodeXboxDisconnect(content: unknown): XboxDisconnectFailure {
+    if (typeof content === 'string') {
+        if (!withinMessageBudget(content)) return 'server'
+        try { content = JSON.parse(content) } catch { return 'server' }
+    }
+    return record(content)?.reason === 'KickForNoClientConnection' ? 'xbox-no-client-connection' : 'server'
+}

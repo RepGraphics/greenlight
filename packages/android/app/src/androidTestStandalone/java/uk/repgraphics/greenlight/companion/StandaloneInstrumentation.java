@@ -49,8 +49,10 @@ public final class StandaloneInstrumentation extends Instrumentation {
             await(() -> fillsSafeArea(web), "the app left extra space between the WebView and the system bars");
             verifyBridgeRejection(web);
             output.putString("bridge", "Android bridge reports a blocked request");
+            reportProgress("WebRTC loopback");
             verifyWebRtc(web);
             output.putString("webrtc", "Android WebView ICE and data channel passed");
+            reportProgress("Native fullscreen and file picker");
             verifyFullscreen(activity, web);
             output.putString("stream", "Fullscreen playback surface passed");
             verifyArtworkPolicy(web);
@@ -63,11 +65,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
             output.putString("history", "Session history CSV export passed");
             verifyExport(web, "streamcloud-v3-diagnostics.json", "application/json", "{\"mode\":\"home\"}");
             output.putString("diagnosticsExport", "StreamCloud diagnostics JSON export passed");
+            reportProgress("Simulated Remote Play and fullscreen playback");
             verifyRemotePlay(activity, web);
             output.putString("remotePlay", "Remote Play wake, signaling retries, local video and cleanup passed");
-            output.putString("reconnect", "Remote Play resumed after the device returned online");
+            output.putString("reconnect", "Remote Play acknowledged the Xbox disconnect and reconnected once after the device returned online");
             output.putString("playbackToolbar", "Fullscreen Android playback toolbar passed");
             output.putString("touchController", "Android touch controller layout and input passed");
+            reportProgress("Android navigation and saved preferences");
             verifyAndroidNavigation(activity, web);
             output.putString("navigation", "Android portrait and landscape navigation passed");
             verifyNativeDiagnostics(web);
@@ -87,6 +91,12 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
+    private void reportProgress(String stage) {
+        Bundle progress = new Bundle();
+        progress.putString("stage", stage);
+        sendStatus(0, progress);
+    }
+
     private void installRemotePlayFixture(WebView web) {
         try (InputStream script = getContext().getAssets().open("remote-play-fixture.js")) {
             require("true".equals(evaluate(web, new String(script.readAllBytes(), StandardCharsets.UTF_8))),
@@ -100,8 +110,13 @@ public final class StandaloneInstrumentation extends Instrumentation {
         evaluate(web, "document.getElementById('fullscreen-fixture')?.remove()");
         installRemotePlayFixture(web);
         try {
+            boolean startsAtConsoles = "true".equals(evaluate(web, """
+                JSON.parse(localStorage.getItem('greenlight.v3.stream-preferences'))?.startPage === 'consoles'
+                """));
+            String expectedPath = startsAtConsoles ? "/consoles/" : "/home/";
             clickControl(web, "button", "Sign in with Microsoft");
-            await(() -> "true".equals(evaluate(web, "location.pathname === '/home/'")), "the default Cloud Gaming page did not open");
+            await(() -> "true".equals(evaluate(web, "location.pathname === '" + expectedPath + "'")),
+                "the startup page did not open at " + expectedPath);
             clickControl(web, "nav a", "Settings");
             clickControl(web, ".v3-android-settings-nav button", "Streaming");
             await(() -> "true".equals(evaluate(web, """
@@ -180,7 +195,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 """)) && windowFocused(web), "Android Back did not close the tools while keeping the stream active");
             verifyTouchController(activity, web);
             verifyPlaybackToolbar(activity, web);
-            verifyOfflineReconnect(web);
+            verifyXboxDisconnectReconnect(web);
             clickControl(web, "button", "End session");
             await(() -> "true".equals(evaluate(web, """
                 JSON.stringify(window.remotePlayFixture.attempts) ===
@@ -198,12 +213,18 @@ public final class StandaloneInstrumentation extends Instrumentation {
         }
     }
 
-    private void verifyOfflineReconnect(WebView web) {
-        evaluate(web, "window.remotePlayFixture.dropConnection()");
+    private void verifyXboxDisconnectReconnect(WebView web) {
+        evaluate(web, """
+            window.remotePlayFixture.setOnline(false);
+            window.remotePlayFixture.notifyClientDisconnected()
+            """);
         await(() -> "true".equals(evaluate(web, """
-            [...document.querySelectorAll('[role="status"]')].some(element =>
-                element.textContent === 'Waiting for this device to come back online.')
-            """)), "Remote Play did not wait for the device to return online");
+            window.remotePlayFixture.disconnectAcknowledgements === 1
+                && document.querySelector('.v3-start-failure [role="alert"] p')?.textContent
+                    === 'Xbox ended the session because it no longer detected this device.'
+                && [...document.querySelectorAll('[role="status"]')].some(element =>
+                    element.textContent === 'Waiting for this device to come back online.')
+            """)), "Remote Play did not acknowledge the Xbox notice and wait for the device to return online");
         SystemClock.sleep(3300);
         require("true".equals(evaluate(web, """
             window.remotePlayFixture.attempts.length === 2
@@ -219,7 +240,17 @@ public final class StandaloneInstrumentation extends Instrumentation {
             document.querySelector('.v3-playback-state')?.dataset.connected === 'true'
                 && document.querySelector('#playerContainer video')?.currentTime > 0
                 && window.remotePlayFixture.attempts[2].at(-1) === 'ice-answer'
+                && window.remotePlayFixture.canNotifyClientDisconnected
             """)), "Remote Play did not resume playback after returning online");
+        evaluate(web, "window.remotePlayFixture.notifyClientDisconnected()");
+        await(() -> "true".equals(evaluate(web, """
+            window.remotePlayFixture.disconnectAcknowledgements === 2
+                && document.querySelector('.v3-start-failure [role="alert"] p')?.textContent
+                    === 'Xbox ended the session because it no longer detected this device.'
+                && ![...document.querySelectorAll('button')].some(element =>
+                    element.textContent.trim() === 'Cancel automatic reconnect')
+                && window.remotePlayFixture.attempts.length === 3
+            """)), "Remote Play did not limit the automatic reconnect to one attempt");
     }
 
     private void verifyTouchController(Activity activity, WebView web) {
@@ -258,6 +289,8 @@ public final class StandaloneInstrumentation extends Instrumentation {
     private void verifyPlaybackToolbar(Activity activity, WebView web) {
         int initialOrientation = activity.getRequestedOrientation();
         String wasLandscape = evaluate(web, "innerWidth > innerHeight");
+        AtomicReference<ViewGroup> playerWindow = new AtomicReference<>();
+        runOnMainSync(() -> playerWindow.set((ViewGroup) web.getParent().getParent()));
         try {
             runOnMainSync(() -> activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
             await(() -> "true".equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
@@ -287,7 +320,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
                         && player.getBoundingClientRect().height > window.playbackProbe.height
                         && player.querySelector('video') === window.playbackProbe.video
                 })()
-                """)), "fullscreen did not enlarge the same video and collapse the toolbar");
+            """)) && fullscreenVisible(playerWindow.get()), "fullscreen did not enlarge the same video and collapse the toolbar");
             tapWebControl(web, "button[aria-label=\"Show playback toolbar\"]");
             await(() -> "true".equals(evaluate(web, """
                 Boolean(document.querySelector('button[aria-label="Exit fullscreen"]')?.getBoundingClientRect().height)
@@ -296,16 +329,71 @@ public final class StandaloneInstrumentation extends Instrumentation {
             tapWebControl(web, "button[aria-label=\"Hide playback toolbar\"]");
             await(() -> "true".equals(evaluate(web, "Boolean(document.querySelector('.v3-playback[data-compact]'))")),
                 "the fullscreen toolbar could not be collapsed again");
+            await(() -> fullscreenWindowFocused(playerWindow.get()),
+                "Android did not give the fullscreen surface window focus before Back");
             sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-            await(() -> fillsSafeArea(web) && "true".equals(evaluate(web, """
-                document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
-                    && document.querySelector('#playerContainer video') === window.playbackProbe.video
-                """)), "Android Back did not restore the regular toolbar while keeping the same stream");
+            awaitPlaybackRestored(web, "Android Back");
+
+            tapWebControl(web, "button[aria-label=\"Fullscreen\"]:enabled");
+            await(() -> fullscreenVisible(playerWindow.get())
+                && "true".equals(evaluate(web, "Boolean(document.fullscreenElement?.querySelector('.v3-playback[data-compact]'))")),
+                "the same stream did not enter fullscreen again");
+            tapWebControl(web, "button[aria-label=\"Show playback toolbar\"]");
+            await(() -> "true".equals(evaluate(web, """
+                Boolean(document.querySelector('button[aria-label="Exit fullscreen"]:enabled')?.getBoundingClientRect().height)
+                """)), "the fullscreen exit button did not become usable");
+            tapWebControl(web, "button[aria-label=\"Exit fullscreen\"]:enabled");
+            awaitPlaybackRestored(web, "The fullscreen exit button");
+        } catch (AssertionError error) {
+            throw new AssertionError(error.getMessage() + " (fullscreen: " + fullscreenState(web) + ")", error);
         } finally {
             runOnMainSync(() -> activity.setRequestedOrientation(initialOrientation));
         }
         await(() -> wasLandscape.equals(evaluate(web, "innerWidth > innerHeight")) && fillsSafeArea(web),
             "the player did not settle after restoring rotation");
+    }
+
+    private boolean fullscreenWindowFocused(ViewGroup window) {
+        AtomicReference<Boolean> focused = new AtomicReference<>(false);
+        runOnMainSync(() -> focused.set(window.getChildCount() == 2 && window.getChildAt(1).hasWindowFocus()));
+        return focused.get();
+    }
+
+    private void awaitPlaybackRestored(WebView web, String action) {
+        await(() -> "true".equals(evaluate(web, """
+            document.fullscreenElement === null && !document.querySelector('.v3-playback[data-compact]')
+                && document.querySelector('#playerContainer video') === window.playbackProbe.video
+            """)), action + " did not restore the regular toolbar while keeping the same stream");
+        await(() -> fillsSafeArea(web), action + " restored playback but its view did not fill the safe area");
+    }
+
+    private String fullscreenState(WebView web) {
+        String renderer = evaluate(web, """
+            JSON.stringify({
+                fullscreen: document.fullscreenElement !== null,
+                compact: Boolean(document.querySelector('.v3-playback[data-compact]')),
+                sameVideo: document.querySelector('#playerContainer video') === window.playbackProbe?.video,
+                viewport: [innerWidth, innerHeight],
+            })
+            """);
+        AtomicReference<String> nativeState = new AtomicReference<>();
+        runOnMainSync(() -> {
+            if (!(web.getParent() instanceof ViewGroup root) || !(root.getParent() instanceof ViewGroup window)) {
+                nativeState.set("player detached");
+                return;
+            }
+            WindowInsets insets = web.getRootWindowInsets();
+            nativeState.set("overlay=" + (window.getChildCount() > 1)
+                + ", windowFocused=" + window.hasWindowFocus()
+                + ", webFocused=" + web.hasWindowFocus()
+                + ", bars=" + (insets == null ? "unavailable" :
+                    insets.isVisible(WindowInsets.Type.statusBars()) + "/" + insets.isVisible(WindowInsets.Type.navigationBars()))
+                + ", view=" + web.getLeft() + "," + web.getTop() + "," + web.getRight() + "," + web.getBottom()
+                + ", root=" + root.getWidth() + "x" + root.getHeight());
+        });
+        AccessibilityNodeInfo foreground = getUiAutomation().getRootInActiveWindow();
+        return renderer + "; " + nativeState.get()
+            + ", foreground=" + (foreground == null ? "unavailable" : foreground.getPackageName());
     }
 
     private void tapWebControl(WebView web, String selector) {
@@ -465,8 +553,18 @@ public final class StandaloneInstrumentation extends Instrumentation {
             "clearing the friends filter did not restore the list");
         clickControl(web, "nav a", "Profile");
         clickControl(web, "main a", "Achievements");
-        await(() -> "true".equals(evaluate(web, "document.querySelectorAll('.v3-achievement-grid a').length === 3")),
-            "the achievement game fixture did not load");
+        await(() -> "true".equals(evaluate(web, """
+            (() => {
+                const filter = document.querySelector('select[aria-label="Filter achievement games"]')
+                if (!filter || filter.disabled) return false
+                if (filter.value !== 'all') {
+                    filter.value = 'all'
+                    filter.dispatchEvent(new Event('change', {bubbles:true}))
+                    return false
+                }
+                return document.querySelectorAll('.v3-achievement-grid a').length === 3
+            })()
+            """)), "the unfiltered achievement game fixture did not load");
         evaluate(web, """
             (() => {
                 const filter = document.querySelector('select[aria-label="Filter achievement games"]')
@@ -497,6 +595,7 @@ public final class StandaloneInstrumentation extends Instrumentation {
             location.pathname === '/achievements/' && !location.search
                 && document.querySelector('.v3-achievement-grid h2')?.textContent === 'Quiet Fixture'
             """)), "Android Back did not return to the filtered achievement games");
+        clickControl(web, "button", "Clear filters");
     }
 
     private void verifySessionHistory(WebView web) {
@@ -603,20 +702,23 @@ public final class StandaloneInstrumentation extends Instrumentation {
             == PackageManager.PERMISSION_GRANTED, "Android WebView could not read network state");
         evaluate(web, """
             (() => {
-                window.peerProbe = 'pending'
-                const sender = new RTCPeerConnection()
-                const receiver = new RTCPeerConnection()
+                const sender = new RTCPeerConnection({iceServers: []})
+                const receiver = new RTCPeerConnection({iceServers: []})
+                const probe = window.peerProbe = {result: 'pending', phase: 'offer gathering'}
                 const outgoing = sender.createDataChannel('remote-play-probe')
                 receiver.ondatachannel = ({channel}) => {
                     channel.onmessage = ({data}) => channel.send(data)
                 }
-                const gather = async (peer) => {
+                const gather = async peer => {
                     await peer.setLocalDescription()
-                    if (peer.iceGatheringState === 'complete') return
                     await new Promise(resolve => {
-                        peer.onicegatheringstatechange = () => {
-                            if (peer.iceGatheringState === 'complete') resolve()
+                        const complete = () => {
+                            if (peer.iceGatheringState !== 'complete') return
+                            peer.removeEventListener('icegatheringstatechange', complete)
+                            resolve()
                         }
+                        peer.addEventListener('icegatheringstatechange', complete)
+                        complete()
                     })
                 }
                 const echo = new Promise(resolve => {
@@ -626,15 +728,28 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 const negotiate = async () => {
                     await gather(sender)
                     await receiver.setRemoteDescription(sender.localDescription)
+                    probe.phase = 'answer gathering'
                     await gather(receiver)
                     await sender.setRemoteDescription(receiver.localDescription)
+                    probe.phase = 'data channel echo'
                     return echo
+                }
+                const record = result => {
+                    const candidates = peer => (peer.localDescription?.sdp.match(/^a=candidate:/gm) ?? []).length
+                    Object.assign(probe, {
+                        result,
+                        online: navigator.onLine,
+                        offerCandidates: candidates(sender),
+                        answerCandidates: candidates(receiver),
+                        offerIce: sender.iceConnectionState,
+                        answerIce: receiver.iceConnectionState,
+                    })
                 }
                 let deadline
                 const timeout = new Promise(resolve => { deadline = setTimeout(() => resolve('timed out'), 8000) })
                 Promise.race([negotiate(), timeout]).then(
-                    result => { window.peerProbe = result },
-                    error => { window.peerProbe = error.name }
+                    record,
+                    error => record(error.name)
                 ).finally(() => {
                     clearTimeout(deadline)
                     sender.close()
@@ -642,13 +757,15 @@ public final class StandaloneInstrumentation extends Instrumentation {
                 })
             })()
             """);
-        await(() -> !"\"pending\"".equals(evaluate(web, "window.peerProbe")), "the WebView ICE check timed out");
-        String result = evaluate(web, "window.peerProbe");
-        require("\"connected\"".equals(result), "the WebView ICE check failed: " + result);
+        await(() -> "true".equals(evaluate(web, "Boolean(window.peerProbe && window.peerProbe.result !== 'pending')")),
+            "the WebView ICE check did not report its result");
+        require("\"connected\"".equals(evaluate(web, "window.peerProbe.result")),
+            "the WebView ICE check failed: " + evaluate(web, "JSON.stringify(window.peerProbe)"));
     }
 
     private Activity openStandalone() {
-        Intent intent = new Intent(getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent = new Intent(getTargetContext(), MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         return startActivitySync(intent);
     }
 

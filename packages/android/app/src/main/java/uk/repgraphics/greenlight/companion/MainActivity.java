@@ -15,6 +15,7 @@ import android.os.Build;
 import android.graphics.Color;
 import android.net.http.SslError;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -468,7 +469,7 @@ public final class MainActivity extends Activity {
             }
 
             @Override public void onHideCustomView() {
-                if (web == browser) closeFullscreenView();
+                if (web == browser) hideFullscreenView();
             }
 
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -581,17 +582,28 @@ public final class MainActivity extends Activity {
         } else request.deny();
     }
 
-    private boolean closeFullscreenView() {
+    private boolean requestFullscreenExit() {
         if (fullscreenView == null) return false;
-        View view = fullscreenView;
         WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+        fullscreenCallback = null;
+        // Let WebView move the renderer back to its original view before removing the overlay.
+        if (callback != null) callback.onCustomViewHidden();
+        return true;
+    }
+
+    private void hideFullscreenView() {
+        View view = fullscreenView;
+        if (view == null) return;
         fullscreenView = null;
         fullscreenCallback = null;
         windowContent.removeView(view);
         root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         applyDisplay();
-        callback.onCustomViewHidden();
-        return true;
+    }
+
+    private void closeFullscreenView() {
+        requestFullscreenExit();
+        hideFullscreenView();
     }
 
     private void applyDisplay() {
@@ -723,8 +735,16 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (fullscreenView != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) requestFullscreenExit();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     @Override public void onBackPressed() {
-        if (closeFullscreenView()) return;
+        if (requestFullscreenExit()) return;
         if (display.exit()) applyDisplay();
         else if (BuildConfig.STANDALONE && browser != null && origin.allows(browser.getUrl())) dispatchAppBack();
         else if (browser != null) confirmDisconnect();

@@ -5,11 +5,20 @@ apk="${1:?Path to the standalone APK is required}"
 package=uk.repgraphics.greenlight.android
 hierarchy=/sdcard/greenlight-window.xml
 activity="$package/uk.repgraphics.greenlight.companion.MainActivity"
+network_restored=false
 
 enable_network() {
     adb shell cmd connectivity airplane-mode disable
     adb shell svc wifi enable
     adb shell svc data enable
+}
+
+cleanup() {
+    if [[ "$network_restored" != true ]]; then
+        enable_network
+    fi
+    adb shell am force-stop "$package"
+    adb shell rm -f "$hierarchy"
 }
 
 dump_window() {
@@ -121,7 +130,7 @@ verify_browser_handoff() {
 }
 
 adb install -r "$apk"
-trap 'enable_network; adb shell am force-stop "$package"; adb shell rm -f "$hierarchy"' EXIT
+trap cleanup EXIT
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
@@ -140,23 +149,23 @@ if [[ "$window" != *'Sign in with Microsoft'* ]]; then
 fi
 echo 'Standalone sign-in screen opened offline.'
 
-if [[ "${VERIFY_MICROSOFT:-false}" != 'true' ]]; then
-    exit 0
-fi
-
 enable_network
-# Wait for the emulator to restore a route before opening the device-code flow.
-connected=false
+# The instrumentation following this smoke test also needs a restored default route.
 for attempt in {1..15}; do
-    if adb shell dumpsys connectivity | grep 'Active default network:' | grep -qv 'none'; then
-        connected=true
+    if adb shell dumpsys connectivity | grep -E '^[[:space:]]*Active default network: [0-9]+[[:space:]]*$' >/dev/null; then
+        network_restored=true
         break
     fi
     sleep 2
 done
-if [[ "$connected" != 'true' ]]; then
+if [[ "$network_restored" != 'true' ]]; then
     echo 'The emulator did not restore its network connection.' >&2
     exit 1
+fi
+echo 'The emulator restored its default network.'
+
+if [[ "${VERIFY_MICROSOFT:-false}" != 'true' ]]; then
+    exit 0
 fi
 
 tap_button 'Sign in with Microsoft'

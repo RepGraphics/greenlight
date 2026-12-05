@@ -34,7 +34,7 @@ test('adaptive recovery can use fresh congestion before a transport or media int
     assert.equal(webRecoveryBitrate(interrupted,20480,24,'transport',true),10240)
     assert.equal(webRecoveryBitrate(interrupted,8192,24,'media',true),6144)
     assert.equal(webRecoveryBitrate(interrupted,20480,24,'transport',false),null)
-    for(const reason of ['stats','heartbeat','ice-connect','start-unconfirmed']){
+    for(const reason of ['stats','heartbeat','xbox-no-client-connection','ice-connect','start-unconfirmed']){
         assert.equal(webRecoveryBitrate(interrupted,20480,24,reason,true),null)
     }
 })

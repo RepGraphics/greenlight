@@ -301,7 +301,8 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
             const fail=(reason:string)=>{
                 if(!active())return;
                 terminal=true;clearTimers();
-                failureCallback.current?.(reason==='transport'&&handshake?handshake:reason);setPlayerState('Error');
+                const failure = reason === 'transport' ? handshake ?? instance?.serverDisconnect ?? reason : reason;
+                failureCallback.current?.(failure);setPlayerState('Error');
             };
             const watchdog=new StreamConnectionWatchdog(fail);
             watchdog.beginProvisioning(current.getStreamConfig().type);
@@ -361,7 +362,7 @@ export const StreamPlayer = forwardRef<StreamPlayerHandle, StreamPlayerProps>(
                 heartbeat.start();
                 mediaWatchdog=setInterval(()=>{
                     if(!active())return;
-                    if(instance?.serverDisconnected){fail('server');return}
+                    if(instance?.serverDisconnect){fail(instance.serverDisconnect);return}
                     const stats=instance?.getStats();if(!stats)return;
                     const reason=videoWatchdog.sample(performance.now(),peer.connectionState==='connected',!document.hidden,
                         stats.lastStatsAt,stats.lastVideoStatsAt,stats.mediaStalled);
